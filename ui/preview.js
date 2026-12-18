@@ -53,6 +53,22 @@ export function looksLikeText(bytes) {
 
 const asText = bytes => new TextDecoder('utf-8').decode(bytes);
 
+/// A web page's text as the frame's document. A srcdoc document has no
+/// address of its own and takes the window's for its links: one to a
+/// place in the page (`#name`) was a link to the Console's own page,
+/// which the frame then loaded, without its scripts an empty one. With
+/// `about:srcdoc`, the address the frame's document does have, as its
+/// base such a link stays in the page and scrolls there, and a relative
+/// one, to a file the frame could not follow to, goes nowhere. The base
+/// goes after the doctype, or the page would be laid out in quirks
+/// mode; a page that names a base of its own keeps it.
+export function framedPage(html) {
+  if (/<base\s[^>]*\bhref\b/i.test(html)) return html;
+  const doctype = /^(?:\s|<!--[\s\S]*?-->|<\?[^>]*>)*<!doctype[^>]*>/i.exec(html);
+  const at = doctype ? doctype[0].length : 0;
+  return `${html.slice(0, at)}<base href="about:srcdoc">${html.slice(at)}`;
+}
+
 // MARK: syntax
 
 // highlight.js colours a text whose language is known: from the file's
@@ -940,12 +956,13 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
           // no form, no plugin, no way out of the frame, an origin of
           // its own, so nothing in the file reaches this window or the
           // app. The file's own styles apply, images from the web load,
-          // relative ones cannot.
+          // relative ones cannot; a link to a place in the page goes
+          // there (`framedPage`).
           sourceButton.classList.remove('hidden');
           const frame = el('iframe.webpage', { title: name });
           frame.setAttribute('sandbox', '');
           frame.setAttribute('referrerpolicy', 'no-referrer');
-          frame.srcdoc = asText(bytes);
+          frame.srcdoc = framedPage(asText(bytes));
           append(body, [cut, frame]);
           break;
         }

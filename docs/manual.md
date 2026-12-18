@@ -268,7 +268,8 @@ The column:
   alt text, code blocks coloured as their fence says); a web page in a
   frame that runs no script and reaches
   nothing outside itself (its own styles apply, images from the web
-  load); a PDF page by page, as wide as the tab, its text selectable
+  load, a link to a place in the page goes there, one to a file beside
+  it goes nowhere); a PDF page by page, as wide as the tab, its text selectable
   and copied as plain text (a scanned page has none), a paragraph's
   lines as one line and a word cut at a line's end put together (a
   word with a hyphen of its own, "counter-based", keeps it when the
