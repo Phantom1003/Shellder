@@ -706,7 +706,12 @@ Gotchas:
   bar, as under a system scroll bar, unless it lies over the area
   rather than in it (a column's resize handle). The terminals keep
   xterm's bar. A thumb that ignored the pointer, as it once did, could
-  not be dragged at all.
+  not be dragged at all. The rule that takes the width away leaves
+  frames out (`:not(iframe)`): WebKit styles the bars of a frame's
+  document by the `::-webkit-scrollbar` rule its iframe element matches
+  in the page around it, and the page hears no scroll of a sandboxed
+  frame to draw a thumb for, so the web page preview had no bar at all
+  under a rule for every element; it has the system's.
 * **A page's rule reaches the views drawn in it.** `body.console` is the
   Console's whole page, so `.console .head`, written for the Status
   tab's card, was also the rule of a box named `head` in the Files
