@@ -1,50 +1,68 @@
 # The host wheel, immersive mode and the quick terminal
 
-Three features of the Console window are about the window as a whole and not about one tab. The host wheel switches the window to another host from the keyboard, or with the mouse's two buttons. Immersive mode leaves the terminals alone in the window, which is then moved with keys of its own. The quick terminal is a shell that a key drops from the top of the screen in any application. This page also covers full screen and a second Console window. The keys named here are the macOS defaults; all of them can be changed, see [Keys](keys.md).
+Three features of the Console window are about the window as a whole and not about one tab. The host wheel opens a shell on another host from the keyboard, or with the mouse's two buttons, while the window stays on the host it shows. Immersive mode leaves the terminals alone in the window, which is then moved with keys of its own. The quick terminal is a shell that a key drops from the top of the screen in any application. This page also covers full screen and a second Console window. The keys named here are the macOS defaults; all of them can be changed, see [Keys](keys.md).
 
 {{#include figures/host-wheel.html}}
 
 ## The host wheel
 
-The host wheel is a ring of hosts drawn over the tab area: this machine (*Local*) at the top, then the hosts of the host list round a centre, each with its colour from the list, the way a game offers its weapons. The centre names the chosen host and its state. When the wheel opens, the chosen host is the one the window shows.
+The host wheel is a ring of hosts drawn over the tab area: this machine (*Local*) at the top, then the hosts of the host list round a centre, each with its colour from the list, the way a game offers its weapons. It opens a shell on the chosen host and leaves the window on the host it shows; the [host menu](console.md) is what switches the window. In the centre is a ✕. When the wheel opens, no host is chosen and the ✕ is red: letting go then opens nothing. A chosen host has its state under its name.
 
 ### Opening it
 
 - Hold ⌘⇧ for a moment. The modifiers alone draw the wheel; a quick ⌘⇧T does not flash it.
-- ⌘⇧↑ or ⌘⇧↓ draws it at once, with the chosen host moved that way.
-- The left and the right mouse button pressed together, anywhere in the window, draw it at once round the pointer, as far as the window has the room. Together means one within 0.4 seconds of the other, the first still held; either may be first. The right button's menu does not open, and one it has opened goes.
+- ⌘⇧↑ or ⌘⇧↓ draws it at once, with the host at the top (this machine) or at the bottom chosen.
+- The left and the right mouse button pressed together, anywhere in the window, draw it at once round the pointer, as far as the window has the room. Together means one within 0.4 seconds of the other, the first still held; either may be first. A context menu waits a moment for that: it opens when the right button is let go, or after it has been held a fifth of a second, so that the left button pressed meanwhile draws the wheel instead. Where the Console has no context menu of its own, a right click offers *Copy* for a selection and nothing else. A text field keeps the system's menu, and a right button pressed on one draws no wheel.
 
 The wheel does not open while a dialog is up in the window.
 
 ### Choosing a host
 
-- An arrow moves the choice to the next host along the circle, the way the arrow points on screen. At the top → is clockwise and ← goes back; on the right side ↓ is clockwise. At the far side that way the choice stays where it is, so the circle is traced with →, ↓, ←, ↑ in turn.
-- The pointer over a host chooses it too.
-- While a mouse button that opened the wheel is held, the pointer chooses by the direction it lies in from the centre, at any distance, past the ring too. Back at the centre, the chosen host is again the one the window shows.
+- The first arrow chooses the host that lies its way from the centre. After that, an arrow moves the choice to the next host along the circle, the way the arrow points on screen. At the top → is clockwise and ← goes back; on the right side ↓ is clockwise. At the far side that way the choice stays where it is, so the circle is traced with →, ↓, ←, ↑ in turn.
+- The pointer over a host chooses it too. Over the centre, it chooses none.
+- While a mouse button that opened the wheel is held, the pointer chooses by the direction it lies in from the centre, at any distance, past the ring too. Back at the centre, no host is chosen.
 
 ### Letting go
 
-Letting ⌘ go switches the window to the chosen host, as the [host menu](console.md) does, and gives the keyboard focus to a shell there:
+Letting ⌘ go opens a shell on the chosen host, in the group with the keyboard focus. The window keeps showing its host, so the tab carries a [host label](console-tabs.md) when the chosen host is another one. The shell is one for the moment:
 
-- one of the window's own shells on that host (the one shown first), or
-- a new shell in the group with the keyboard focus, when the window has none there.
+- The window does not bring it back when it is opened again.
+- Choosing the same host again goes to the shell the wheel opened there, as long as that shell runs. So going back and forth opens no more than one shell per host.
 
-So going back and forth opens no more than one shell per host. ↩, or a click on a host, switches the same way. Choosing the host the window already shows changes nothing.
+↩, or a click on a host, opens the shell the same way. With no host chosen, letting ⌘ go puts the wheel away and opens nothing.
 
-A wheel opened with the mouse switches the same way when a button is let go, once the pointer has chosen: press both, move towards a host, let go. Let go where they were pressed, the buttons leave the wheel open, for a click on a host or the keys above.
+A wheel opened with the mouse opens the shell the same way when a button is let go, once the pointer has chosen: press both, move towards a host, let go. Let go where they were pressed, the buttons leave the wheel open, for a click on a host or the keys above.
+
+The quick terminal has no tabs: there, the chosen host is the one its shell starts again on.
+
+### More hosts than slices
+
+The wheel has eight slices at most. With more than seven hosts in the host list, this machine is at the top, six hosts have a slice each, and the bottom slice stands for the rest and says how many they are (*13 more*). While that slice is chosen, the **wheel list** is under it: a search field, the hosts without a slice in the host list's order, then under a line the pinned hosts.
+
+- An arrow that brings the choice to the bottom slice chooses the first host of the wheel list with it.
+- Nothing has to be held over the wheel list. Letting ⌘ go there keeps the wheel open, and from then on the keys need no modifier.
+- ↓ and ↑ walk the list. ↩ opens the shell on the chosen row's host. ← or → leaves the list for the slice next to the bottom one.
+- With ⌘ let go, typing filters: the list shows every host whose name contains what was typed, the hosts that have a slice included, with the first of them chosen. ⌫ takes a letter back. Esc clears what was typed, and a second Esc puts the wheel away.
+- With the mouse, a click on a row opens the shell on its host, and so does letting the buttons go on a row. Letting them go on the bottom slice or on the search field keeps the wheel open.
+
+Six hosts have a slice: the **pinned hosts** first, in the order they were pinned, then the hosts of the host list from its top. The pin at the right of the chosen row pins that row's host, and so does Space; six hosts can be pinned. A pinned host is listed at the end of the wheel list, under a line, where the same pin, or Space, takes it off the wheel again. The pins are kept on this machine and are the same in every Console window.
 
 ### Putting it away
 
-- Esc, or a click outside the wheel, puts it away with nothing changed.
+- Esc, a click outside the wheel or a click on the ✕ in its centre puts it away with nothing opened.
 - Any other key pressed with the modifiers still held (⌘⇧T, say) closes the wheel and does what it always does.
 
 | Key | Does |
 | --- | --- |
-| ⌘⇧ held | draws the host wheel after a moment |
-| ⌘⇧↑, ⌘⇧↓ | draws it at once, the chosen host moved that way |
-| the left and right mouse buttons together | draws it at once round the pointer; letting go after moving towards a host switches to it |
-| ← → ↑ ↓ | the choice to the next host along the circle that way |
-| letting ⌘ go, ↩ | switches the window to the chosen host |
+| ⌘⇧ held | draws the host wheel after a moment, no host chosen |
+| ⌘⇧↑, ⌘⇧↓ | draws it at once, the host at the top or at the bottom chosen |
+| the left and right mouse buttons together | draws it at once round the pointer; letting go after moving towards a host opens a shell on it |
+| ← → ↑ ↓ | from the centre, the host that way; then the choice to the next host along the circle that way |
+| ↓, ↑ on the bottom slice | along the wheel list |
+| letting ⌘ go | opens a shell on the chosen host; on the bottom slice, keeps the wheel open with the wheel list |
+| ↩ | opens a shell on the chosen host or the chosen row's host |
+| letters, ⌫ in the wheel list, ⌘ let go | filter the hosts by name |
+| Space | pins the chosen row's host to the wheel, or takes it off |
 | Esc | puts the wheel away |
 
 ## Immersive mode

@@ -696,6 +696,17 @@ Gotchas:
   left. `popup()` measures the box at the window's left edge first, then
   places it. A page's own copy of that placement code got this wrong
   once; do not write another.
+* **A Console's context menus open late.** On macOS `contextmenu` comes
+  with the right button's press, and the system's own menu (wherever the
+  page has none: a preview's text, the column) then keeps every mouse
+  event to itself until it is put away, the left button's press too, so
+  the two buttons drew no wheel when the right one went first.
+  `watchWheelPress` (console.js) swallows the event of a right press and
+  sends it again when the button is let go or after `MENU_HOLD`: a
+  handler sees a synthetic event (`isTrusted` false), and the system's
+  menu is not to be had from one, so where no handler takes it there is
+  `selectionMenu` (*Copy*) and nothing else. A text field keeps the
+  system's menu at the press.
 * **The scroll bars are the page's own.** WebKit's have no width
   (app.css); `shellder.js` draws a thumb (`.thumb`, `pointer-events:
   none`) over an area's right edge while it scrolls, and the pointer in

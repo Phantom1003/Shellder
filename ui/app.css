@@ -547,7 +547,7 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 /* The immersive window's column comes out for a visit (⌘⇧L, `sidevisit`) and goes back with the keyboard. */
 .console.immersive:not(.sidevisit) .side { display: none; }
 .console.quick .console-split, .console.immersive .console-split { top: 0; }
-/* The host wheel (⌘⇧ held, ⌘⇧↑ ⌘⇧↓): the hosts round a centre over the dimmed terminals, no ring drawn; the one marked lit by a soft beam of the accent from the centre, its name and state in the middle. */
+/* The host wheel (⌘⇧ held, ⌘⇧↑ ⌘⇧↓): the hosts round a centre over the dimmed terminals, no ring drawn; the one marked lit by a soft beam of the accent from the centre, its state under its name; in the middle a ✕, in a red glow while nothing is marked. */
 .console .wheelback { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.4); animation: wheelback 0.14s ease-out; -webkit-font-smoothing: antialiased; }
 @keyframes wheelback { from { opacity: 0; } }
 .console .wheel { position: relative; }
@@ -562,9 +562,38 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 .console .wheel .wlabel .dot { width: 7px; height: 7px; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
 .console .wheel .wlabel .icon { width: 14px; height: 14px; }
 .console .wheel .wlabel.marked { color: white; font-weight: 600; text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 80%, white), 0 1px 2px rgba(0,0,0,0.7); }
-.console .wheel .centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; pointer-events: none; }
-.console .wheel .centre .name { font-size: 19px; font-weight: 700; letter-spacing: 0.01em; color: white; text-shadow: 0 1px 3px rgba(0,0,0,0.7); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.console .wheel .centre .status { font-size: 11.5px; color: rgba(255,255,255,0.68); text-shadow: 0 1px 2px rgba(0,0,0,0.7); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .wheel .wlabel .state { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.72); text-shadow: 0 1px 2px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.12s; }
+.console .wheel .wlabel.marked .state { opacity: 1; }
+.console .wheel .hub { cursor: pointer; }
+.console .wheel .hub .room { fill: rgba(0,0,0,0.001); }
+/* The red is a glow with no edge, which grows a little as it comes and fades as it goes. */
+.console .wheel .hub .glow { fill: url(#wheelember); pointer-events: none; opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0.6); transition: opacity 0.28s ease-out, transform 0.36s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.console .wheel .hub.marked .glow { opacity: 1; transform: none; }
+.console .wheel .centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.9); display: flex; pointer-events: none; color: rgba(255,255,255,0.5); filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); transition: color 0.24s ease-out, transform 0.3s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.console .wheel .centre.marked { color: white; transform: translate(-50%, -50%); }
+.console .wheel .centre .icon { width: 18px; height: 18px; }
+/* The list under the wheel's "more" slice (`drawList`): a search field, the hosts without a slice, then under a line the pinned ones; a row's pin shows on the row marked, and stays on a pinned one. The rows end 14 pixels short of the edge, which is the scroll bar's when the list scrolls. */
+.console .wheel .wheellist { position: absolute; display: none; flex-flow: column nowrap; padding: 4px; border-radius: 10px; background: rgba(30,30,32,0.94); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-size: 13px; color: rgba(255,255,255,0.86); }
+.console .wheel .wheellist.shown { display: flex; animation: wheelback 0.12s ease-out; }
+.console .wheel .wheelfield { flex: none; display: flex; flex-flow: row nowrap; align-items: center; gap: 7px; height: 26px; padding: 0 8px; margin-bottom: 4px; border-radius: 6px; background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.45); cursor: text; white-space: nowrap; overflow: hidden; }
+.console .wheel .wheelfield .icon { flex: none; width: 13px; height: 13px; }
+.console .wheel .wheelfield .typed { color: white; overflow: hidden; text-overflow: ellipsis; }
+.console .wheel .wheelfield .caret { display: none; flex: none; width: 1.5px; height: 14px; margin-left: -6px; background: var(--accent); animation: wheelcaret 1.1s steps(1) infinite; }
+.console .wheel .wheelfield.live { color: rgba(255,255,255,0.7); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
+.console .wheel .wheelfield.live .caret { display: block; }
+@keyframes wheelcaret { 50% { opacity: 0; } }
+.console .wheel .wheellist .rows { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.console .wheel .wheelrow { display: flex; flex-flow: row nowrap; align-items: center; gap: 7px; height: 26px; padding: 0 14px 0 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.console .wheel .wheelrow .dot { flex: none; width: 7px; height: 7px; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
+.console .wheel .wheelrow .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.console .wheel .wheelrow.marked { background: color-mix(in srgb, var(--accent) 72%, transparent); color: white; }
+.console .wheel .wheelrow .pin { flex: none; display: flex; padding: 3px; border-radius: 4px; color: rgba(255,255,255,0.75); visibility: hidden; }
+.console .wheel .wheelrow.marked .pin, .console .wheel .wheelrow .pin.on { visibility: visible; }
+.console .wheel .wheelrow .pin:hover { background: rgba(255,255,255,0.2); color: white; }
+.console .wheel .wheelrow .pin .icon { width: 13px; height: 13px; }
+.console .wheel .wheelrow .pin.on .icon { fill: currentColor; }
+.console .wheel .wheelsep { height: 1px; margin: 4px 8px; background: rgba(255,255,255,0.12); }
+.console .wheel .wheellist .none { padding: 5px 8px; color: rgba(255,255,255,0.5); }
 /* The command reached by ⌘↑ or ⌘↓, framed for a moment. */
 .console .xterm .jumpframe { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 3px; pointer-events: none; animation: jumpframe 1.8s ease-in forwards; }
 @keyframes jumpframe { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }

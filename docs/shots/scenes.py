@@ -410,8 +410,8 @@ WHEEL = {
     """,
     "parts": [
         ("host wheel", "$('.wheel')", "tl"),
-        ("chosen host", "$('.wheel .slice.marked') || $('.wheel .marked')", "mc", own("chosen host", "The host the window switches to when ⌘ is let go.", "选中的主机", "松开 ⌘ 时窗口切换过去的主机。")),
-        ("centre", "$('.wheel .centre')", "bc", own("centre", "The chosen host's name and state.", "中心", "选中主机的名字和状态。")),
+        ("chosen host", "$('.wheel .slice.marked') || $('.wheel .marked')", "mc", own("chosen host", "The host a shell opens on when ⌘ is let go, its state under its name.", "选中的主机", "松开 ⌘ 时在上面开 shell 的主机，名字下面是它的状态。")),
+        ("centre", "$('.wheel .centre')", "bc", own("centre", "A ✕, red while no host is chosen: letting go then opens nothing, and a click on it puts the wheel away.", "中心", "一个叉号，没有选中主机时是红色：这时松开什么都不开，点击它收起轮盘。")),
     ],
 }
 

@@ -89,7 +89,7 @@ A **tab mark** is a dot on a tab that is not the one shown. It says what happene
 
 The green and the red dot need the shell integration, which tells when a command ends and how. The bells are described in [Inside a terminal](console-terminals.md).
 
-The **host label** is the host's name at the start of a tab that runs on another host than the window shows (*Local* for this machine). It appears after the window was switched to another host with the host menu or the host wheel: the tabs already open stay as they are, each on the host it runs on (see [The Console](console.md)).
+The **host label** is the host's name at the start of a tab that runs on another host than the window shows (*Local* for this machine). It appears on a shell that the [host wheel](console-window.md) opened on another host, and after the window was switched to another host with the host menu: the tabs already open stay as they are, each on the host it runs on (see [The Console](console.md)).
 
 **Tab progress** is a thin bar along a tab's foot, drawn while the program in it reports its progress (see [Inside a terminal](console-terminals.md)).
 

@@ -461,8 +461,8 @@
  "The family. The size is ⌘+ and ⌘− in the Console itself.": "字体族。字号在监控台中用 ⌘+ 和 ⌘− 调整。",
  "The file as written, instead of the page it makes": "显示文件原文，而不是它生成的页面",
  "The group alone, and back": "单独显示当前分组 / 恢复",
- "The host wheel, shown while the modifiers are held: the mark one host up, let go to switch": "主机转盘（按住修饰键时显示）：标记上移一台主机，松开即切换",
- "The host wheel, the mark one host down": "主机转盘，标记下移一台主机",
+ "The host wheel, shown while the modifiers are held: opened with the top host marked, let go for a shell on the host marked": "主机轮盘（按住修饰键时显示）：打开并选中最上面的主机，松开即在选中的主机上开一个 shell",
+ "The host wheel, opened with the bottom host marked": "主机轮盘：打开并选中最下面的主机",
  "The key works in any application. A shell on the host drops from the top of the pointer's screen, over all other windows, and goes away with the key again, with Esc at its prompt or when the keyboard moves elsewhere. The key needs a modifier, and one taken by the system or another application cannot be had.": "这个键在任何应用中都有效。该主机上的 shell 从指针所在屏幕的顶部落下，盖在所有窗口之上，再按一次、在提示符处按 Esc 或键盘焦点离开时收起。按键需要带修饰键，被系统或其他应用占用的键无法使用。",
  "The keyboard to the column (unfolded for the visit), and back to the terminal": "焦点移到左侧栏（折叠时临时展开），再按回到终端",
  "The keyboard to the group above": "焦点移到上方的分组",
@@ -695,5 +695,9 @@
  "Choose a file…": "选择文件…",
  "Choose a sound": "选择声音",
  "Sounds": "声音文件",
- "Play": "播放"
+ "Play": "播放",
+ "{n} more": "另外 {n} 台",
+ "Pin to the wheel (Space)": "钉到轮盘上（空格）",
+ "Take off the wheel (Space)": "从轮盘上取下（空格）",
+ "No such host": "没有这样的主机"
 }

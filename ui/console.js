@@ -874,10 +874,42 @@ async function switchWindow(h) {
 
 // MARK: the host wheel
 
-/// The hosts as the wheel shows them: this machine, then the list.
-function wheelHosts() {
+const WHEEL_SLOTS = 8;         // the most slices the wheel has: this machine, six hosts, one for the rest
+const MORE = Symbol('more');   // the slice of the hosts that have none of their own
+const LIST_ROOM = 230;         // pixels kept under the "more" slice for its list, where the window has them
+const LIST_WIDTH = 232;
+const PINS_KEY = 'wheel-pins';
+
+/// The hosts pinned to the wheel, in the order they were pinned: one
+/// list on this machine, every window's.
+function wheelPins() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PINS_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(a => typeof a === 'string') : [];
+  } catch { return []; }
+}
+
+function pinToWheel(alias, on) {
+  const pins = wheelPins().filter(a => a !== alias);
+  if (on) pins.push(alias);
+  try { localStorage.setItem(PINS_KEY, JSON.stringify(pins)); } catch {}
+}
+
+/// What the wheel shows. `slices`, clockwise from the top: this machine
+/// and the hosts of the list while they fit in `WHEEL_SLOTS`; with more
+/// hosts than that, this machine at the top, `MORE` at the bottom and
+/// six hosts between them, the pinned ones first in the order they were
+/// pinned, then the list's from its top. `rest` is the hosts that got no
+/// slice, the list beside the "more" slice; `room` how many can be
+/// pinned.
+function wheelLayout() {
   const s = currentState();
-  return [LOCAL, ...(s ? s.hosts.map(h => h.alias) : [])];
+  const all = s ? s.hosts.map(h => h.alias) : [];
+  if (all.length < WHEEL_SLOTS) return { all, slices: [LOCAL, ...all], rest: [], pinned: [], room: 0 };
+  const room = WHEEL_SLOTS - 2;
+  const pinned = wheelPins().filter(a => all.includes(a)).slice(0, room);
+  const on = [...pinned, ...all.filter(a => !pinned.includes(a))].slice(0, room);
+  return { all, slices: [LOCAL, ...on.slice(0, room / 2), MORE, ...on.slice(room / 2)], rest: all.filter(a => !on.includes(a)), pinned, room };
 }
 
 let wheel = null;        // the wheel on screen: {move(dx, dy)}, or null
@@ -888,6 +920,7 @@ const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
 const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 const WHEEL_HOLD = 160;   // ms the modifiers are held before the wheel shows: a quick ⌘⇧T does not flash it
 const PRESS_GAP = 400;    // ms between the mouse's two buttons going down that still open the wheel
+const MENU_HOLD = 220;    // ms a right press's menu waits for the left button, the right one still held
 const PRESS_SLACK = 4;    // pixels the pointer moves under two buttons pressed before it chooses
 
 /// The modifiers of the wheel's keys (⌘⇧ by default: host-prev's first
@@ -900,20 +933,33 @@ function wheelChord() {
 /// Whether the event holds these modifiers and no other.
 const holdsExactly = (e, mods) => Object.values(MOD_FLAGS).every(f => !!e[f] === mods.includes(f));
 
-/// The host wheel, a game's weapon wheel for the hosts. Holding the
-/// modifiers of its keys (⌘⇧) for a moment draws a ring of this machine
-/// and the hosts over the terminals, this machine at the top, the host
-/// shown marked; an arrow moves the mark to the next host along the
-/// circle the way the arrow points on screen (at the top → walks
-/// clockwise and ← back, on the right side ↓ walks clockwise and ↑
-/// back), one host a press, staying at the far side that way; the
-/// pointer over a slice marks it too.
-/// Letting the modifiers go switches the window to the host marked (as
-/// the host menu does) and gives the keyboard to a shell there
-/// (`shellOnHost`); Esc or a click outside puts the wheel away
-/// unchanged; any other key with the modifiers held (⌘⇧T) closes it and
-/// does what it always did. ⌘⇧↑ and ⌘⇧↓ (host-prev, host-next) open it
-/// at once, the mark moved that way.
+/// The host wheel, a game's weapon wheel for the hosts: a shell on
+/// another host without the window leaving the one it shows (the host
+/// menu switches the window). Holding the modifiers of its keys (⌘⇧)
+/// for a moment draws a ring of this machine and the hosts over the
+/// terminals, this machine at the top, and nothing marked: the middle
+/// is a ✕, red while the mark is there, and letting go there opens
+/// nothing. An arrow marks the
+/// host that lies its way from the middle, then moves the mark to the
+/// next host along the circle the way the arrow points on screen (at
+/// the top → walks clockwise and ← back, on the right side ↓ walks
+/// clockwise and ↑ back), one host a press, staying at the far side that
+/// way; the pointer over a slice marks it too, over the middle nothing.
+/// Letting the modifiers go opens a shell on the host marked
+/// (`wheelShell`); Esc or a click outside or in the middle puts the
+/// wheel away; any other key with the modifiers held (⌘⇧T) closes it
+/// and does what it always did. ⌘⇧↑ and ⌘⇧↓ (host-prev, host-next) open
+/// it at once, the mark at the top or at the bottom.
+///
+/// With more hosts than slices (`wheelLayout`) the bottom slice is the
+/// rest's: marked, it has their list under it, a search field and the
+/// hosts, and a key that brings the mark there marks the list's first
+/// host with it, so that ↓ and ↑ walk the list from the start. Nothing
+/// has to be held over the list: the modifiers let go there (or the
+/// mouse's buttons) leave the wheel up, ↩ or a click opens the shell on
+/// the row marked, and with no modifier held what is typed filters
+/// every host by name. A row's pin gives the host a slice of its own
+/// (Space on the row marked).
 function watchWheelChord() {
   const stop = () => { clearTimeout(chordTimer); chordTimer = null; };
   window.addEventListener('keydown', e => {
@@ -932,15 +978,41 @@ function watchWheelChord() {
 /// anywhere in the window. The wheel is drawn round the pointer and is
 /// the mouse's while a button is held (`openWheel`'s `press`). The
 /// second press is the wheel's alone: the page under it sees neither
-/// that press, its release nor its menu (a right button pressed first
-/// has opened one already: it goes). The first button's press was the
-/// page's before anything said it began the two, and its release is
+/// that press, its release nor its menu. The first button's press was
+/// the page's before anything said it began the two, and its release is
 /// too, so that what took the press (a terminal's selection, a program
 /// that reads the mouse) sees it end.
+///
+/// The right button pressed first: its menu comes with the press on
+/// macOS, and the system's own (a preview's text, anywhere the page has
+/// no menu) then keeps every event of the mouse to itself, the left
+/// button's press too, until it is put away. So the menu of a right
+/// press waits for the button to be let go, or `MENU_HOLD`, and is the
+/// page's then, the event sent again to what was under the pointer; the
+/// left button coming first takes its place with the wheel. Where the
+/// page has no menu there is none but *Copy* for a selection
+/// (`selectionMenu`): the system's is not to be had after the press. A
+/// text field keeps the system's menu, at the press, and with it no
+/// wheel from a right press on it.
 function watchWheelPress() {
   const went = {};         // the buttons down, and when each went
   let second = null;       // the button whose press drew the wheel, until it is let go
+  let due = null;          // a right press's menu, waiting: what was under the pointer, where, and its timer
+  let again = false;       // the event going out is that menu's, sent again
   const swallow = e => { e.preventDefault(); e.stopPropagation(); };
+  const drop = () => { if (due) clearTimeout(due.timer); due = null; };
+  const show = () => {
+    const m = due;
+    if (!m) return;
+    drop();
+    if (wheel || asking()) return;
+    const target = m.target.isConnected ? m.target : document.elementFromPoint(m.x, m.y);
+    if (!target) return;
+    again = true;
+    let taken = false;
+    try { taken = !target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, view: window, button: 2, clientX: m.x, clientY: m.y, screenX: m.sx, screenY: m.sy })); } finally { again = false; }
+    if (!taken) selectionMenu(m.x, m.y);
+  };
   window.addEventListener('mousedown', e => {
     if (e.button !== 0 && e.button !== 2) return;
     const now = performance.now();
@@ -948,35 +1020,60 @@ function watchWheelPress() {
     if (!(now - went[2 - e.button] <= PRESS_GAP) || wheel || asking()) return;
     swallow(e);
     second = e.button;
+    drop();
     closeMenu();
     openWheel([], { x: e.clientX, y: e.clientY });
   }, true);
   window.addEventListener('mouseup', e => {
     delete went[e.button];
     if (e.button === second) { second = null; swallow(e); }
+    else if (e.button === 2) show();
   }, true);
-  window.addEventListener('contextmenu', e => { if (second !== null || wheel) swallow(e); }, true);
-  window.addEventListener('blur', () => { delete went[0]; delete went[2]; second = null; });
+  window.addEventListener('contextmenu', e => {
+    if (again) return;
+    if (second !== null || wheel) { swallow(e); return; }
+    // Not a right press's: the keyboard's, a Control-click's, or one
+    // that comes when the button is let go, as some systems have it.
+    if (went[2] === undefined) return;
+    const field = e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]');
+    if (field && !field.classList.contains('xterm-helper-textarea')) return;
+    swallow(e);
+    drop();
+    due = { target: e.target, x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, timer: setTimeout(show, MENU_HOLD) };
+  }, true);
+  window.addEventListener('blur', () => { delete went[0]; delete went[2]; second = null; drop(); });
 }
 
-/// After the wheel switched the window: the keyboard to a plain shell on
-/// the host shown, the one with the keyboard or one shown in its group
-/// before one hidden, or to a new shell in the group with the keyboard
-/// when the window has none there; switching back and forth piles up
-/// no shells.
-function shellOnHost() {
-  const shells = terms.filter(x => x.term && x.kind === 'shell' && !x.command && x.host === host && !x.ended);
-  const x = shells.find(x => x === activeTab()) || shells.find(x => x.group.active === x) || shells.find(x => x.group === focused) || shells[0];
-  if (x) select(x); else openTab('shell', '', null);
+/// The menu of a right press where the page has none: *Copy* for what
+/// is selected (WebKit selects the word under a right press), through
+/// the page's own copy, so that a PDF's text goes the way ⌘C takes it.
+function selectionMenu(x, y) {
+  const sel = document.getSelection();
+  if (!sel || sel.isCollapsed) return;
+  const ranges = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i).cloneRange());
+  menuAt(x, y, [{ title: t('Copy'), run: () => {
+    const now = document.getSelection();
+    now.removeAllRanges();
+    for (const r of ranges) now.addRange(r);
+    document.execCommand('copy');
+  } }]);
 }
 
-/// A dialog is up: the window stays on its host until it is answered,
-/// since what the dialog asks about (a process to signal, a session to
-/// end) is the host's it was asked on.
+/// The wheel's pick: a shell on `h` in the group with the keyboard, the
+/// window staying on the host it shows. The shell is for the moment:
+/// the window does not bring it back when it opens again (`restore`),
+/// and the host picked once more gets the shell the wheel opened there
+/// while it runs, so that picking back and forth piles up no tabs.
+function wheelShell(h) {
+  const x = terms.find(x => x.wheel && x.host === h && !x.ended);
+  if (x) select(x); else openTab('shell', '', null, false, { restore: false, host: h }).wheel = true;
+}
+
+/// A dialog is up: the wheel waits until it is answered.
 const asking = () => !!document.querySelector('.backdrop');
 
-/// host-prev, host-next: the wheel, opened if need be, its mark walked
-/// up or down the circle.
+/// host-prev, host-next: the wheel, opened if need be, its mark moved
+/// up or down: from the middle to the top (this machine) or the bottom.
 function wheelMove(dx, dy, e) {
   clearTimeout(chordTimer);
   chordTimer = null;
@@ -985,23 +1082,32 @@ function wheelMove(dx, dy, e) {
   wheel.move(dx, dy);
 }
 
+/// `mods`: the modifiers that hold the wheel up, letting go of which
+/// picks; none for a wheel that stays until a click or a key.
 /// `press`: where the mouse's two buttons went down, for a wheel they
 /// opened (`watchWheelPress`). It is drawn round that point, as far as
 /// the window has the room, and while a button is held the pointer
 /// chooses by the way it lies from the centre, at any distance past the
-/// middle: back in the middle the host shown is marked again, so letting
-/// go there changes nothing. Letting a button go switches to the host
-/// marked once the pointer has chosen; let go where they were pressed,
-/// the wheel stays up for a click on a host, the keys, or a click
-/// outside to put it away.
+/// middle, or by the row of the list it is over: back in the middle
+/// nothing is marked, so letting go there opens nothing. Letting a
+/// button go picks once the pointer has chosen a host of the wheel; let
+/// go where they were pressed, or with the list up, the wheel stays up
+/// for a click on a host, the keys, or a click in the middle or outside
+/// to put it away.
 function openWheel(mods, press) {
-  const hosts = wheelHosts();
   const s = currentState();
+  let { all, slices: hosts, rest, pinned, room } = wheelLayout();
   const n = hosts.length;
-  let index = Math.max(0, hosts.indexOf(host));
+  const more = hosts.indexOf(MORE);
+  let index = -1;          // the slice marked; -1: the middle, nothing chosen
+  let row = -1;            // the row marked in the list; -1 with none (the mark on the wheel, the mouse on the slice)
+  let rows = [];           // the list's hosts as drawn
+  let rowEls = [];
+  let filter = '';         // what was typed over the list
+  let keyboard = null;     // what had the keyboard before the list took the typing
   // Big enough for the names, within the window.
   const R = Math.min(Math.max(190, 70 + n * 15), Math.min(innerWidth, innerHeight) / 2 - 28);
-  const lr = R * 0.72, size = 2 * R + 16;
+  const lr = R * 0.72, hub = Math.max(28, R * 0.16), size = 2 * R + 16;
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, attrs) => { const x = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); return x; };
   const svg = sv('svg', { class: 'ring', viewBox: `${-R - 8} ${-R - 8} ${size} ${size}`, width: size, height: size });
@@ -1015,13 +1121,17 @@ function openWheel(mods, press) {
   // The beam's edges softened.
   const soft = sv('filter', { id: 'wheelsoft', x: '-20%', y: '-20%', width: '140%', height: '140%' });
   soft.append(sv('feGaussianBlur', { stdDeviation: Math.max(4, R / 30) }));
+  // The middle with nothing marked: the beam's light in red, round the
+  // ✕ and with no edge, lighter at its heart and fading out.
+  const ember = sv('radialGradient', { id: 'wheelember' });
+  for (const [at, alpha, light] of [['0%', 0.8, 30], ['30%', 0.6, 12], ['62%', 0.22, 0], ['100%', 0, 0]]) ember.append(sv('stop', { offset: at, style: `stop-color: color-mix(in srgb, var(--red), white ${light}%); stop-opacity: ${alpha}` }));
   const defs = sv('defs', {});
-  defs.append(grad, halo, soft);
+  defs.append(grad, halo, soft, ember);
   svg.append(defs, sv('circle', { class: 'halo', cx: 0, cy: 0, r: R * 1.5 }));
   const angle = i => i / n * 2 * Math.PI - Math.PI / 2;
   const P = (rad, a) => `${(rad * Math.cos(a)).toFixed(2)} ${(rad * Math.sin(a)).toFixed(2)}`;
-  const nameOf = h => h === LOCAL ? t('Local') : h;
-  const statusOf = h => h === LOCAL ? t('This machine') : statusSummary(s && s.statuses[h]);
+  const nameOf = h => h === LOCAL ? t('Local') : h === MORE ? t('{n} more', { n: rest.length }) : h;
+  const statusOf = h => statusSummary(s && s.statuses[h]);
   const colourOf = h => h === LOCAL ? 'local' : hostColor(s && s.statuses[h], s && s.locked.includes(h));
   const box = el('div.wheel', { style: `width:${size}px;height:${size}px` });
   const slices = [], labels = [];
@@ -1031,46 +1141,125 @@ function openWheel(mods, press) {
     const d = n === 1
       ? `M ${-R} 0 A ${R} ${R} 0 1 1 ${R} 0 A ${R} ${R} 0 1 1 ${-R} 0 Z`
       : `M 0 0 L ${P(R, a0)} A ${R} ${R} 0 0 1 ${P(R, a1)} Z`;
-    const g = sv('g', { class: `slice ${colourOf(h)}` });
+    const g = sv('g', { class: 'slice' });
     g.append(sv('path', { d }));
     g.addEventListener('mouseenter', () => { if (!held) mark(i); });
     g.addEventListener('click', () => { mark(i); pick(); });
     svg.append(g);
     slices.push(g);
-    // The label over the slice's middle: a dot in the host's colour (a
-    // laptop for this machine) and the name, no wider than the slice.
-    const x = size / 2 + lr * Math.cos(am), y = size / 2 + lr * Math.sin(am);
+    // The label over the slice's middle, no wider than the slice.
     const wide = Math.max(60, 2 * Math.PI * lr / n - 8);
-    const label = el('div.wlabel', { style: `max-width:${wide.toFixed(0)}px` },
-      h === LOCAL ? icon('laptop') : el('span.dot', { class: colourOf(h) }), el('span.name', nameOf(h)));
-    label.at = [x, y];
+    const label = el('div.wlabel', { style: `max-width:${wide.toFixed(0)}px` });
+    label.at = [size / 2 + lr * Math.cos(am), size / 2 + lr * Math.sin(am)];
     labels.push(label);
   });
-  const centre = el('div.centre', { style: `max-width:${Math.round(R * 1.1)}px` }, el('div.name'), el('div.status'));
-  box.append(svg, ...labels, centre);
+  // The middle, over the slices' points: nothing is chosen there. A
+  // ✕, its glow, and the room the pointer has to be in it.
+  const hubEl = sv('g', { class: 'hub' });
+  hubEl.append(sv('circle', { class: 'glow', cx: 0, cy: 0, r: (hub * 1.9).toFixed(1) }), sv('circle', { class: 'room', cx: 0, cy: 0, r: hub.toFixed(1) }));
+  hubEl.addEventListener('mouseenter', () => { if (!held) mark(-1); });
+  hubEl.addEventListener('click', () => close());
+  svg.append(hubEl);
+  const centre = el('div.centre', icon('close'));
+  // The list's search field: what is typed, and a caret while typing
+  // reaches it (no modifier holding the wheel up).
+  const fieldEl = el('div.wheelfield', icon('search'), el('span.typed'), el('span.caret'));
+  const rowsEl = el('div.rows');
+  const list = el('div.wheellist', { style: `width:${LIST_WIDTH}px` }, fieldEl, rowsEl);
+  box.append(svg, ...labels, centre, list);
   const back = el('div.wheelback', { onmousedown: ev => { if (ev.target === back) close(); } }, box);
-  const mark = i => {
-    index = (i + n) % n;
+  // A slice's label: a dot in the host's colour (a laptop for this
+  // machine, a list for the rest) and the name, centred on its spot at
+  // whole pixels (a half pixel either way, and the text blurs); under a
+  // host's name its state, shown while it is the one marked.
+  const fill = () => labels.forEach((l, i) => {
+    const h = hosts[i];
+    l.replaceChildren(h === LOCAL ? icon('laptop') : h === MORE ? icon('list') : el('span.dot', { class: colourOf(h) }), el('span.name', nameOf(h)));
+    if (h !== LOCAL && h !== MORE) l.append(el('span.state', statusOf(h)));
+    l.style.left = `${Math.round(l.at[0] - l.offsetWidth / 2)}px`;
+    l.style.top = `${Math.round(l.at[1] - l.offsetHeight / 2)}px`;
+  });
+  // The list of the rest, and under a line the hosts pinned, which have
+  // their slices: that is where a pin is taken off. With something
+  // typed, every host whose name has it.
+  const listed = () => more >= 0 && index === more;
+  const drawList = () => {
+    const f = filter.toLowerCase();
+    rows = f ? all.filter(a => a.toLowerCase().includes(f)) : [...rest, ...pinned];
+    rowsEl.replaceChildren();
+    rowEls = rows.map((a, j) => {
+      const on = pinned.includes(a);
+      const pin = on || pinned.length < room
+        ? el('span.pin', { class: on ? 'on' : '', title: on ? t('Take off the wheel (Space)') : t('Pin to the wheel (Space)') }, icon('pin'))
+        : null;
+      const e = el('div.wheelrow', { onclick: ev => { if (ev.target.closest('.pin')) togglePin(a); else { mark(more, j); pick(); } } },
+        el('span.dot', { class: colourOf(a) }), el('span.name', a), pin);
+      if (!f && j === rest.length) rowsEl.append(el('div.wheelsep'));
+      rowsEl.append(e);
+      return e;
+    });
+    if (!rows.length) rowsEl.append(el('div.none', t('No such host')));
+    fieldEl.children[1].textContent = filter;
+    fieldEl.classList.toggle('live', !mods.length);
+  };
+  const mark = (i, r = -1) => {
+    index = i;
+    row = listed() ? r : -1;
     // The beam starts again from the centre for the slice newly marked.
     slices.forEach((g, j) => { if (j === index && !g.classList.contains('marked')) { g.classList.remove('marked'); void g.getBoundingClientRect(); } g.classList.toggle('marked', j === index); });
     labels.forEach((l, j) => l.classList.toggle('marked', j === index));
-    centre.firstChild.textContent = nameOf(hosts[index]);
-    centre.lastChild.textContent = statusOf(hosts[index]);
+    hubEl.classList.toggle('marked', index < 0);
+    centre.classList.toggle('marked', index < 0);
+    if (listed() !== list.classList.contains('shown')) {
+      list.classList.toggle('shown', listed());
+      filter = '';
+      if (listed()) { drawList(); if (!mods.length) typeHere(); }
+    }
+    rowEls.forEach((e, j) => e.classList.toggle('marked', j === row));
+    const e = rowEls[row];
+    if (e && e.offsetTop < rowsEl.scrollTop) rowsEl.scrollTop = e.offsetTop;
+    else if (e && e.offsetTop + e.offsetHeight > rowsEl.scrollTop + rowsEl.clientHeight) rowsEl.scrollTop = e.offsetTop + e.offsetHeight - rowsEl.clientHeight;
   };
-  // The mark to the neighbour that lies the way the arrow points: of
-  // the two hosts beside it on the circle, the one the step to which
-  // goes the arrow's way (at the top, → is the clockwise one; on the
-  // right side, ↓ is; from a host at the upper right, ↑ is the one at
-  // the top). At the far side that way (↑ at the top, → at the
-  // rightmost host) neither does, and the mark stays: the circle is
-  // traced with →, ↓, ←, ↑ in turn, the way it is drawn.
+  // The keyboard taken from the terminal while the list is typed over:
+  // with an input method on, a letter typed at a terminal starts a
+  // composition there instead of reaching the list. `close` gives it
+  // back.
+  const typeHere = () => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return;
+    keyboard = a;
+    a.blur();
+  };
+  // The mark out of the middle to the slice that lies the arrow's way;
+  // then to the neighbour that lies the way the arrow points: of the
+  // two hosts beside it on the circle, the one the step to which goes
+  // the arrow's way (at the top, → is the clockwise one; on the right
+  // side, ↓ is; from a host at the upper right, ↑ is the one at the
+  // top). At the far side that way (↑ at the top, → at the rightmost
+  // host) neither does, and the mark stays: the circle is traced with
+  // →, ↓, ←, ↑ in turn, the way it is drawn. A key that brings the
+  // mark to the "more" slice marks the first host of its list too: ↓
+  // and ↑ walk the list and stay at its ends, ← and → are back on the
+  // wheel.
+  const first = () => rows.length ? 0 : -1;
+  const to = i => mark(i, i === more ? 0 : -1);
   const move = (dx, dy) => {
+    if (listed() && dy) {
+      mark(more, row < 0 ? first() : Math.max(0, Math.min(row + dy, rows.length - 1)));
+      return;
+    }
+    if (index < 0) {
+      let best = 0, most = -Infinity;
+      for (let i = 0; i < n; i++) { const d = Math.cos(angle(i)) * dx + Math.sin(angle(i)) * dy; if (d > most + 1e-9) { most = d; best = i; } }
+      to(best);
+      return;
+    }
     if (n < 2) return;
     const a = angle(index), px = Math.cos(a), py = Math.sin(a);
     const cosTo = i => { const b = angle(i), vx = Math.cos(b) - px, vy = Math.sin(b) - py; return (vx * dx + vy * dy) / Math.hypot(vx, vy); };
     const cw = cosTo(index + 1), ccw = cosTo(index - 1);
     if (Math.max(cw, ccw) < 0.1) return;
-    mark(cw >= ccw ? index + 1 : index - 1);
+    to((index + (cw >= ccw ? 1 : n - 1)) % n);
   };
   const close = () => {
     back.remove();
@@ -1078,78 +1267,148 @@ function openWheel(mods, press) {
     window.removeEventListener('keyup', onUp, true);
     window.removeEventListener('mousemove', onDrag, true);
     window.removeEventListener('mouseup', onRelease, true);
+    window.removeEventListener('mousemove', track, true);
     window.removeEventListener('blur', close);
     wheel = null;
+    if (keyboard && keyboard.isConnected && (!document.activeElement || document.activeElement === document.body)) keyboard.focus();
   };
+  // The wheel stays up without its modifiers: the keys are plain from
+  // here on, and over the list letters filter.
+  const stay = () => {
+    mods = [];
+    if (listed()) typeHere();
+    fieldEl.classList.add('live');
+  };
+  // The modifiers, or the mouse's buttons, let go: the pick, but over
+  // the list nothing, which is walked with nothing held.
+  const letGo = () => { if (listed()) stay(); else pick(); };
   const pick = () => {
-    const h = hosts[index];
+    if (index < 0) { close(); return; }
+    if (hosts[index] === MORE && row < 0) { stay(); return; }
+    const h = row >= 0 ? rows[row] : hosts[index];
     close();
-    if (h === host) return;
-    if (quick) switchHost(h); else switchWindow(h).then(shown => { if (shown && host === h) shellOnHost(); });
+    // The quick terminal has no host menu: there the wheel is what
+    // switches, its shells starting again on the host picked.
+    if (quick) switchHost(h); else wheelShell(h);
   };
-  // The keys are the wheel's while it is up: the arrows, ↩ and Esc. A
-  // key that is none of those, with the modifiers still held, is a
-  // shortcut of the window's (⌘⇧T): the wheel goes and the key goes on
-  // to what it always did. The modifiers let go pick on their own
-  // key-up, or on the first key pressed or let go without them, for a
-  // web view that does not report a modifier's own up.
+  // A host gets a slice of its own, or gives it back: the slices are
+  // drawn again, the list with them.
+  const togglePin = a => {
+    pinToWheel(a, !pinned.includes(a));
+    const next = wheelLayout();
+    if (next.slices.length !== n || next.slices.indexOf(MORE) !== more) { close(); return; }
+    ({ all, slices: hosts, rest, pinned, room } = next);
+    fill();
+    drawList();
+    mark(more, row < 0 ? row : Math.min(row, rows.length - 1));
+  };
+  const refilter = text => {
+    filter = text;
+    drawList();
+    mark(more, first());
+  };
+  // The keys are the wheel's while it is up: the arrows, ↩ and Esc, and
+  // over the list Space (the pin of the row marked) and, with no
+  // modifier holding the wheel up, what is typed. A key that is none of those, with the
+  // modifiers still held, is a shortcut of the window's (⌘⇧T): the
+  // wheel goes and the key goes on to what it always did. The modifiers
+  // are let go (`letGo`) on their own key-up, or on the first key
+  // pressed or let go without them, for a web view that does not report
+  // a modifier's own up: over the list that key is then the list's.
   const onKey = ev => {
+    if (mods.some(k => !ev[k])) {
+      if (!listed()) { ev.preventDefault(); ev.stopPropagation(); pick(); return; }
+      stay();
+    }
     const dir = ARROWS[ev.key];
-    if (!dir && ev.key !== 'Enter' && ev.key !== 'Escape' && !MODIFIER_KEYS.has(ev.key) && mods.every(k => ev[k])) { close(); return; }
+    const pins = listed() && ev.key === ' ';
+    const types = listed() && !mods.length && !ev.metaKey && !ev.ctrlKey && !ev.altKey && (ev.key === 'Backspace' || ev.key.length === 1 && ev.key !== ' ');
+    if (!dir && !pins && !types && ev.key !== 'Enter' && ev.key !== 'Escape' && !MODIFIER_KEYS.has(ev.key) && mods.every(k => ev[k])) { close(); return; }
     ev.preventDefault();
     ev.stopPropagation();
-    if (mods.some(k => !ev[k])) { pick(); return; }
     if (dir) move(dir[0], dir[1]);
     else if (ev.key === 'Enter') pick();
-    else if (ev.key === 'Escape') close();
+    else if (ev.key === 'Escape') { if (filter) refilter(''); else close(); }
+    else if (pins) { if (row >= 0) togglePin(rows[row]); }
+    else if (types) refilter(ev.key === 'Backspace' ? filter.slice(0, -1) : filter + ev.key);
   };
-  const onUp = ev => { if (mods.some(k => !ev[k])) pick(); };
+  const onUp = ev => { if (mods.some(k => !ev[k])) letGo(); };
   // The mouse's buttons held (`press`): the pointer's moves are the
   // wheel's, none reaching the page under it, where the first button's
   // press may have begun a selection that would follow them.
-  const shown = index;
   let held = !!press;      // a button of the two is still down
   let moved = false;       // the pointer left the spot they were pressed at
   let chose = false;       // and has been out of the middle since
   let cx = 0, cy = 0;      // the wheel's centre in the window
+  const over = (ev, what) => ev.target instanceof Element ? ev.target.closest(what) : null;
   const onDrag = ev => {
     ev.stopPropagation();
     if (!held) return;
     if (!moved && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < PRESS_SLACK) return;
     moved = true;
+    if (over(ev, '.wheellist')) {
+      chose = true;
+      const j = rowEls.indexOf(over(ev, '.wheelrow'));
+      if (j >= 0 && j !== row) mark(more, j);
+      return;
+    }
     const dx = ev.clientX - cx, dy = ev.clientY - cy;
-    const out = Math.hypot(dx, dy) > R * 0.16;
+    const out = Math.hypot(dx, dy) > hub;
     if (out) chose = true;
-    const i = out ? (Math.round((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) * n) + n) % n : shown;
-    if (i !== index) mark(i);
+    const i = out ? (Math.round((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) * n) + n) % n : -1;
+    if (i !== index || row !== -1) mark(i);
   };
-  const onRelease = () => {
+  // A button let go over a row of the list is a click on it, on its pin
+  // or on its host: no click comes of a press that began before the
+  // wheel was there.
+  const onRelease = ev => {
     if (!held) return;
     held = false;
-    if (chose) pick();
+    if (!chose) return;
+    const j = rowEls.indexOf(over(ev, '.wheelrow'));
+    if (j < 0) letGo();
+    else if (over(ev, '.pin')) togglePin(rows[j]);
+    else { mark(more, j); pick(); }
   };
+  // The pointer over a row marks it once the pointer itself has moved:
+  // a list scrolled by the keys brings other rows under a pointer at
+  // rest, and the web view tells of that as of a move.
+  let px = NaN, py = NaN;
+  const track = ev => { px = ev.screenX; py = ev.screenY; };
+  list.addEventListener('mouseover', ev => {
+    if (held || !(ev.screenX !== px || ev.screenY !== py) || px !== px) return;
+    const j = rowEls.indexOf(over(ev, '.wheelrow'));
+    if (j >= 0 && j !== row) mark(more, j);
+  });
+  fieldEl.addEventListener('click', stay);
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onUp, true);
   if (press) {
     window.addEventListener('mousemove', onDrag, true);
     window.addEventListener('mouseup', onRelease, true);
   }
+  window.addEventListener('mousemove', track, true);
   window.addEventListener('blur', close);
   document.body.append(back);
-  if (press) {
-    // Round the pointer, moved off the window's middle by whole pixels
-    // and no further than leaves the ring inside the window.
-    const off = (at, room) => { const most = Math.max(0, (room - size) / 2); return Math.round(Math.max(-most, Math.min(most, at - room / 2))); };
-    box.style.left = `${off(press.x, innerWidth)}px`;
-    box.style.top = `${off(press.y, innerHeight)}px`;
-    const r = box.getBoundingClientRect();
-    cx = r.left + r.width / 2;
-    cy = r.top + r.height / 2;
-  }
-  // The labels centred on their spots at whole pixels (a half pixel
-  // either way, and the text blurs).
-  for (const l of labels) { l.style.left = `${Math.round(l.at[0] - l.offsetWidth / 2)}px`; l.style.top = `${Math.round(l.at[1] - l.offsetHeight / 2)}px`; }
-  mark(index);
+  // Round the pointer for the mouse's wheel, moved off the window's
+  // middle by whole pixels and no further than leaves the ring inside
+  // the window; and with a "more" slice no lower than leaves its list
+  // `LIST_ROOM` under it, where the window is that high.
+  const most = room => Math.max(0, (room - size) / 2);
+  const off = (at, room) => Math.round(Math.max(-most(room), Math.min(most(room), at - room / 2)));
+  const listTop = Math.round(size / 2 + lr + 20);
+  let top = press ? off(press.y, innerHeight) : 0;
+  if (more >= 0) top = Math.round(Math.max(-most(innerHeight), Math.min(top, innerHeight - 12 - LIST_ROOM - listTop - (innerHeight - size) / 2)));
+  box.style.left = `${press ? off(press.x, innerWidth) : 0}px`;
+  box.style.top = `${top}px`;
+  const r = box.getBoundingClientRect();
+  cx = r.left + r.width / 2;
+  cy = r.top + r.height / 2;
+  list.style.left = `${Math.round((size - LIST_WIDTH) / 2)}px`;
+  list.style.top = `${listTop}px`;
+  rowsEl.style.maxHeight = `${Math.round(Math.max(84, innerHeight - r.top - listTop - 52))}px`;
+  fill();
+  mark(-1);
   wheel = { move };
 }
 
@@ -3417,9 +3676,11 @@ function hidePasteAsk(x) {
 /// The same thing again in another group: what a split shows there. A
 /// terminal's command run once more (a shell in the same directory, the
 /// session attached a second time), a preview's file; a plain shell for
-/// a tab that is not brought back, or when there is none.
+/// a tab that is not brought back, or when there is none (the wheel's
+/// shell is not brought back either, but is a shell like any other: one
+/// more on its host).
 function duplicateInto(x, g) {
-  if (!x || (x.term && !x.restore)) return openTabIn(g, 'shell', '', null);
+  if (!x || (x.term && !x.restore && !x.wheel)) return openTabIn(g, 'shell', '', null);
   if (x.term) return openTabIn(g, x.kind, x.kind === 'shell' && x.cwd ? x.cwd : x.name, x.again || x.command, false, { again: x.again, host: x.host });
   return openPreviewIn(g, { path: x.name, name: x.title, size: x.size }, true, true, x.host);
 }

@@ -420,23 +420,51 @@ keyboard moving to another group or any change of the layout bring the
 others back. A group whose last tab closes goes, as does one closed
 with ⌘⌥W (the last one stays, empty). ⌘⇧ held for a moment draws the
 host wheel over the terminals, this machine and the hosts round a
-centre, each with its colour, the way a game offers its weapons: an
-arrow walks the mark to the next host along the circle the way it
-points (at the top → is clockwise and ← back, on the right side ↓ is
-clockwise; at the far side that way it stays, so the circle is traced
-with →, ↓, ←, ↑ in turn), the pointer marks too, and letting ⌘ go switches
-the window to the host marked and gives the keyboard to a shell there:
-one of the window's own on that host (the one shown first), or a new one
-in the group with the keyboard when there is none, so going back and
+centre, each with its colour, the way a game offers its weapons: a
+shell on another host without the window leaving the one it shows (the
+host menu is what switches the window). Nothing is marked when it
+opens: the middle is a ✕, red while the mark is there, and letting ⌘ go
+then opens nothing. An
+arrow marks the host that lies its way from the middle, its state
+under its name, then walks the
+mark to the next host along the circle the way it points (at the top →
+is clockwise and ← back, on the right side ↓ is clockwise; at the far
+side that way it stays, so the circle is traced with →, ↓, ←, ↑ in
+turn), the pointer marks too, and letting ⌘ go opens a shell on the
+host marked, in the group with the keyboard, the host's name on its tab
+when it is not the one the window shows: a shell for the moment, which
+the window does not bring back when it opens again, and the one the
+wheel opened on that host before while it still runs, so going back and
 forth opens no more shells than one a host; ⌘⇧↑ and ⌘⇧↓ draw it at
-once, the mark moved that way; the mouse's left and right buttons
+once, the mark at the top or at the bottom. With more than seven hosts
+the wheel has eight slices: this machine at the top, six hosts, and at
+the bottom one for the rest, which has their list under it while it is
+marked, a search field and the hosts: a key that brings the mark to
+that slice marks the list's first host with it, and nothing has to be
+held over the list: ⌘ let go there leaves the wheel up, ↓ and ↑ walk
+the list, ↩ or a click opens a shell on the host marked, and with no
+modifier held what is typed filters every host by name; the pin on a row (Space on
+the one marked) gives its host a slice of its own, six at most, in the
+order they were pinned, the list's first hosts taking the slices left,
+and the pinned ones stand at the list's end under a line, where the pin
+takes one off again (kept on this machine, for every Console window).
+The mouse's left and right buttons
 pressed together anywhere in the window (one within 0.4 s of the other,
 the first still held) draw it at once round the pointer, which then
-marks by the way it lies from the centre, at any distance, the host
-shown marked again back in the middle, and letting a button go
-switches once the pointer has marked (let go where they were pressed,
-the wheel stays for a click on a host or the keys; the right button's
-menu does not open, and the page sees nothing of the second press);
+marks by the way it lies from the centre, at any distance, or by the
+row of the list it is over, nothing marked back in the middle, and
+letting a button go opens the shell once the pointer has marked a host
+of the wheel or is over a row of the list (let go where they were
+pressed, on the slice of the rest or on the list's search field, the
+wheel stays for a click on a host, on the ✕ to put it away, or the
+keys; the page sees nothing of the second press, and a right press's
+menu waits for the left button: it opens when the right button is let
+go, or held 0.2 s, and is the page's own then, since the system's menu,
+which comes with the press, would keep the left button's press to
+itself; where the page has no menu a right click offers *Copy* for a
+selection and nothing else, and a text field keeps the system's menu and
+draws no wheel from a right press); the quick
+terminal, which has no tabs, starts its shell again on the host picked;
 any other shortcut closes
 it and runs (⌘⇧I takes the window into immersive mode: the terminals
 alone, no bar, column or tab rows, and on macOS no title bar; the keys
@@ -731,7 +759,7 @@ every Console window. What follows are the defaults on macOS.
 | ⌘⇧W | closes the window |
 | ⌘⇧T, ⌘Z | the terminal tab closed last comes back, its command run again |
 | ⌘N | another Console window on the host |
-| ⌘⇧ held, ⌘⇧↑, ⌘⇧↓ | the host wheel: the hosts round a centre over the terminals (held a moment, the modifiers alone draw it; with an arrow, at once); an arrow walks the mark to the next host along the circle the way it points (at the top → is clockwise, on the right side ↓ is; at the far side that way it stays), the pointer marks too, letting ⌘ go switches the window to the host marked (as the host menu does) and gives the keyboard to a shell on it, a new one when the window has none there, Esc puts the wheel away, any other shortcut closes it and runs |
+| ⌘⇧ held, ⌘⇧↑, ⌘⇧↓ | the host wheel: the hosts round a centre over the terminals (held a moment, the modifiers alone draw it, nothing marked and the ✕ in the middle red; with an arrow, at once, the mark at the top or the bottom); an arrow marks the host that lies its way from the middle, then walks the mark to the next host along the circle the way it points (at the top → is clockwise, on the right side ↓ is; at the far side that way it stays), the pointer marks too, letting ⌘ go opens a shell on the host marked, the window staying on its host (nothing with the mark in the middle); with more than seven hosts the bottom slice is the rest's, its list under it with the first host marked, where nothing has to be held: ↓ and ↑ walk it and ↩ opens the shell; Esc puts the wheel away, any other shortcut closes it and runs |
 | ⌘⇧I | immersive mode: the terminals alone, without the top bar, the column, the tab rows or (on macOS) the title bar; again brings them back; the terminals run to the window's edges there, without the padding from Settings, and the window's corners are drawn small (on macOS), so the cells sit well beside them. Not kept: a Console opens with its bars. ⌘⌥← from the leftmost group, ⌘⇧L or ⌘⇧S bring the column out for a visit there, and it goes back with the keyboard (⌘⌥→, Esc, ⌘⇧L again, a tab opened from it) |
 | ⌃⌥←, ⌃⌥→ | the window in the left or right half of the screen, keeping its height (a top half becomes the top left quarter). How an immersive window, with nothing to drag it by, is moved; the keys lift the window's minimum size, so a quarter fits a small screen |
 | ⌃⌥↑, ⌃⌥↓ | the window a step up or down: from the bottom half to the full height, then to the top half, keeping its width (so a quarter goes back to its half, then to the other quarter) |

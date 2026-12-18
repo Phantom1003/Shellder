@@ -12,7 +12,7 @@ Words that mean the same in every window.
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
 | **this machine** | 本机 | The computer Shellder runs on. The interface's own label for it is *Local*. | Local, this machine, here |
-| **host** | 主机 | A `Host` entry of the ssh config. Where a window chooses what it shows (the host menu, the host wheel, the host picker), this machine counts as a host too, listed first as *Local*. |  |
+| **host** | 主机 | A `Host` entry of the ssh config. Where a host is chosen (the host menu, the host wheel, the host picker), this machine counts as a host too, listed first as *Local*. |  |
 | **master** | 主连接 | The `ssh -M` connection Shellder keeps open for a host. | master (left in English in the Chinese interface) |
 | **socket** | 套接字 | The master's control socket (`ControlPath`), which other ssh commands reuse. | socket (left in English) |
 | **credential** | 凭据 | A password, key passphrase or TOTP secret stored for a host. Prose says *credential*, not *secret*. | secret, credential; 密钥 for secret, key and host key alike |
@@ -188,7 +188,9 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **host wheel** | 主机轮盘 | The ring of hosts drawn over the tab area while ⌘⇧ is held, or the mouse's left and right buttons together; letting go switches the window to the *chosen host* (选中的主机). | the host wheel, the mark; 主机转盘 |
+| **host wheel** | 主机轮盘 | The ring of hosts drawn over the tab area while ⌘⇧ is held, or the mouse's left and right buttons together; letting go opens a shell on the *chosen host* (选中的主机), and the window stays on the host it shows. A host's place on it is a *slice* (格). | the host wheel, the mark; 主机转盘, 转轮 |
+| **wheel list** | 轮盘列表 | The list under the host wheel's bottom slice, when the host list has more hosts than the wheel has slices: a search field, the hosts without a slice, then the pinned hosts. | the list of the rest, more |
+| **pinned host** | 钉住的主机 | A host given a slice of its own on the host wheel, with the pin on its row of the wheel list. | pin; 固定 |
 | **immersive mode** | 沉浸模式 | The terminals alone: no top bar, side bar or tab bars (⌘⇧I). | immersive mode |
 | **quick terminal** | 快捷终端 | The terminal a key of its own drops from the top of the screen, in any application. | quick terminal |
 | **reopen** | 恢复关闭的标签页 | Bring the tab closed last back (⌘⇧T). |  |

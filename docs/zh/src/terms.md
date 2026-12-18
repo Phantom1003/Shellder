@@ -12,7 +12,7 @@
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
 | **本机** | this machine | 运行 Shellder 的这台电脑。界面上的标签是“本机”（英文界面为 *Local*）。 | Local, this machine, here |
-| **主机** | host | ssh 配置里的一个 `Host` 条目。在窗口选择显示对象的地方（主机菜单、主机轮盘、主机选择器），本机也算一台主机，排在最前面，标签是“本机”。 |  |
+| **主机** | host | ssh 配置里的一个 `Host` 条目。在选择主机的地方（主机菜单、主机轮盘、主机选择器），本机也算一台主机，排在最前面，标签是“本机”。 |  |
 | **主连接** | master | Shellder 为一台主机保持的 `ssh -M` 连接。 | master (left in English in the Chinese interface) |
 | **套接字** | socket | 主连接的控制套接字（`ControlPath`），其他 ssh 命令复用它。 | socket (left in English) |
 | **凭据** | credential | 为主机保存的密码、密钥口令或 TOTP 密钥。正文统一说“凭据”。 | secret, credential; 密钥 for secret, key and host key alike |
@@ -188,7 +188,9 @@
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **主机轮盘** | host wheel | 按住 ⌘⇧ 或同时按住鼠标左右两键时画在标签区上的一圈主机；松开后窗口切换到“选中的主机”。 | the host wheel, the mark; 主机转盘 |
+| **主机轮盘** | host wheel | 按住 ⌘⇧ 或同时按住鼠标左右两键时画在标签区上的一圈主机；松开后在“选中的主机”上开一个 shell，窗口仍显示原来的主机。一台主机在轮盘上占的位置叫“格”。 | the host wheel, the mark; 主机转盘, 转轮 |
+| **轮盘列表** | wheel list | 主机列表里的主机比轮盘的格子多时，轮盘最下面一格之下的列表：一个搜索框，没有格子的主机，然后是钉住的主机。 | the list of the rest, more |
+| **钉住的主机** | pinned host | 用轮盘列表里那一行的图钉，在主机轮盘上占了固定一格的主机。 | pin; 固定 |
 | **沉浸模式** | immersive mode | 只留终端：没有顶栏、侧栏和标签栏（⌘⇧I）。 | immersive mode |
 | **快捷终端** | quick terminal | 在任何应用里按专用快捷键，从屏幕顶部滑下来的终端。 | quick terminal |
 | **恢复关闭的标签页** | reopen | 把最近关闭的标签页开回来（⌘⇧T）。 |  |
