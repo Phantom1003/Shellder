@@ -3674,8 +3674,12 @@ function tabMenu(e, x) {
     { title: t('Split right'), icon: 'splitright', run: () => duplicateInto(x, splitGroup(x.group, 'row')) },
     { title: t('Split down'), icon: 'splitdown', run: () => duplicateInto(x, splitGroup(x.group, 'col')) }];
   if (x.temporary) items.push({ sep: true }, { title: t('Keep this tab'), run: () => keepTab(x) });
-  // A preview's file, by its path on the machine it is on.
-  if (x.kind === 'preview') items.push({ sep: true }, { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(x.name).catch(() => {}) });
+  // A preview's file: its folder in the column's Files tab with the
+  // file selected, as a path clicked in a terminal is shown, and its
+  // path on the machine it is on.
+  if (x.kind === 'preview') items.push({ sep: true },
+    { title: t('Open in Files'), icon: 'folder', run: () => revealOnHost(x.host, x.name, false) },
+    { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(x.name).catch(() => {}) });
   items.push({ sep: true }, { title: t('Close'), run: () => closeTab(x) });
   if (x.group.tabs.length > 1) items.push({ title: t('Close the others in this group'), run: async () => { for (const y of [...x.group.tabs]) if (y !== x) await closeTab(y); } });
   menuAt(e.clientX, e.clientY, items);

@@ -100,6 +100,7 @@ The **host label** is the host's name at the start of a tab that runs on another
 | *Split right* | A second group to the right, showing what this tab shows. |
 | *Split down* | A second group below, showing what this tab shows. |
 | *Keep this tab* | Makes a temporary tab a kept tab. Only on a temporary tab. |
+| *Open in Files* | Shows the folder of the file shown in the Files panel, with the file selected. A folded side bar comes out for it. Only on a preview tab. |
 | *Copy path* | Puts the path of the file shown on the clipboard. Only on a preview tab. |
 | *Close* | Closes the tab. |
 | *Close the others in this group* | Closes every other tab of the group. Only when the group has more than one. |

@@ -308,7 +308,9 @@ The column:
   downloads it to a folder picked on this machine, the whole file
   whatever the tab could show, as *Download…* in the tree does; the copy
   is listed under the Files tab of that host. A right click on the
-  header's path, or on the tab, has *Copy path*. A download goes to the
+  header's path, or on the tab, has *Copy path*, and the tab's menu
+  *Open in Files* besides: the file's folder in the Files tab, the file
+  selected. A download goes to the
   folder picked and an upload into the folder it was asked on: no pane
   of the Files window is pointed anywhere for either. The right-click menus have what the toolbar has. On rows:
   *Open* (a folder) or *Preview*, *Download…* (a folder on this machine
