@@ -6,7 +6,7 @@
 // the Console's, so the folder one shows, what is open and selected in
 // it and its order are its own. The copies and their questions are the
 // host's, and both show them.
-import { invoke, listen, t, el, clear, icon, fmtBytes, fmtTime, fmtFileDate, dialog, toast, menu, menuAt, pointAnchor, popup, smoothWheel, dropPoint, hostKey } from './shellder.js';
+import { invoke, listen, t, el, clear, icon, fmtBytes, fmtTime, fmtFileDate, dialog, toast, menu, menuAt, pointAnchor, popup, smoothWheel, dropPoint, hostKey, clipboardWrite } from './shellder.js';
 
 /// The drag type of rows from a tree: `[{source, path}]` as JSON.
 export const DRAG = 'application/x-shellder-rows';
@@ -566,7 +566,8 @@ export function createFilesView(root, { host, single = false, transferHeight: in
 
   // A row's menu: what the buttons above do to the rows selected, the
   // row clicked when it was not, and another name for a row alone. A
-  // new folder goes into the folder clicked, or beside the file.
+  // new folder goes into the folder clicked, or beside the file. The
+  // paths copied are as the machine they are on has them, a line each.
   function rowMenu(v, r, e) {
     const key = v.key;
     const p = snap.panes[key];
@@ -588,6 +589,7 @@ export function createFilesView(root, { host, single = false, transferHeight: in
       { sep: true },
       ...createItems(key),
       { sep: true },
+      copyPathItem(paths),
       one ? { title: t('Rename…'), icon: 'pencil', run: () => rename(key, r) } : null,
       { title: local ? t('Move to Trash') : t('Delete…'), icon: 'trash', run: () => remove(key, paths) },
       { sep: true },
@@ -609,6 +611,7 @@ export function createFilesView(root, { host, single = false, transferHeight: in
       ...createItems(key),
       { sep: true },
       { title: t('Go to folder…'), icon: 'folder', run: () => folderMenu(at, key) },
+      { ...copyPathItem([p.root]), disabled: !p.root },
       { title: t('Back'), icon: 'arrowleft', disabled: !p.canGoBack, run: () => call('files_nav', { pane: key, action: 'back' }) },
       { title: t('Up one directory'), icon: 'arrowup', disabled: p.root === '/', run: () => call('files_nav', { pane: key, action: 'up' }) },
       { sep: true },
@@ -637,6 +640,8 @@ export function createFilesView(root, { host, single = false, transferHeight: in
   const createItems = key => [
     { title: t('New folder…'), icon: 'folderplus', run: () => create(key, true) },
     { title: t('New file…'), icon: 'docplus', run: () => create(key, false) }];
+  const copyPathItem = paths => ({ title: paths.length === 1 ? t('Copy path') : t('Copy {n} paths', { n: paths.length }), icon: 'copy',
+    run: () => clipboardWrite(paths.join('\n')).catch(e => toast(String(e), true)) });
   const refreshItem = key => ({ title: t('Refresh'), icon: 'refresh', run: () => call('files_nav', { pane: key, action: 'reload' }) });
 
   async function create(key, directory) {

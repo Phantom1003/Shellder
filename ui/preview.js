@@ -5,7 +5,7 @@
 // piece of music in the system's player; anything else is named for what
 // it is. The bytes come the way a listing does, through the host's master
 // or its session (`files_read`), up to a limit per kind of file.
-import { invoke, t, el, clear, append, icon, fmtBytes, realDpr } from './shellder.js';
+import { invoke, t, el, clear, append, icon, fmtBytes, realDpr, menuAt, clipboardWrite } from './shellder.js';
 import { copied } from './pdfcopy.js';
 
 const MB = 1000 * 1000; // as fmtBytes counts
@@ -603,7 +603,9 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
   let history = [];
   const backButton = button(t('Back to where the link was (⌘←)'), 'arrowleft', () => goBack());
   const findButton = button(t('Find in the file (⌘F)'), 'search', () => openFind());
-  const head = el('div.top', icon('doc'), el('span.path.selectable', { title: path }, path), el('div.spacer'), status, backButton, findButton, wrapButton, colourButton, sourceButton,
+  // A right click on the path copies it, as the tab's menu does.
+  const pathMenu = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [{ title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(path).catch(() => {}) }]); };
+  const head = el('div.top', icon('doc'), el('span.path.selectable', { title: path, oncontextmenu: pathMenu }, path), el('div.spacer'), status, backButton, findButton, wrapButton, colourButton, sourceButton,
     fitWidth, fitHeight, twoPages, zoomOut, percent, zoomIn,
     el('button', { title: t('Read it again'), onclick: () => load() }, icon('refresh')),
     onDownload ? el('button', { title: t('Download to a folder on this machine…'), onclick: () => onDownload() }, icon('download')) : null);

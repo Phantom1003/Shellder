@@ -307,7 +307,8 @@ The column:
   button on the header of a host's file (not in the quick terminal)
   downloads it to a folder picked on this machine, the whole file
   whatever the tab could show, as *Download…* in the tree does; the copy
-  is listed under the Files tab of that host. A download goes to the
+  is listed under the Files tab of that host. A right click on the
+  header's path, or on the tab, has *Copy path*. A download goes to the
   folder picked and an upload into the folder it was asked on: no pane
   of the Files window is pointed anywhere for either. The right-click menus have what the toolbar has. On rows:
   *Open* (a folder) or *Preview*, *Download…* (a folder on this machine
@@ -318,9 +319,11 @@ The column:
   is, a file's selected up to its extension; a name that is taken is
   refused, nothing is written over; a folder stays open as it was and
   a preview tab of the file, or of one in the folder, follows it),
+  *Copy path* (the paths of what is selected to the clipboard, as the
+  machine they are on has them, a line each),
   *Delete…* and *Refresh*. On the blank, for the
   folder shown: *Upload here…*, *Shell here*, the new folder and file,
-  *Go to folder…*, *Back*, *Up one directory*, the hidden files shown
+  *Go to folder…*, *Copy path* (the folder's), *Back*, *Up one directory*, the hidden files shown
   or not, *Refresh* and *Open in the Files window* (the window's pane
   on this host shows the tab's folder, *Back* there returns to where it
   was; a window whose panes both show other machines is left as it is).

@@ -90,6 +90,7 @@ The context menus have what the file toolbar has, and more. A right click on a r
 | *Shell here* | one folder | Opens a shell tab whose shell starts in that folder. |
 | *Download…* (*Download n items…*) | any selection | Copies what is selected to a folder picked on this machine. |
 | *New folder…*, *New file…* | any | Into the folder clicked, or beside the file clicked. |
+| *Copy path* (*Copy n paths*) | any selection | Puts the paths of what is selected on the clipboard, as the machine they are on has them, a line each. |
 | *Rename…* | one row | Gives the entry another name where it is. |
 | *Delete…* | any selection | Deletes what is selected, after asking. |
 | *Refresh* | any | As the toolbar's. |
@@ -104,6 +105,7 @@ For the folder shown:
 | *Shell here* | Opens a shell tab whose shell starts in the folder shown. |
 | *New folder…*, *New file…* | Into the folder shown. |
 | *Go to folder…* | Opens the folder picker. |
+| *Copy path* | Puts the path of the folder shown on the clipboard. |
 | *Back*, *Up one directory* | As the toolbar's. |
 | *Show hidden files* / *Hide hidden files* | As the toolbar's eye. |
 | *Refresh* | As the toolbar's. |
@@ -233,7 +235,7 @@ In a PDF, a link into the document scrolls to the place it names, and the arrow 
 
 ### The preview header
 
-The preview header holds the file's path, then its size (with the page for a PDF, the pixels of a picture or a video, the length of a recording), then the buttons that apply to what is shown. Each is an icon; the name given here is its tooltip.
+The preview header holds the file's path, then its size (with the page for a PDF, the pixels of a picture or a video, the length of a recording), then the buttons that apply to what is shown. Each is an icon; the name given here is its tooltip. A right click on the path offers *Copy path*, as the tab's context menu does.
 
 | Button | Shown for | What it does |
 |---|---|---|
