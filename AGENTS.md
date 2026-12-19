@@ -520,6 +520,20 @@ adding a test over repeating steps in a conversation.
   `ubuntu-24.04` (builds the release), `ubuntu-26.04`.
 * "Dependencies" is `./build.sh --deps`: the apt packages on Ubuntu and the
   Tauri CLI, the same list a developer's build installs. The rust-cache key
+`Tests/frame-bar.sh` takes a web page preview's scroll bar with the
+mouse, on macOS with `swiftc` and `python3`, nothing of the app built or
+started: the page in `Tests/frame-bar/` puts a long page into a frame as
+preview.js does (`framedPage`, the sandbox with nothing allowed), and
+`drag.swift` runs it in the system's WebKit in a window on no screen,
+presses on the bar at the frame's right edge, drags it to the bottom and
+tells from the colour in the frame's middle, in a picture of the view,
+whether the frame scrolled (nothing can be read out of the sandbox).
+Once with the system's bars shown always and once shown only while
+scrolling, the setting given to that process alone
+(`-AppleShowScrollBars`, the argument domain); the second is the one
+that failed. The picture leaves a frame's own bars out, so how the bar
+looks is not checked; CI does not run the script.
+
   includes `matrix.runner`: the cache carries `~/.cargo/bin`, and a Tauri
   CLI built on one Ubuntu does not run on the other.
 * The "Icons" step runs `cargo tauri icon` before the unit tests: the
@@ -718,11 +732,17 @@ Gotchas:
   rather than in it (a column's resize handle). The terminals keep
   xterm's bar. A thumb that ignored the pointer, as it once did, could
   not be dragged at all. The rule that takes the width away leaves
-  frames out (`:not(iframe)`): WebKit styles the bars of a frame's
-  document by the `::-webkit-scrollbar` rule its iframe element matches
-  in the page around it, and the page hears no scroll of a sandboxed
-  frame to draw a thumb for, so the web page preview had no bar at all
-  under a rule for every element; it has the system's.
+  frames out (`:not(iframe)`): WebKit takes a `::-webkit-scrollbar` rule
+  its iframe element matches in the page around it for the bars of the
+  frame's document and then draws no bar at all, whatever the rule says
+  (a width and a colour too), and the page hears no scroll of a
+  sandboxed frame to draw a thumb for. So the web page preview styles
+  its bars in the frame's own document (`framedPage` in `preview.js`
+  puts the rules in front of the page's): a styled bar, there always
+  and held like any other, since the system's, where it shows only
+  while the page scrolls, was gone before the pointer got to it and
+  does not come out for a pointer at the edge. `Tests/frame-bar.sh`
+  drags it.
 * **A page's rule reaches the views drawn in it.** `body.console` is the
   Console's whole page, so `.console .head`, written for the Status
   tab's card, was also the rule of a box named `head` in the Files

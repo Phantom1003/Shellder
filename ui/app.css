@@ -90,10 +90,11 @@ body {
    in that edge, where it can be dragged (`.thumb`, `.hot` while held); the
    terminals have xterm's overlay bar; the tab row alone keeps a styled bar,
    a thin line over the terminal's top (`.termtabs`). A frame is left out:
-   WebKit styles the bars of a frame's document by the rule its iframe
-   element matches here, and the page hears nothing of a scroll in there
-   to draw a thumb for, so with no width a web page's preview had no bar
-   at all; it has the system's. */
+   WebKit takes a rule its iframe element matches here for the bars of
+   the frame's document and then draws none, whatever the rule says, and
+   the page hears nothing of a scroll in there to draw a thumb for. A web
+   page's preview styles its bars in its own document (preview.js,
+   `framedPage`). */
 :not(iframe)::-webkit-scrollbar { width: 0; height: 0; }
 /* `left` is the thumb's right edge: held, it grows leftwards. */
 .thumb { position: fixed; width: 6px; transform: translateX(-100%); border-radius: 3px; background: rgba(var(--thumb-rgb), var(--thumb-a)); opacity: var(--thumb-alpha, 0); pointer-events: none; z-index: 1000; transition: width .12s, border-radius .12s; }
