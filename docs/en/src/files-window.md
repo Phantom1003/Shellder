@@ -14,7 +14,7 @@ A window opened for the first time shows the host in the left pane and this mach
 
 ## The two panes
 
-A pane has, from top to bottom: the host picker and the file toolbar on one line, the column headings, the file tree, and the path bar. All but the host picker work as in the Files panel: sorting, the disclosure arrows, selecting, the folder picker, new folders and files, renaming and deleting are described there. A pane is wider than the side bar, so its dates carry their time.
+A pane has, from top to bottom: the host picker and the file toolbar on one line, the path bar, the column headings, and the file tree. All but the host picker work as in the Files panel: sorting, the disclosure arrows, selecting, the path bar, the favourites, new folders and files, renaming and deleting are described there. A pane is wider than the side bar, so its dates carry their time.
 
 Each pane keeps its own folder, its own open folders, its own selection and its own order. They are not the Files panel's either: nothing done in the window moves the panel's tree, and nothing done there moves the window's.
 

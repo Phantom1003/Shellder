@@ -240,8 +240,24 @@ The column:
   click on a row offers the same signals, and the button brings the
   busiest back (the choice is kept on this machine).
 * *Files*: the host's directory tree, the same view as the Files window's
-  panes (a folder menu, new folders and files, delete, the copies and
-  their progress underneath). The tree is the tab's own: the folder it
+  panes (the favourites under the toolbar's star, the path bar under
+  the toolbar, which a click beside its folders makes a field to type a
+  path into, new folders and files, delete, the copies and their
+  progress underneath). A path typed there may begin with `~` for the
+  home directory or be one under the folder shown; the folders that
+  begin as the name being typed does are listed under the field, Tab
+  takes the marked one, ↩ shows it or what was typed, Esc leaves the
+  folder shown. The star's panel lists the favourites, the folders
+  shown last (*Recent*, a pin keeps one) and the places: the directory
+  of the shell with the keyboard, the home directory and a few fixed
+  ones. What is typed into its field filters the rows, ↑ and ↓ move the
+  mark, ↩ shows the folder marked, ⌘D keeps the folder shown or takes
+  it out, as the row at the foot does. A favourite is dragged by its
+  handle to another place, the pencil gives it a name of its own and
+  the ✕ takes it out; *Add to Favourites* in a folder's context menu
+  and a drag of folders onto the star keep one too. The favourites and
+  the recent folders are kept on this machine, a list for each host
+  and one for this machine, the same in every window. The tree is the tab's own: the folder it
   shows, the folders open in it, what is selected and how it is ordered
   are not the Files window's, and nothing done in one moves the other.
   What they share is the host's: the copies, listed under both, with

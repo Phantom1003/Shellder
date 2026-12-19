@@ -391,18 +391,26 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .pane td.date, .pane td.size { color: var(--secondary); }
 .pane td.size { text-align: right; }
 .pane .error { display: flex; gap: 5px; align-items: center; padding: 5px 12px; font-size: 11px; background: var(--bg-bar); border-top: 1px solid var(--border); }
-/* The folders from the root to the one shown. A path too long for the bar
-   (a deep folder, the Console's narrow column) has the folders above give
-   way first, each cut short to a letter or two, and is then cut at its
-   start: the folder shown, at the end, stays in sight, where the bar used
-   to lose it off its right edge. The `::after` takes the room left over,
-   which keeps a path that fits at the left. */
-.pane .pathbar { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 2px 8px; height: 24px; background: var(--bg-bar); border-top: 1px solid var(--border); font-size: 11px; overflow: hidden; white-space: nowrap; }
-.pane .pathbar::after { content: ''; flex: 1 1 0; }
-.pane .pathbar button { background: none; padding: 1px 4px; flex: 0 1 auto; min-width: 24px; overflow: hidden; }
-.pane .pathbar button:last-of-type { flex-shrink: 0; max-width: 100%; }
+/* The folders from the root to the one shown, under the toolbar. A path
+   too long for the bar (a deep folder, the Console's narrow column) has
+   the folders above give way first, each cut short to a letter or two,
+   and is then cut at its start: the folder shown, at the end, stays in
+   sight, where the bar used to lose it off its right edge. The `::after`
+   takes the room left over, which keeps a path that fits at the left,
+   and never less than a strip at the end: a click on the bar beside the
+   folders is what makes it a field to type a path into (`editPath`). */
+.pane .pathbar { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 2px 8px; height: 26px; flex: none; background: var(--bg-bar); border-bottom: 1px solid var(--border); font-size: 11px; overflow: hidden; white-space: nowrap; cursor: text; }
+.pane .pathbar::after { content: ''; flex: 1 0 18px; }
+.pane .pathbar button { background: none; padding: 1px 4px; flex: 0 1 auto; min-width: 24px; overflow: hidden; cursor: default; }
+.pane .pathbar button:last-of-type { flex-shrink: 0; max-width: calc(100% - 18px); }
 .pane .pathbar button .label { overflow: hidden; text-overflow: ellipsis; }
 .pane .pathbar .sepchev { color: var(--secondary); flex: none; display: inline-flex; }
+.pane .pathbar.editing { padding: 2px 4px; }
+.pane .pathbar.editing::after { content: none; }
+.pane .pathbar input.path { flex: 1 1 0; min-width: 0; height: 21px; padding: 0 5px; font-family: var(--mono); font-size: 11px; }
+/* The star in the toolbar, filled when the folder shown is a favourite. */
+.pane .top button.fav.on .icon { fill: currentColor; color: var(--accent); }
+.pane .top button.fav.droptarget { box-shadow: inset 0 0 0 2px var(--accent); }
 .transfers { background: var(--bg-bar); }
 /* The strip is one line at any width, the Console's column too. Nothing
    in it wraps or is squeezed but the two that say so: the bar shortens
@@ -451,6 +459,41 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .menu.folders input.path { font-family: var(--mono); font-size: 12px; flex: 1; min-width: 0; margin-left: 2px; }
 .menu.folders .tree { max-height: 50vh; overflow-y: auto; }
 .menu.folders .item { padding: 3px 8px 3px 6px; gap: 4px; white-space: nowrap; }
+/* The folders a path typed into the path bar may go on with, and the
+   star's menu: the favourites and the places. */
+.menu.pathlist { max-height: min(50vh, 320px); overflow-y: auto; }
+.menu.pathlist .item, .menu.places .item { white-space: nowrap; }
+.menu.pathlist .item.marked { background: var(--accent); color: white; }
+.menu.places { width: 320px; max-width: calc(100vw - 16px); padding: 0; display: flex; flex-direction: column; }
+.menu.places .filter { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); color: var(--secondary); }
+.menu.places .filter .icon { flex: none; }
+.menu.places .filter input { flex: 1 1 0; min-width: 0; border: none; background: none; box-shadow: none; padding: 1px 0; font-size: 12px; }
+.menu.places .list { padding: 4px; max-height: min(60vh, 420px); overflow-y: auto; }
+.menu.places .head { padding: 6px 8px 2px; font-size: 11px; color: var(--secondary); }
+.menu.places .note { padding: 8px; font-size: 11px; color: var(--secondary); }
+.menu.places .item { gap: 5px; padding: 3px 6px 3px 8px; height: 24px; }
+.menu.places .item:hover { background: none; color: inherit; }
+.menu.places .item.marked { background: var(--accent); color: white; }
+.menu.places .item.dragging { background: var(--bg-chip); color: inherit; }
+.menu.places .item > .icon { flex: none; }
+.menu.places .item .label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu.places .item .where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; padding-left: 12px; font-size: 11px; opacity: 0.6; }
+.menu.places .item .grip { flex: none; display: inline-flex; margin: 0 -3px 0 -5px; opacity: 0.35; cursor: grab; }
+.menu.places .item .grip:hover, .menu.places .item.dragging .grip { opacity: 1; }
+.menu.places .item .grip .icon { width: 12px; height: 12px; }
+.menu.places .item .act { flex: none; display: none; background: none; padding: 0 1px; color: inherit; opacity: 0.75; }
+.menu.places .item.marked .act { display: inline-flex; }
+.menu.places .item .act:hover { opacity: 1; }
+.menu.places .item .act .icon { width: 12px; height: 12px; }
+.menu.places .item input.rename { flex: 1 1 0; min-width: 0; height: 19px; padding: 0 4px; font-size: 12px; color: var(--text); }
+.menu.places .foot { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-top: 1px solid var(--border); font-size: 11px; }
+.menu.places .foot .add { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 3px 6px; border-radius: 5px; }
+.menu.places .foot .add:hover { background: var(--bg-chip); }
+.menu.places .foot .add .icon { flex: none; width: 12px; height: 12px; }
+.menu.places .foot .add .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu.places .foot .spacer { flex: 1 1 0; }
+.menu.places .foot .key { flex: none; color: var(--secondary); white-space: nowrap; }
+.menu.places .foot > .key { padding-right: 6px; }
 .menu .disclosure { width: 14px; height: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--secondary); }
 .menu .disclosure .icon { width: 10px; height: 10px; transition: transform .1s; }
 .menu .disclosure.open .icon { transform: rotate(90deg); }
@@ -633,6 +676,7 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 .console .filesbox .pane { min-width: 0; border-right: none; }
 .console .filesbox .pane .top { height: 32px; padding: 0 4px; }
 .console .filesbox .pane .top .source { font-size: 12px; }
+.console .filesbox .pane .pathbar { padding: 2px 4px; }
 .console .filesbox .transfers .strip { padding: 0 8px; }
 .console .stats { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .console .stats > * { min-width: 0; }

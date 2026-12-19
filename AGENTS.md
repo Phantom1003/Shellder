@@ -156,7 +156,23 @@ would need an in-process ssh client).
   one page per window (`index`, `settings`, `prompt`, `files`, `console`);
   `filesview.js` is the file trees and copies strip that the Files window
   (two panes) and the Console's Files tab (one pane, the model's `tab`)
-  both draw (a row's
+  both draw (the path bar is under the toolbar, and a click beside
+  its folders makes it a field, `editPath`: what is typed is read by
+  `typedPath`, `~` and a path under the folder shown included, and the
+  folders it may go on with are asked through `files_subdirectories`,
+  once a directory, in a `popup()` under the field; the toolbar's star
+  is the favourites, `favouritesPanel`: in localStorage, which every
+  window shares, a list for each host and one for this machine of
+  `{path, name}` in their order (`files-favourites:`) and the folders
+  shown last (`files-recent:`, written when a pane's root changes),
+  over the places: the Console's `terminalDir` and what the model
+  sends with a pane, `shortcuts`; a favourite is reordered with mouse
+  events, not an HTML drag, which lands nowhere on macOS, and nothing
+  is drawn again under a press in the panel, since `popup()` takes a
+  press whose target has left it for one outside; a folder dragged
+  onto the star is kept through `targetAt`, as a drop on a pane lands;
+  `folderPicker`, the popup with a tree of folders, is now only the
+  Console's new session dialog's; a row's
   *Rename…* is the model's `rename`: never over a name that is taken,
   the panes going on under the new path, and `files-renamed` sent to
   every window, which a Console's preview tabs follow);

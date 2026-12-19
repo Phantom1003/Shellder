@@ -80,13 +80,14 @@ The file tree is drawn in two places: in each pane of the Files window and in th
 | **Files window** | 文件窗口 | A window per host with two panes side by side, where a drag copies. | Files, the Files window |
 | **pane** | 窗格 | One half of the Files window, showing one host's file tree. | pane, tree; 栏 |
 | **host picker** | 主机选择器 | The button at a pane's top left that chooses which host, or this machine, the pane shows. | (no name), “another machine”; `source` |
-| **file toolbar** | 文件工具栏 | The buttons above a file tree: go to a folder, new folder, new file, delete, hidden files, back, up, refresh. | the toolbar, the bar above |
+| **file toolbar** | 文件工具栏 | The buttons above a file tree: favourites, new folder, new file, delete, hidden files, back, up, refresh. | the toolbar, the bar above |
 | **file tree** | 文件树 | The list of a folder's entries, in which a folder opens in place. | tree, the pane, the list |
 | **column headings** | 列标题 | Name, Date Modified and Size above the file tree; a click sorts by one, the *sort arrow* (排序箭头) says which way. | header (in the code) |
 | **file row** | 文件行 | An entry of the file tree. | row |
 | **disclosure arrow** | 展开箭头 | The arrow at a folder's left that opens and closes it in the tree. | the chevron |
-| **path bar** | 路径栏 | The folder's path along the foot of a file tree, each part a button. | (not in the manual) |
-| **folder picker** | 文件夹选择器 | The small tree of folders that *Go to folder…* and a new session's folder button open. | a folder menu, a tree of the host's folders |
+| **path bar** | 路径栏 | The folder's path under the file toolbar, each part a button; a click beside them makes it a field to type a path into. | the address bar, breadcrumbs |
+| **favourites** | 收藏夹 | The folders kept under the file toolbar's star, a list for each host and one for this machine, each with a name of its own if given one; its panel also has the *recent* folders (最近访问), shown last, and the *places* (常用位置): the terminal's directory, the home directory and a few fixed folders. | bookmarks, pinned folders, a folder menu |
+| **folder picker** | 文件夹选择器 | The small tree of folders that a new session's folder button opens. | a tree of the host's folders |
 | **copies strip** | 复制状态条 | The one line under the file tree: the copy under way with its progress, how many wait, *Clear*. | Transfers; the strip (in the code) |
 | **copies list** | 复制列表 | Every copy of this host, opened from the copies strip. | the list underneath, history |
 | **name question** | 重名提问 | The dialog asked when a copy lands on a name that is taken: *Replace*, *Skip*, *Apply to all*. | their questions |

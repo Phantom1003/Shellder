@@ -1,6 +1,7 @@
 // The view of a host's files, shared by the Files window (two panes, any
 // machine in either) and the Console's Files tab (one pane, the host):
-// the trees, what a drag or a drop does, the folder menu, and the copies
+// the trees, what a drag or a drop does, the path bar and the favourites,
+// and the copies
 // underneath. The model is the app's, one per host (`files_*`), with
 // panes of its own for each: `left` and `right` are the window's, `tab`
 // the Console's, so the folder one shows, what is open and selected in
@@ -101,6 +102,56 @@ export function folderPicker(anchor, { where, root: at, home, list, pick, above 
   field.select();
 }
 
+/// The path a text typed into the path bar means: `~` is `home`, one
+/// that does not start at the root is under `root`, the folder shown,
+/// and `.`, `..` and doubled slashes are taken out.
+export function typedPath(text, root, home) {
+  let s = text.trim();
+  if (s === '~' || s.startsWith('~/')) s = home + s.slice(1);
+  else if (!s.startsWith('/')) s = `${root || '/'}/${s}`;
+  const parts = [];
+  for (const part of s.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') parts.pop(); else parts.push(part);
+  }
+  return '/' + parts.join('/');
+}
+
+// As keys.js tells a Mac, which the Files window does not load.
+const MAC = document.documentElement.classList.contains('mac') || /^Mac/.test(navigator.platform);
+
+// A side's favourites: the folders its star keeps, in their order, each
+// `{path, name}`, the name the one given to it or none; and the folders
+// it showed last, the latest first. Both in localStorage, which every
+// window shares: this machine's are one list, each host has its own.
+const FAVOURITES = 'files-favourites:';
+const RECENT = 'files-recent:';
+const RECENT_KEPT = 12;
+const RECENT_SHOWN = 5;
+const sideKey = source => source.kind === 'local' ? 'local' : `host:${source.host}`;
+function stored(key) {
+  try { const list = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(list) ? list : []; }
+  catch { return []; }
+}
+function favourites(source) {
+  return stored(FAVOURITES + sideKey(source)).filter(f => f && typeof f.path === 'string').map(f => ({ path: f.path, name: typeof f.name === 'string' ? f.name : '' }));
+}
+function saveFavourites(source, list) {
+  try { localStorage.setItem(FAVOURITES + sideKey(source), JSON.stringify(list.map(f => f.name ? { path: f.path, name: f.name } : { path: f.path }))); } catch {}
+}
+const isFavourite = (source, path) => !!path && favourites(source).some(f => f.path === path);
+/// `path` kept among the side's favourites, at their end, or taken out.
+function toggleFavourite(source, path) {
+  const list = favourites(source);
+  const i = list.findIndex(f => f.path === path);
+  if (i >= 0) list.splice(i, 1); else list.push({ path, name: '' });
+  saveFavourites(source, list);
+}
+function recentFolders(source) { return stored(RECENT + sideKey(source)).filter(x => typeof x === 'string'); }
+function visited(source, path) {
+  try { localStorage.setItem(RECENT + sideKey(source), JSON.stringify([path, ...recentFolders(source).filter(x => x !== path)].slice(0, RECENT_KEPT))); } catch {}
+}
+
 // Icons drawn once per name and copied after: a row has two or three, and
 // icon() parses each one's markup anew.
 const iconCopies = new Map();
@@ -136,7 +187,9 @@ export const TAB = 'tab';
 /// blank: a terminal in that directory. `dropOutside(node)` says what a
 /// drag of rows may end on outside the trees: `{node, drop(rows)}` for
 /// an element under the pointer that takes them, or null.
-export function createFilesView(root, { host, single = false, transferHeight: initialHeight = 160, onUpload = null, onDownload = null, onWindow = null, onOpen = null, onShell = null, dropOutside = null } = {}) {
+/// `terminalDir()` is the directory of the shell with the keyboard when
+/// it is on this host and says where it is, for the favourites' places.
+export function createFilesView(root, { host, single = false, transferHeight: initialHeight = 160, onUpload = null, onDownload = null, onWindow = null, onOpen = null, onShell = null, dropOutside = null, terminalDir = null } = {}) {
   let snap = null;
   let transferHeight = initialHeight;
   // The panes of the model this view draws, and what it keeps for each.
@@ -198,7 +251,11 @@ export function createFilesView(root, { host, single = false, transferHeight: in
           ...(snap.hosts.length ? [{ sep: true }] : []),
           ...snap.hosts.map(h => ({ title: h, icon: 'server', run: () => call('files_set_source', { pane: key, source: { kind: 'host', host: h } }) })),
         ]) }, icon(local ? 'laptop' : 'server'), el('span.label', p.title), icon('chevrondown')),
-      el('button', { title: t('Go to a folder on {where}', { where: p.title }), onclick: e => folderMenu(e.currentTarget, key) }, icon('folder')),
+      el('button.fav', { title: t('Favourites'), class: isFavourite(p.source, p.root) ? 'on' : '', onclick: e => favouritesPanel(e.currentTarget, key),
+        // A folder dragged onto it is kept (where the page gets the drop; `targetAt` otherwise).
+        ondragover: e => { if (e.dataTransfer.types.includes(DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; e.currentTarget.classList.add('droptarget'); } },
+        ondragleave: e => e.currentTarget.classList.remove('droptarget'),
+        ondrop: e => { e.currentTarget.classList.remove('droptarget'); const rows = dropRows(e); if (rows) { e.preventDefault(); e.stopPropagation(); keepRows(key, rows); } } }, icon('star')),
       el('div.spacer', { 'data-tauri-drag-region': !single }),
       el('button', { title: t('New Folder'), onclick: () => create(key, true) }, icon('folderplus')),
       el('button', { title: t('New File'), onclick: () => create(key, false) }, icon('docplus')),
@@ -291,8 +348,8 @@ export function createFilesView(root, { host, single = false, transferHeight: in
     tree.append(table);
     const v = { key, tree, table, thead, body, top: el('div.top'), error: el('div.error', { style: 'display:none' }), path: el('div.pathbar'),
       version: null, topKey: null, sortKey: null, pathKey: null, rows: [], index: new Map(), selected: new Set(),
-      windowed: false, start: 0, end: 0, rowHeight: ROW_HEIGHT, frame: 0, mark: null };
-    v.el = el('div.pane', { dataset: { pane: key } }, v.top, tree, v.error, v.path);
+      windowed: false, start: 0, end: 0, rowHeight: ROW_HEIGHT, frame: 0, mark: null, pathEdit: null };
+    v.el = el('div.pane', { dataset: { pane: key } }, v.top, v.path, tree, v.error);
     const cur = () => snap.panes[key];
 
     tree.addEventListener('click', e => {
@@ -535,7 +592,7 @@ export function createFilesView(root, { host, single = false, transferHeight: in
     const sortKey = JSON.stringify(p.sort);
     if (sortKey !== v.sortKey) { v.thead.replaceChildren(header(key, p)); v.sortKey = sortKey; }
     const pathKey = JSON.stringify([p.source, p.root]);
-    if (pathKey !== v.pathKey) { const bar = pathBar(key, p); v.path.replaceWith(bar); v.path = bar; v.pathKey = pathKey; }
+    if (pathKey !== v.pathKey) { if (v.pathEdit) v.pathEdit.end(false); if (p.root) visited(p.source, p.root); const bar = pathBar(v, p); v.path.replaceWith(bar); v.path = bar; v.pathKey = pathKey; }
     if (p.error) { v.error.style.display = ''; v.error.replaceChildren(icon('warning', 'orange'), el('span.selectable.wraps', p.error)); }
     else v.error.style.display = 'none';
     const sameSelection = p.selected.length === v.selected.size && p.selected.every(x => v.selected.has(x));
@@ -583,6 +640,7 @@ export function createFilesView(root, { host, single = false, transferHeight: in
       one && !r.isDir && !onOpen && local ? { title: t('Open'), icon: 'doc', run: () => invoke('open_path', { path: r.path, editor: false }) } : null,
       one && r.isDir && onUpload ? { title: t('Upload here…'), icon: 'arrowupcircle', run: () => onUpload(r.path) } : null,
       one && r.isDir && onShell ? { title: t('Shell here'), icon: 'terminal', run: () => onShell(r.path) } : null,
+      one && r.isDir ? favouriteItem(p.source, r.path) : null,
       onDownload ? { title: one ? t('Download…') : t('Download {n} items…', { n: paths.length }), icon: 'arrowdowncircle', run: () => onDownload(paths) } : null,
       op ? { title: t('Copy to {where}', { where: op.title }), icon: key === 'left' ? 'arrowright' : 'arrowleft',
         disabled: JSON.stringify(p.source) === JSON.stringify(op.source) || !op.root, run: () => call('files_copy_selection', { pane: key }) } : null,
@@ -610,7 +668,8 @@ export function createFilesView(root, { host, single = false, transferHeight: in
       { sep: true },
       ...createItems(key),
       { sep: true },
-      { title: t('Go to folder…'), icon: 'folder', run: () => folderMenu(at, key) },
+      { title: t('Go to folder…'), icon: 'folder', run: () => editPath(v) },
+      p.root ? favouriteItem(p.source, p.root) : null,
       { ...copyPathItem([p.root]), disabled: !p.root },
       { title: t('Back'), icon: 'arrowleft', disabled: !p.canGoBack, run: () => call('files_nav', { pane: key, action: 'back' }) },
       { title: t('Up one directory'), icon: 'arrowup', disabled: p.root === '/', run: () => call('files_nav', { pane: key, action: 'up' }) },
@@ -621,8 +680,12 @@ export function createFilesView(root, { host, single = false, transferHeight: in
       onWindow ? { title: t('Open in the Files window'), icon: 'link', run: () => onWindow(snap.panes[key].root) } : null]);
   }
 
-  function pathBar(key, p) {
-    const bar = el('div.pathbar');
+  /// The path of the folder shown, under the toolbar: each folder on
+  /// the way a button, and the room beside them a click away from
+  /// typing a path (`editPath`).
+  function pathBar(v, p) {
+    const key = v.key;
+    const bar = el('div.pathbar', { title: t('Type a path'), onclick: e => { if (e.target === bar) editPath(v); } });
     const parts = p.root.split('/').filter(Boolean);
     bar.append(el('button', { title: '/', onclick: () => call('files_set_root', { pane: key, path: '/' }) }, icon('folder'), el('span.label', p.source.kind === 'local' ? t('Local') : '/')));
     let acc = '';
@@ -636,12 +699,271 @@ export function createFilesView(root, { host, single = false, transferHeight: in
     return bar;
   }
 
+  /// The path bar as a field: the path to type or paste, Return shows
+  /// it (`typedPath`), Esc or a click elsewhere leaves the folder shown.
+  /// Under it the folders that begin as the last name typed does, of
+  /// the directory typed before it, asked of the pane's side once per
+  /// directory: Tab takes the marked one into the field, the arrows move
+  /// the mark, and Return or a click shows the one marked. The first is
+  /// marked while a name is being typed, none after a slash, where
+  /// Return means the directory typed.
+  function editPath(v) {
+    if (v.pathEdit) { v.pathEdit.field.focus(); return; }
+    const key = v.key, bar = v.path, p = snap.panes[key];
+    const field = el('input.text.path', { value: p.root, spellcheck: false, autocapitalize: 'off', autocomplete: 'off', placeholder: t('A path on {where}', { where: p.title }) });
+    const list = el('div.menu.pathlist');
+    smoothWheel(list);
+    const listed = new Map();   // directory -> its folders
+    let closeList = null, shown = [], mark = -1, timer = null, asked = 0, over = false;
+    const hideList = () => { if (closeList) { closeList(); closeList = null; } };
+    /// `redraw` false when the pane is about to draw the bar itself.
+    const end = (redraw = true) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      hideList();
+      v.pathEdit = null;
+      if (redraw && v.path === bar) { const fresh = pathBar(v, snap.panes[key]); bar.replaceWith(fresh); v.path = fresh; }
+    };
+    const go = path => { end(); v.tree.focus(); call('files_set_root', { pane: key, path }); };
+    const split = text => { const i = text.lastIndexOf('/'); return { dir: text.slice(0, i + 1), name: text.slice(i + 1) }; };
+    const drawList = () => {
+      if (!shown.length) { hideList(); return; }
+      list.replaceChildren(...shown.map((s, i) => el('div.item', { class: i === mark ? 'marked' : '', onmousedown: e => e.preventDefault(), onclick: () => go(s.path) }, icon('folder'), el('span.label', s.title))));
+      if (!closeList) { list.style.minWidth = `${Math.max(160, field.offsetWidth)}px`; closeList = popup(field, list); }
+      const at = list.children[mark];
+      if (at) at.scrollIntoView({ block: 'nearest' });
+    };
+    const suggest = () => {
+      const { dir, name } = split(field.value.trimStart());
+      const at = typedPath(dir || '.', p.root, p.home);
+      const n = ++asked;
+      clearTimeout(timer);
+      const fill = dirs => {
+        const low = name.toLowerCase();
+        shown = dirs.filter(d => d.title.toLowerCase().startsWith(low));
+        const exact = shown.findIndex(d => d.title === name);
+        if (exact > 0) shown.unshift(...shown.splice(exact, 1));
+        mark = name && shown.length ? 0 : -1;
+        drawList();
+      };
+      if (listed.has(at)) { fill(listed.get(at)); return; }
+      timer = setTimeout(async () => {
+        let dirs = [];
+        try { dirs = await call('files_subdirectories', { pane: key, path: at }); } catch { dirs = []; }
+        listed.set(at, dirs);
+        if (n === asked && !over) fill(dirs);
+      }, 150);
+    };
+    field.addEventListener('input', suggest);
+    field.addEventListener('blur', () => end());
+    field.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const text = field.value.trim();
+        if (mark >= 0 && shown[mark]) go(shown[mark].path);
+        else if (text) go(typedPath(text, p.root, p.home));
+        else { end(); v.tree.focus(); }
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+        end(); v.tree.focus();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const pick = shown[mark >= 0 ? mark : 0];
+        if (pick) { field.value = split(field.value.trimStart()).dir + pick.title + '/'; suggest(); }
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
+        e.preventDefault();
+        const n = shown.length;
+        mark = e.key === 'ArrowDown' ? (mark + 1) % n : (mark <= 0 ? n - 1 : mark - 1);
+        drawList();
+      }
+    });
+    v.pathEdit = { end, field };
+    bar.classList.add('editing');
+    bar.removeAttribute('title');
+    bar.replaceChildren(field);
+    field.focus();
+    field.select();
+  }
+
+  /// Every pane's star, filled when the folder it shows is a favourite:
+  /// set on the button there, since a toolbar drawn again would take a
+  /// panel's anchor away from under it.
+  function markStars() {
+    if (!drawn) return;
+    for (const k of KEYS) {
+      const star = panes[k].top.querySelector('button.fav');
+      if (star) star.classList.toggle('on', isFavourite(snap.panes[k].source, snap.panes[k].root));
+    }
+  }
+
+  /// The directories among `rows`, a drag's, kept as favourites of the
+  /// side `key` shows: what a drop on its star does. Rows of another
+  /// side are not its folders, and a file is none.
+  function keepRows(key, rows) {
+    const source = snap.panes[key].source;
+    const same = JSON.stringify(source);
+    let kept = false;
+    for (const r of rows) {
+      if (JSON.stringify(r.source) !== same || isFavourite(source, r.path)) continue;
+      const row = KEYS.map(k => JSON.stringify(snap.panes[k].source) === same ? rowAt(panes[k], r.path) : null).find(Boolean);
+      if (row && row.isDir) { toggleFavourite(source, r.path); kept = true; }
+    }
+    if (kept) markStars();
+  }
+
+  /// The star's panel, for the side the pane shows: a field that
+  /// filters what is under it by name and path, the favourites (a
+  /// handle to drag one to another place, a pencil for a name of its
+  /// own, a ✕ that takes it out), the folders shown last that are no
+  /// favourites (a pin keeps one), and the places: the directory of
+  /// the Console's shell and what the model names. ↑ and ↓ move the
+  /// mark, ↩ shows the folder marked, ⌘D keeps the folder shown or
+  /// takes it out, as the row at the foot does.
+  function favouritesPanel(anchor, key) {
+    const p = snap.panes[key];
+    const source = p.source;
+    const m = el('div.menu.places');
+    const field = el('input.text', { placeholder: t('Filter'), spellcheck: false, autocapitalize: 'off', autocomplete: 'off' });
+    const body = el('div.list');
+    const foot = el('div.foot');
+    smoothWheel(body);
+    let close = null, items = [], mark = -1, renaming = null, dragging = null;
+    const go = path => { close(); call('files_set_root', { pane: key, path }); };
+    const nameOf = path => path.split('/').filter(Boolean).pop() || '/';
+    const short = path => p.home && path === p.home ? '~' : p.home && path.startsWith(p.home + '/') ? '~' + path.slice(p.home.length) : path;
+    const above = path => { const i = path.replace(/\/+$/, '').lastIndexOf('/'); return i <= 0 ? '/' : path.slice(0, i); };
+    const toggle = path => { toggleFavourite(source, path); markStars(); draw(); };
+    const setMark = i => { mark = i; [...body.querySelectorAll('.item')].forEach((n, k) => n.classList.toggle('marked', k === i)); };
+    const act = (name, title, run) => el('button.act', { title, onmousedown: e => e.preventDefault(), onclick: e => { e.stopPropagation(); run(); } }, icon(name));
+
+    /// A favourite's row, with the field for its name while it is renamed.
+    const named = (f, done) => {
+      const input = el('input.text.rename', { value: f.name || nameOf(f.path), spellcheck: false, onclick: e => e.stopPropagation() });
+      let over = false;
+      const end = keep => {
+        if (over) return;
+        over = true;
+        if (keep) {
+          const name = input.value.trim();
+          saveFavourites(source, favourites(source).map(x => x.path === f.path ? { path: x.path, name: name === nameOf(f.path) ? '' : name } : x));
+        }
+        done();
+      };
+      input.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter') { e.preventDefault(); end(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); end(false); }
+      });
+      input.addEventListener('blur', () => end(true));
+      return input;
+    };
+
+    /// A favourite taken by its handle: it goes where the pointer is,
+    /// row by row, and the order is kept as it goes.
+    const drag = (path, e) => {
+      if (e.button !== 0) return;
+      // Nothing is drawn again under the press: the popup takes a press
+      // whose target has left it for one outside, and closes.
+      e.preventDefault();
+      e.stopPropagation();
+      dragging = path;
+      e.currentTarget.closest('.item').classList.add('dragging');
+      const move = ev => {
+        const rows = [...body.querySelectorAll('.item.fav')];
+        let to = rows.findIndex(n => { const r = n.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+        if (to < 0) to = rows.length;
+        const list = favourites(source);
+        const from = list.findIndex(f => f.path === path);
+        if (from < 0) return;
+        if (to > from) to -= 1;
+        if (to === from) return;
+        list.splice(to, 0, ...list.splice(from, 1));
+        saveFavourites(source, list);
+        draw();
+      };
+      const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); dragging = null; draw(); };
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    };
+
+    const draw = () => {
+      const low = field.value.trim().toLowerCase();
+      const has = (...texts) => !low || texts.some(x => x.toLowerCase().includes(low));
+      const favs = favourites(source);
+      const kept = new Set(favs.map(f => f.path));
+      const rows = [];
+      items = [];
+      let rename = null;
+      const row = (cls, path, ...kids) => {
+        const i = items.length;
+        items.push(path);
+        return el(`div.item${cls}`, { title: path, class: i === mark ? 'marked' : '', onmouseenter: () => { if (!dragging) setMark(i); }, onclick: () => go(path) }, ...kids);
+      };
+      const section = (title, list) => { if (list.length) rows.push(el('div.head', title), ...list); };
+
+      section(t('Favourites'), favs.filter(f => has(f.name, nameOf(f.path), f.path)).map(f => {
+        const editing = renaming === f.path;
+        if (editing) rename = named(f, () => { renaming = null; draw(); field.focus(); });
+        return row(`.fav${dragging === f.path ? '.dragging' : ''}`, f.path,
+          low ? null : el('span.grip', { title: t('Drag to reorder'), onmousedown: e => drag(f.path, e), onclick: e => e.stopPropagation() }, icon('grip')),
+          icon('star'),
+          editing ? rename : el('span.label', f.name || nameOf(f.path)),
+          editing ? null : el('span.where', f.name ? short(f.path) : f.path === '/' ? '' : short(above(f.path))),
+          editing ? null : act('pencil', t('Rename'), () => { renaming = f.path; draw(); }),
+          editing ? null : act('close', t('Remove'), () => toggle(f.path)));
+      }));
+      section(t('Recent'), recentFolders(source).filter(x => x !== p.root && !kept.has(x) && has(nameOf(x), x)).slice(0, RECENT_SHOWN).map(x =>
+        row('', x, icon('clock'), el('span.label', nameOf(x)), el('span.where', x === '/' ? '' : short(above(x))), act('pin', t('Keep in Favourites'), () => toggle(x)))));
+      const places = [];
+      const shell = terminalDir ? terminalDir() : null;
+      if (shell) places.push({ title: t('Terminal'), path: shell, icon: 'terminal' });
+      for (const s of p.shortcuts || []) places.push({ title: t(s.title), path: s.path, icon: s.path === p.home ? 'home' : 'folder' });
+      section(t('Places'), places.filter(x => has(x.title, x.path)).map(x =>
+        row('', x.path, icon(x.icon), el('span.label', x.title), el('span.where', x.title === x.path ? '' : short(x.path)))));
+      if (!rows.length) rows.push(el('div.note', t('No folders')));
+      if (mark >= items.length) mark = items.length - 1;
+      body.replaceChildren(...rows);
+      if (mark >= 0) setMark(mark);
+
+      const on = kept.has(p.root);
+      foot.replaceChildren(
+        p.root ? el('div.add', { onmousedown: e => e.preventDefault(), onclick: () => toggle(p.root) }, icon(on ? 'close' : 'plus'),
+          el('span.label', on ? t('Remove {name}', { name: nameOf(p.root) }) : t('Add {name}', { name: nameOf(p.root) })), el('span.key', MAC ? '⌘D' : 'Ctrl+D')) : null,
+        el('span.spacer'), el('span.key', t('↩ Open')));
+      if (rename) { rename.focus(); rename.select(); }
+    };
+
+    field.addEventListener('input', () => { mark = field.value.trim() ? 0 : -1; draw(); });
+    m.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopPropagation(); if (p.root) toggle(p.root); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); panes[key].tree.focus(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (items[mark]) go(items[mark]); }
+      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
+        e.preventDefault();
+        const n = items.length;
+        setMark(e.key === 'ArrowDown' ? (mark + 1) % n : (mark <= 0 ? n - 1 : mark - 1));
+        const at = body.querySelectorAll('.item')[mark];
+        if (at) at.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    m.append(el('div.filter', icon('search'), field), body, foot);
+    draw();
+    close = popup(anchor, m);
+    if (close) field.focus();
+  }
+
   // What the menus share with the buttons.
   const createItems = key => [
     { title: t('New folder…'), icon: 'folderplus', run: () => create(key, true) },
     { title: t('New file…'), icon: 'docplus', run: () => create(key, false) }];
   const copyPathItem = paths => ({ title: paths.length === 1 ? t('Copy path') : t('Copy {n} paths', { n: paths.length }), icon: 'copy',
     run: () => clipboardWrite(paths.join('\n')).catch(e => toast(String(e), true)) });
+  const favouriteItem = (source, path) => ({ title: isFavourite(source, path) ? t('Remove from Favourites') : t('Add to Favourites'), icon: 'star',
+    run: () => { toggleFavourite(source, path); markStars(); } });
   const refreshItem = key => ({ title: t('Refresh'), icon: 'refresh', run: () => call('files_nav', { pane: key, action: 'reload' }) });
 
   async function create(key, directory) {
@@ -815,11 +1137,6 @@ export function createFilesView(root, { host, single = false, transferHeight: in
   /// The folder button's popup: the pane's path at the top, to edit and
   /// confirm with Return, and under it the tree of that path, where a
   /// click shows the folder as the pane's root.
-  function folderMenu(anchor, key) {
-    const p = snap.panes[key];
-    folderPicker(anchor, { where: p.title, root: p.root, home: p.home, list: path => call('files_subdirectories', { pane: key, path }), pick: path => call('files_set_root', { pane: key, path }) });
-  }
-
   // MARK: render
 
   /// A snapshot. One older than the one drawn (a call's answer that an
@@ -847,6 +1164,10 @@ export function createFilesView(root, { host, single = false, transferHeight: in
     for (const k of KEYS) updatePane(panes[k], s.panes[k]);
     drawTransfers();
   }
+
+  /// A favourite kept or dropped in another window: the stars here say
+  /// whether theirs is one.
+  window.addEventListener('storage', e => { if (e.key && e.key.startsWith(FAVOURITES)) markStars(); });
 
   /// The running copy's progress, between snapshots: kept in the one
   /// drawn and moved on its bar.
@@ -891,6 +1212,9 @@ export function createFilesView(root, { host, single = false, transferHeight: in
     if (!node) return null;
     const paneEl = node.closest('.pane');
     if (!paneEl || !paneEl.dataset.pane) return dropOutside ? dropOutside(node) : null;
+    // A folder dragged onto the star is kept among the favourites.
+    const star = node.closest('button.fav');
+    if (star) return { pane: paneEl.dataset.pane, path: null, node: star, drop: rows => keepRows(paneEl.dataset.pane, rows) };
     const tr = node.closest('tr[data-path]');
     return { pane: paneEl.dataset.pane, path: tr ? tr.dataset.path : null, node: tr || paneEl.querySelector('.tree') };
   }

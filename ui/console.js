@@ -737,6 +737,7 @@ function filesTabOf(h) {
     // the time a menu's item is picked.
     const view = createFilesView(box, { host: h, single: true, transferHeight: 120, onUpload: local ? null : dir => upload(h, dir), onDownload: local ? null : paths => download(h, paths),
       onOpen: (r, keep) => openPreviewIn(focused, r, keep, true, h), onShell: path => shellAt(path, h), dropOutside,
+      terminalDir: () => { const x = activeTab(); return x && x.term && x.kind === 'shell' && x.host === h && x.cwd ? x.cwd : null; },
       onWindow: local ? null : dir => filesWindow(h, dir) });
     listen(`files:${hostKey(h)}`, s => view.render(s));
     const ready = invoke('files_open', { host: h, tab: true }).then(s => { view.render(s); view.nativeDrops(); });

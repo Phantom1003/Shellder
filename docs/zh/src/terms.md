@@ -80,13 +80,14 @@
 | **文件窗口** | Files window | 每台主机一个，两个窗格并排，拖动即复制。 | Files, the Files window |
 | **窗格** | pane | 文件窗口的一半，显示一台主机的文件树。 | pane, tree; 栏 |
 | **主机选择器** | host picker | 窗格左上角的按钮，选择这个窗格显示哪台主机或本机。 | (no name), “another machine”; `source` |
-| **文件工具栏** | file toolbar | 文件树上方的按钮：前往文件夹、新建文件夹、新建文件、删除、隐藏文件、返回、上一级、刷新。 | the toolbar, the bar above |
+| **文件工具栏** | file toolbar | 文件树上方的按钮：收藏夹、新建文件夹、新建文件、删除、隐藏文件、返回、上一级、刷新。 | the toolbar, the bar above |
 | **文件树** | file tree | 一个文件夹里各项的列表，文件夹可以就地展开。 | tree, the pane, the list |
 | **列标题** | column headings | 文件树上方的“名称”“修改日期”“大小”；点击按该列排序，“排序箭头”表示方向。 | header (in the code) |
 | **文件行** | file row | 文件树里的一项。 | row |
 | **展开箭头** | disclosure arrow | 文件夹左边的箭头，在树里展开或收起它。 | the chevron |
-| **路径栏** | path bar | 文件树底部的当前路径，每一段都是按钮。 | (not in the manual) |
-| **文件夹选择器** | folder picker | “前往文件夹…”和新建会话的文件夹按钮打开的小型文件夹树。 | a folder menu, a tree of the host's folders |
+| **路径栏** | path bar | 文件工具栏下方的当前路径，每一段都是按钮；点击旁边的空白处就变成输入框，可以输入路径。 | the address bar, breadcrumbs |
+| **收藏夹** | favourites | 文件工具栏的星形按钮下保存的文件夹，每台主机一份，本机一份，各自可以另起名字；它的面板里还有“最近访问”（最近显示过的文件夹）和“常用位置”：终端所在目录、主目录和几个固定的文件夹。 | bookmarks, pinned folders, a folder menu |
+| **文件夹选择器** | folder picker | 新建会话的文件夹按钮打开的小型文件夹树。 | a tree of the host's folders |
 | **复制状态条** | copies strip | 文件树下方的一行：正在进行的复制及其进度、等待的个数、“清空”。 | Transfers; the strip (in the code) |
 | **复制列表** | copies list | 这台主机的所有复制，从复制状态条展开。 | the list underneath, history |
 | **重名提问** | name question | 复制落到已有同名项时问的对话框：“替换”“跳过”“应用于全部”。 | their questions |

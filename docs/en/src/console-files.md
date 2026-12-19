@@ -1,6 +1,6 @@
 # The Files panel and previews
 
-The Files panel is the panel of the Console's side bar that shows the host's files: a file toolbar, the file tree with its column headings, a path bar along the foot, and under it the copies strip. A click on a file shows it in a preview tab in the tab area, beside the terminals. The same file tree is drawn in each pane of [the Files window](files-window.md); this page describes it in full, and that page only says what differs.
+The Files panel is the panel of the Console's side bar that shows the host's files: a file toolbar, a path bar under it, the file tree with its column headings, and under it the copies strip. A click on a file shows it in a preview tab in the tab area, beside the terminals. The same file tree is drawn in each pane of [the Files window](files-window.md); this page describes it in full, and that page only says what differs.
 
 {{#include figures/console-files.html}}
 
@@ -22,7 +22,7 @@ The buttons above the file tree, from left to right. Each is an icon; the name g
 
 | Button | What it does |
 |---|---|
-| *Go to a folder on …* | Opens the [folder picker](#the-folder-picker). |
+| *Favourites* (a star) | Opens the [favourites](#favourites). The star is filled while the folder shown is one of them. |
 | *New Folder* | Asks for a name and makes a folder (see [New folders and files](#new-folders-and-files)). |
 | *New File* | Asks for a name and makes an empty file. |
 | *Delete* | Deletes what is selected, after asking. Greyed while nothing is selected. On this machine it reads *Move to Trash*. |
@@ -66,15 +66,39 @@ With the keyboard focus in the tree: ↑ and ↓ move the selection, → opens t
 
 ## The path bar
 
-The path bar along the foot of the tree is the path of the folder shown, each part a button: the first is the root (`/`, labelled *Local* on this machine), the last the folder shown. A click on a part shows that folder; a click on the last one reads the folder again. A name too long for the bar is cut short; the tooltip has the whole path.
+The path bar under the file toolbar is the path of the folder shown, each part a button: the first is the root (`/`, labelled *Local* on this machine), the last the folder shown. A click on a part shows that folder; a click on the last one reads the folder again. A name too long for the bar is cut short; the tooltip has the whole path.
 
-## The folder picker
+A click on the bar beside the parts, or *Go to folder…* in the blank's context menu, makes the bar a field with the path in it, selected, to type or paste another:
 
-*Go to a folder on …* in the file toolbar and *Go to folder…* in the blank's context menu open the folder picker:
+| Key | What it does |
+|---|---|
+| ↩ | Shows the folder typed, or the folder marked in the list. |
+| ⇥ | Takes the marked folder into the field, or the first when none is marked, with a `/` after it. |
+| ↓, ↑ | Move the mark in the list. |
+| Esc | Leaves the folder shown; so does a click anywhere else. |
 
-- At the top is the path, in a field. Edit it and press Return to go there; Esc closes the picker. A path typed into the field shows that path's tree underneath.
-- Beside the field, *Up one directory* and *Home* move the picker's tree.
-- Under it is the tree of that path's folders. A folder opens by its disclosure arrow, and a click on its name shows it in the panel. A folder with none inside says *No folders inside*.
+A path that begins with `~` starts at the home directory, and one that does not begin with `/` is under the folder shown; `..` is the folder above. While a name is typed, the folders of the directory before it whose names begin that way are listed under the field, the first one marked; after a `/` the list is that directory's folders, none marked. A click on a folder in the list shows it.
+
+## Favourites
+
+*Favourites* in the file toolbar opens a panel of folders to go to, for the host or machine the tree shows. A click on a row shows its folder.
+
+- At the top is a field: what is typed there filters every row by name and by path.
+- *Favourites* are the folders kept. A row can be dragged by the handle at its left to another place in the list. The pencil that comes out at its right gives it a name of its own (the path then shows beside it; an empty name gives the folder's back), and the ✕ takes it out of the favourites.
+- *Recent* are the folders shown last, the latest first, five at most, without the favourites and the folder shown. The pin at a row's right keeps it as a favourite.
+- *Places* are the directory of the shell that has the keyboard (*Terminal*, in a Console, when that shell is on this host and says where it is), the home directory and, on this machine, the folders in it such as Desktop and Downloads; on a host, the home directory, the uploads folder, `/`, `/tmp`, `/etc` and `/var/log`.
+- The row at the foot, *Add …*, keeps the folder shown; for a folder that is kept it reads *Remove …*.
+
+| Key | What it does |
+|---|---|
+| ↓, ↑ | Move the mark through the rows. |
+| ↩ | Shows the folder marked. |
+| ⌘D | Keeps the folder shown, or takes it out. |
+| Esc | Closes the panel. |
+
+A folder is also kept without the panel: *Add to Favourites* in a folder row's context menu and in the blank's (for a folder that is kept, *Remove from Favourites*), or a drag of folders from the tree onto the star.
+
+The favourites and the recent folders are kept on this machine, a list for each host and one for this machine, and are the same in every Console and Files window.
 
 ## Context menus
 
@@ -88,6 +112,7 @@ The context menus have what the file toolbar has, and more. A right click on a r
 | *Preview* | one file | Shows the file in a kept preview tab. |
 | *Upload here…* | one folder | Copies files picked on this machine into the folder. |
 | *Shell here* | one folder | Opens a shell tab whose shell starts in that folder. |
+| *Add to Favourites* / *Remove from Favourites* | one folder | Keeps the folder among the [favourites](#favourites), or takes it out. |
 | *Download…* (*Download n items…*) | any selection | Copies what is selected to a folder picked on this machine. |
 | *New folder…*, *New file…* | any | Into the folder clicked, or beside the file clicked. |
 | *Copy path* (*Copy n paths*) | any selection | Puts the paths of what is selected on the clipboard, as the machine they are on has them, a line each. |
@@ -104,7 +129,8 @@ For the folder shown:
 | *Upload here…* | Copies files picked on this machine into the folder shown. |
 | *Shell here* | Opens a shell tab whose shell starts in the folder shown. |
 | *New folder…*, *New file…* | Into the folder shown. |
-| *Go to folder…* | Opens the folder picker. |
+| *Go to folder…* | Makes the [path bar](#the-path-bar) a field to type a path into. |
+| *Add to Favourites* / *Remove from Favourites* | Keeps the folder shown among the [favourites](#favourites), or takes it out. |
 | *Copy path* | Puts the path of the folder shown on the clipboard. |
 | *Back*, *Up one directory* | As the toolbar's. |
 | *Show hidden files* / *Hide hidden files* | As the toolbar's eye. |
