@@ -58,6 +58,13 @@ export const clipboardRead = () => invoke('plugin:clipboard-manager|read_text');
 // the main and the settings windows on macOS) has its track begin under
 // the strip: a press on the strip is the strip's, and a short thumb at
 // the top lay under it whole.
+//
+// An area in a frame (a web page's preview: the frame's document, which
+// this page can read but hears nothing of, no scroll and no pointer)
+// has its bars here too: whoever draws the frame says when it moved
+// (`barMoved`) and lays an element over each edge that stands for the
+// bar there (`barEdge`), since the pointer over the frame itself is the
+// frame's. Its thumbs lie over the frame, where the frame is.
 const thumbs = new WeakMap();   // area → { x, y: a thumb's { el, held, timer, frame }, left, top: where it was scrolled to, styled }
 const THUMB_EDGE = 12;
 const areaOf = area => {
@@ -66,7 +73,11 @@ const areaOf = area => {
   return t;
 };
 const thumbOf = (area, axis) => { const t = areaOf(area); return t[axis] || (t[axis] = { el: null, held: false, timer: 0, frame: 0 }); };
-const rectOf = area => area === document.documentElement ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight } : area.getBoundingClientRect();
+/// The frame an area of another document is shown in, null for one of this page's.
+const frameOf = area => area.ownerDocument !== document && area.ownerDocument.defaultView ? area.ownerDocument.defaultView.frameElement : null;
+const rectOf = area => area === document.documentElement ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight } : (frameOf(area) || area).getBoundingClientRect();
+/// Whether `area` is still on the page: a frame's, while its frame is.
+const alive = area => area.ownerDocument === document ? area.isConnected : !!(frameOf(area) && frameOf(area).isConnected);
 const scrollsOn = (area, axis) => axis === 'x' ? area.scrollWidth > area.clientWidth + 1 : area.scrollHeight > area.clientHeight + 1;
 /// Whether `area` has a styled bar of its own for sideways (the tab row).
 const styledBar = area => {
@@ -105,7 +116,15 @@ function showThumb(area, axis = 'y') {
   const t = thumbOf(area, axis);
   const own = axis === 'x' && styledBar(area);
   if (!own) {
-    if (!t.el) { t.el = document.createElement('div'); t.el.className = axis === 'x' ? 'thumb x' : 'thumb'; document.body.append(t.el); }
+    if (!t.el) {
+      t.el = document.createElement('div');
+      t.el.className = axis === 'x' ? 'thumb x' : 'thumb';
+      // In the colour its area names (a preview's own light or dark, a
+      // web page's grey): the thumb is no child of the area.
+      const from = getComputedStyle(frameOf(area) || area);
+      for (const name of ['--thumb-rgb', '--thumb-a']) { const v = from.getPropertyValue(name); if (v) t.el.style.setProperty(name, v); }
+      document.body.append(t.el);
+    }
     const b = thumbBox(area, axis);
     if (axis === 'x') Object.assign(t.el.style, { left: `${b.at}px`, top: `${b.r.bottom - 3}px`, width: `${b.size}px` });
     else Object.assign(t.el.style, { top: `${b.at}px`, left: `${b.r.right - 3}px`, height: `${b.size}px` });
@@ -165,13 +184,36 @@ document.addEventListener('scroll', e => {
   if (scrollsOn(area, 'x') && (dx || (!dy && !up))) showThumb(area, 'x');
 }, true);
 
+const edges = new WeakMap();   // an element laid over an edge of an area in a frame → { axis, area() }
+
+/// `edge` stands for the bar of an area the pointer never gets to: laid
+/// over the right edge (`axis` 'y') or the bottom one ('x') of a frame,
+/// the pointer on it holds the bar of `area()`, the frame's scrolling
+/// element as it is now (null: none), and a press there drags it.
+export function barEdge(edge, axis, area) { edges.set(edge, { axis, area }); }
+
+/// `area`, of which no scroll is heard here, scrolled along `axis`: its
+/// thumb is shown as for a scroll of this page's.
+export function barMoved(area, axis) {
+  const t = areaOf(area);
+  t.left = area.scrollLeft;
+  t.top = area.scrollTop;
+  if (scrollsOn(area, axis)) showThumb(area, axis);
+}
+
 /// The bar at the pointer, { area, axis }: of the nearest of the element
 /// under it and its ancestors that scrolls and has the pointer in its
 /// right edge (up and down) or its bottom one (sideways, where the area
-/// has no styled bar of its own). A terminal has its own bar.
+/// has no styled bar of its own), or the one an element over a frame's
+/// edge stands for. A terminal has its own bar.
 function barAt(e) {
   for (let n = e.target instanceof Element ? e.target : null; n; n = n.parentElement) {
     if (n.classList.contains('xterm')) return null;
+    const edge = edges.get(n);
+    if (edge) {
+      const area = edge.area();
+      return area && scrollsOn(area, edge.axis) ? { area, axis: edge.axis } : null;
+    }
     const up = scrollsOn(n, 'y'), across = scrollsOn(n, 'x');
     if (!up && !across) continue;
     const r = n.getBoundingClientRect();
@@ -200,7 +242,7 @@ function holdBar(bar) {
   const t = was && areaOf(was.area)[was.axis];
   if (t) {
     t.held = false;
-    if (was.area.isConnected) showThumb(was.area, was.axis);
+    if (alive(was.area)) showThumb(was.area, was.axis);
     else { clearTimeout(t.timer); cancelAnimationFrame(t.frame); if (t.el) { t.el.remove(); t.el = null; } }
   }
   if (bar) { thumbOf(bar.area, bar.axis).held = true; showThumb(bar.area, bar.axis); }
@@ -235,6 +277,9 @@ window.addEventListener('pointerdown', e => {
   if (!bar) return;
   e.preventDefault();
   e.stopPropagation();
+  // A drag from a frame's edge goes over the frame, which would have the
+  // pointer from there on.
+  if (edges.has(e.target)) { try { e.target.setPointerCapture(e.pointerId); } catch {} }
   holdBar(bar);
   const b = thumbBox(bar.area, bar.axis);
   const p = along(e, bar.axis);
@@ -245,7 +290,8 @@ window.addEventListener('pointerdown', e => {
 window.addEventListener('pointerup', e => { if (endBarDrag(e)) e.stopPropagation(); }, true);
 window.addEventListener('pointercancel', () => endBarDrag(null), true);
 window.addEventListener('blur', () => { endBarDrag(null); holdBar(null); });
-document.addEventListener('pointerout', e => { if (!e.relatedTarget && !barDrag) holdBar(null); }, true);
+// The pointer gone from the window, or into a frame, where nothing more is heard of it.
+document.addEventListener('pointerout', e => { if ((!e.relatedTarget || e.relatedTarget.localName === 'iframe') && !barDrag) holdBar(null); }, true);
 // The mouse events of a press on a bar, which WebKit may send after a
 // pointerdown that was cancelled: no selection begun, no row picked.
 for (const type of ['mousedown', 'mousemove', 'mouseup', 'click', 'dblclick']) {

@@ -2,15 +2,15 @@
 # The scroll bars can be taken with the mouse: the page in
 # Tests/scroll-bars/ has an area that begins under the strip that moves
 # the window, one that scrolls sideways (both with the thumbs shellder.js
-# draws) and a long web page in a frame put there the way preview.js does
-# (its `framedPage`, the sandbox with nothing allowed), in the system's
-# WebKit (the app's engine) in a window that is on no screen, and
-# `drag.swift` presses the mouse on each bar, drags it to its end and
-# looks at the picture of the page for what the area shows then. Once
-# with the system's bars shown always and once with the ones shown only
-# while scrolling, which a pointer at the edge does not bring out. Needs
-# macOS with swiftc and python3; nothing of the app is built or started.
-# See AGENTS.md.
+# draws) and a long web page as preview.js shows one (its `webPage`: a
+# frame that runs no script, the page's thumb over its edge), in the
+# system's WebKit (the app's engine) in a window that is on no screen,
+# and `drag.swift` presses the mouse on each bar, drags it to its end and
+# looks at the picture of the page for what the area shows then; the page
+# checks itself where the thumbs are and when. Once with the system's
+# bars shown always and once with the ones shown only while scrolling.
+# Needs macOS with swiftc and python3; nothing of the app is built or
+# started. See AGENTS.md.
 set -eu
 cd "$(dirname "$0")/.."
 WORK=$(mktemp -d /tmp/shjt-scrollbars.XXXXXX)

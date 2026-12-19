@@ -466,19 +466,21 @@ closes its tab.
 with `swiftc` and `python3`, nothing of the app built or started: the
 page in `Tests/scroll-bars/` has an area that begins under the strip
 that moves the window, one that scrolls sideways (both under
-`shellder.js`, which draws their thumbs) and a long web page in a frame
-as preview.js has it (`framedPage`, the sandbox with nothing allowed),
-and `drag.swift` runs it in the system's WebKit in a window on no
-screen, presses on each bar, drags it to its end and tells from the
-colour in the area's middle, in a picture of the view, whether it
-scrolled (nothing can be read out of the sandbox); the page itself
-checks that the thumb under the strip starts under it. Once with the
-system's bars shown always and once shown only while scrolling, the
-setting given to that process alone (`-AppleShowScrollBars`, the
-argument domain). The picture leaves a frame's own bars out, and a
-pointer that only moves reaches no page in a window that is not the
-active one, so how the frame's bar looks and that a bar comes out under
-the pointer are not checked; CI does not run the script.
+`shellder.js`, which draws their thumbs) and a long web page as
+preview.js shows one (`webPage`: the frame that runs no script, the
+thumb this page draws over its edge), and `drag.swift` runs it in the
+system's WebKit in a window on no screen, presses on each bar, drags it
+to its end (the web page's across the frame, where the pointer is the
+frame's) and tells from the colour in the area's middle, in a picture
+of the view, whether it scrolled; the page itself checks what no drag
+shows: that the thumb under the strip starts under it, and that the web
+page runs no script, has no bar of its own, shows no thumb at rest,
+shows it once it scrolls and loses it again. Once with the system's
+bars shown always and once shown only while scrolling, the setting
+given to that process alone (`-AppleShowScrollBars`, the argument
+domain). A pointer that only moves reaches no page in a window that is
+not the active one, so that a bar comes out under the pointer is not
+checked; CI does not run the script.
 
 `Tests/pdf-copy.sh` runs `Tests/pdf-copy/test.mjs` in node (its own
 test runner, no npm): lines set as a page sets them, in columns, and
@@ -743,18 +745,31 @@ Gotchas:
   the strip that moves the window (`.titlebar`, the main and the
   settings windows on macOS) has its track begin under the strip
   (`stripOver`): a press on the strip is the strip's, and a short thumb
-  at the top lay under it whole. The rule that takes the width away
-  leaves frames out (`:not(iframe)`): WebKit takes a
-  `::-webkit-scrollbar` rule its iframe element matches in the page
-  around it for the bars of the frame's document and then draws no bar
-  at all, whatever the rule says (a width and a colour too), and the
-  page hears no scroll of a sandboxed frame to draw a thumb for. So the
-  web page preview styles its bars in the frame's own document
-  (`framedPage` in `preview.js` puts the rules in front of the page's):
-  a styled bar, there always and held like any other, since the
-  system's, where it shows only while the page scrolls, was gone before
-  the pointer got to it and does not come out for a pointer at the
-  edge. `Tests/scroll-bars.sh` drags all three.
+  at the top lay under it whole. A thumb takes its colour from its
+  area (`--thumb-rgb`, `--thumb-a`, copied to it when it is made, since
+  it is a child of the body): a preview's own light or dark, not the
+  window's. The web page preview has the same thumbs over its frame
+  (`webPage` in `preview.js`): of a frame's document this page hears no
+  scroll and gets no pointer, and a listener of this page's on a
+  document that runs no script is not run either, so the frame's place
+  is read (every frame while it moves, ten times a second at rest) and
+  told to the bars (`barMoved`), and an element over each of the
+  frame's edges stands for the bar there (`barEdge`), taking the
+  pointer for a drag that goes over the frame. To be read, the frame's
+  document keeps this page's origin: the sandbox is `allow-same-origin`
+  and nothing else, so it still runs no script, sends no form and goes
+  nowhere, and without a script the origin is of no use to it; never
+  add `allow-scripts` to it, the two together are no sandbox. The
+  page's own bars are given no width in its own document
+  (`framedPage`, `!important`, in front of the page's rules); the rule
+  of app.css leaves frames out (`:not(iframe)`), since WebKit takes a
+  `::-webkit-scrollbar` rule the iframe element matches for the bars of
+  the frame's document and then draws none whatever the rule says,
+  which no rule of the page's could undo for the boxes that scroll
+  inside it (those keep the system's bars). A styled bar in the frame,
+  there always, was the way before; the system's own, where it shows
+  only while the page scrolls, is gone before the pointer gets to it.
+  `Tests/scroll-bars.sh` drags all three.
 * **A page's rule reaches the views drawn in it.** `body.console` is the
   Console's whole page, so `.console .head`, written for the Status
   tab's card, was also the rule of a box named `head` in the Files

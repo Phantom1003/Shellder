@@ -6,11 +6,8 @@
 // itself (the window is not key and must not be: that would take the
 // user's keyboard), and the colour of a point of the area in a picture
 // of the view says whether it scrolled, red at its start and blue at
-// its end: one of the areas is a sandboxed frame, nothing can be read
-// out of it. The picture (`takeSnapshot`) leaves a frame's own scroll
-// bars out, so how that bar looks is not checked here, and a pointer
-// that only moves reaches no page in such a window: that a bar comes
-// out under the pointer is not checked either.
+// its end. A pointer that only moves reaches no page in such a window:
+// that a bar comes out under the pointer is not checked here.
 //
 //   swiftc -O drag.swift -o drag && ./drag URL [-AppleShowScrollBars Always|WhenScrolling]
 

@@ -9,9 +9,12 @@
        strip);
      - `across`: an area that scrolls sideways (the thumb along its
        bottom edge);
-     - `frame`: a web page in a frame as a Console's preview tab has it
-       (preview.js, `case 'html'`; the bar is styled in the frame's own
-       document by `framedPage`). -->
+     - `frame`: a web page as a Console's preview tab has it
+       (preview.js, `webPage`: a frame that runs no script, whose place
+       this page reads to draw the thumb over its edge); the drag goes
+       over the frame, where the pointer is the frame's.
+     The page checks itself what no drag shows (`checks`): where a thumb
+     is and whether it is there at all. -->
 <html class="mac">
 <head>
 <meta charset="utf-8">
@@ -34,31 +37,44 @@
 <div class="termbox preview"><div class="top"></div><div class="body" tabindex="0"></div></div>
 <script type="module">
 try {
-  const { framedPage } = await import('/ui/preview.js');
-  const frame = document.createElement('iframe');
-  frame.className = 'webpage';
-  frame.setAttribute('sandbox', '');
-  frame.setAttribute('referrerpolicy', 'no-referrer');
-  frame.srcdoc = framedPage('<!doctype html><html><body style="margin:0"><div style="height:3000px;background:#f00"></div><div style="height:3000px;background:#00f"></div></body></html>');
-  await new Promise(done => { frame.onload = done; document.querySelector('.preview .body').append(frame); });
-  const frames = n => new Promise(done => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
+  const { webPage } = await import('/ui/preview.js');
+  const box = webPage('<!doctype html><html><body style="margin:0"><div style="height:3000px;background:#f00"></div><div style="height:3000px;background:#00f"></div><script>document.title = "ran"</' + 'script></body></html>', 'page');
+  const frame = box.querySelector('iframe');
+  await new Promise(done => { frame.addEventListener('load', done); document.querySelector('.preview .body').append(box); });
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
   const middle = r => [r.left + r.width / 2, r.top + r.height / 2];
+  /// The upright thumb at the right edge of the area at `r`, if one is out.
+  const thumbOf = r => [...document.querySelectorAll('.thumb:not(.x)')].map(e => e.getBoundingClientRect()).find(q => Math.abs(q.right - r.right) < 6 && q.top >= r.top && q.bottom <= r.bottom) || null;
+  const checks = [];
+  const check = (what, ok, saw) => checks.push({ what, ok: !!ok, saw: String(saw) });
+
+  // The web page: no bar of its own taking room, none shown at rest, the thumb out once it scrolls.
+  await sleep(400);
+  const f = frame.getBoundingClientRect(), page = frame.contentDocument.documentElement;
+  check("a web page's script is not run", frame.contentDocument.title !== 'ran', 'it ran');
+  check('a web page has no scroll bar of its own', page.clientWidth === frame.clientWidth, `the page ${page.clientWidth} wide in a frame of ${frame.clientWidth}`);
+  check('a web page at rest shows no thumb', !thumbOf(f), 'a thumb at its edge');
+  frame.contentWindow.scrollTo(0, 40);
+  await sleep(500);
+  check('a web page that scrolls shows its thumb', thumbOf(f), 'no thumb at its edge');
+  frame.contentWindow.scrollTo(0, 0);
+  await sleep(2200);
+  check("a web page's thumb goes when the page is at rest again", !thumbOf(f), 'the thumb still at its edge');
 
   // The thumb of the area under the strip, at the top of its track: under the strip, not behind it.
   const strip = document.getElementById('strip'), bar = document.querySelector('.titlebar').getBoundingClientRect();
+  const s = strip.getBoundingClientRect(), a = document.getElementById('across').getBoundingClientRect();
   strip.scrollTop = 1;
-  await frames(3);
-  const thumb = document.querySelector('.thumb');
-  const top = thumb ? thumb.getBoundingClientRect().top : null;
+  await sleep(100);
+  const thumb = thumbOf(s);
   strip.scrollTop = 0;
-  await frames(3);
-  const checks = [{ what: 'the thumb of an area under the title strip starts under the strip', ok: top !== null && top >= bar.bottom, saw: top === null ? 'no thumb' : `its top at ${top}, the strip's bottom at ${bar.bottom}` }];
+  await sleep(100);
+  check('the thumb of an area under the title strip starts under the strip', thumb && thumb.top >= bar.bottom, thumb ? `its top at ${thumb.top}, the strip's bottom at ${bar.bottom}` : 'no thumb');
 
-  const s = strip.getBoundingClientRect(), a = document.getElementById('across').getBoundingClientRect(), f = frame.getBoundingClientRect();
   window.__state = JSON.stringify({ checks, drags: [
     { what: 'an area under the title strip', from: [s.right - 5, bar.bottom + 11], to: [s.right - 5, s.bottom - 4], look: middle(s) },
     { what: 'an area that scrolls sideways', from: [a.left + 14, a.bottom - 5], to: [a.right - 16, a.bottom - 5], look: middle(a) },
-    { what: 'a web page in a frame', from: [f.right - 6, f.top + 14], to: [f.right - 6, f.bottom - 8], look: middle(f) },
+    { what: 'a web page in a frame', from: [f.right - 6, f.top + 14], to: [f.right - 90, f.bottom - 8], look: middle(f) },
   ] });
 } catch (e) { window.__state = JSON.stringify({ error: String(e && e.stack || e) }); }
 </script>

@@ -5,7 +5,7 @@
 // piece of music in the system's player; anything else is named for what
 // it is. The bytes come the way a listing does, through the host's master
 // or its session (`files_read`), up to a limit per kind of file.
-import { invoke, t, el, clear, append, icon, fmtBytes, realDpr, menuAt, clipboardWrite } from './shellder.js';
+import { invoke, t, el, clear, append, icon, fmtBytes, realDpr, menuAt, clipboardWrite, barEdge, barMoved } from './shellder.js';
 import { copied } from './pdfcopy.js';
 
 const MB = 1000 * 1000; // as fmtBytes counts
@@ -63,27 +63,86 @@ const asText = bytes => new TextDecoder('utf-8').decode(bytes);
 /// that names a base of its own keeps it. What is put in goes after the
 /// doctype, or the page would be laid out in quirks mode.
 ///
-/// The page's scroll bars are styled in its own document (`FRAME_BARS`):
-/// the window's page cannot draw its thumb for a frame it hears no
-/// scroll of, a rule of the window's page on the iframe element leaves
-/// the frame with no bar at all (WebKit makes the bar a styled one for
-/// such a rule and then finds no style for its parts), and the system's
-/// bar, where it shows only while the page scrolls, is gone before the
-/// pointer gets to it and does not come out for a pointer at the edge.
-/// So the bar is a styled one, there always and held like any other, a
-/// thumb the size of the app's own; a rule of the page's own for its
-/// bars comes later and wins.
-const FRAME_BARS = '<style>'
-  + '::-webkit-scrollbar{width:12px;height:12px}'
-  + '::-webkit-scrollbar-thumb{background:rgba(128,128,128,.5);border:3px solid transparent;border-radius:6px;background-clip:padding-box;min-width:28px;min-height:28px}'
-  + '::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:rgba(128,128,128,.8);border-width:1.5px}'
-  + '::-webkit-scrollbar-corner{background:transparent}'
-  + '</style>';
+/// The page's own scroll bars are given no width (`FRAME_BARS`), as
+/// every area's of the app (app.css), whatever the page's own rules say:
+/// the window's page draws the thumbs (`webPage`). In the frame's own
+/// document, since a rule of the window's page on the iframe element
+/// leaves the frame with no bar but is not one the page's rules lose
+/// to; the boxes that scroll inside the page keep the system's bars.
+const FRAME_BARS = '<style>html::-webkit-scrollbar,body::-webkit-scrollbar{width:0!important;height:0!important}</style>';
 export function framedPage(html) {
   const doctype = /^(?:\s|<!--[\s\S]*?-->|<\?[^>]*>)*<!doctype[^>]*>/i.exec(html);
   const at = doctype ? doctype[0].length : 0;
   const base = /<base\s[^>]*\bhref\b/i.test(html) ? '' : '<base href="about:srcdoc">';
   return `${html.slice(0, at)}${base}${FRAME_BARS}${html.slice(at)}`;
+}
+
+/// A web page shown: its frame, and over the frame's right and bottom
+/// edges the elements that stand for its scroll bars (`barEdge`).
+///
+/// The frame has every restriction of the sandbox but one: no script, no
+/// form, no plugin, no way out of the frame, so nothing in the file
+/// runs, and nothing of it reaches this window or the app. Its document
+/// is not given an origin of its own (`allow-same-origin`): this page
+/// has to read how far it is scrolled to draw the scroll bars every
+/// other area has, a thumb that comes out while the page scrolls or the
+/// pointer is at the edge, and to scroll it when the thumb is dragged.
+/// A document that runs no script can do nothing with the origin: it is
+/// what an HTML mail is shown in. The file's own styles apply, images
+/// from the web load, relative ones cannot.
+///
+/// No scroll of the frame is heard here (a listener of this page's on a
+/// document that runs no script is not run either), so its place is
+/// read: every frame while it moves, ten times a second at rest, twice
+/// while the tab is not on screen, and no more once the frame is gone.
+export function webPage(html, title) {
+  const frame = el('iframe.webpage', { title });
+  frame.setAttribute('sandbox', 'allow-same-origin');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.srcdoc = framedPage(html);
+  const scrolls = e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1;
+  // What scrolls the page: its document, or the body of a page that has
+  // made that its scrolling box. None for a page the frame went away to.
+  const area = () => {
+    try {
+      const doc = frame.contentDocument;
+      const root = doc && (doc.scrollingElement || doc.documentElement);
+      if (!root) return null;
+      const inner = doc.body;
+      if (!scrolls(root) && inner && inner !== root && scrolls(inner) && /auto|scroll/.test(getComputedStyle(inner).overflowY + getComputedStyle(inner).overflowX)) return inner;
+      return root;
+    } catch { return null; }
+  };
+  const bottom = el('div.webedge.x.hidden'), right = el('div.webedge.y.hidden');
+  barEdge(right, 'y', area);
+  barEdge(bottom, 'x', area);
+  // The wheel over an edge is the page's, as over the rest of it.
+  for (const edge of [right, bottom]) {
+    edge.addEventListener('wheel', e => {
+      const a = area();
+      if (!a || e.ctrlKey || e.metaKey) return;
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? a.clientHeight : 1;
+      a.scrollLeft += e.deltaX * k;
+      a.scrollTop += e.deltaY * k;
+    }, { passive: true });
+  }
+  let left = 0, top = 0, moved = -Infinity;
+  const watch = () => {
+    if (!frame.isConnected) return;
+    let wait = 500;
+    if (frame.getClientRects().length) {
+      const a = area();
+      right.classList.toggle('hidden', !(a && a.scrollHeight > a.clientHeight + 1));
+      bottom.classList.toggle('hidden', !(a && a.scrollWidth > a.clientWidth + 1));
+      const now = performance.now();
+      if (a && a.scrollTop !== top) { top = a.scrollTop; moved = now; barMoved(a, 'y'); }
+      if (a && a.scrollLeft !== left) { left = a.scrollLeft; moved = now; barMoved(a, 'x'); }
+      wait = now - moved < 1000 ? 0 : 100;
+    }
+    if (wait) setTimeout(watch, wait); else requestAnimationFrame(watch);
+  };
+  frame.addEventListener('load', watch, { once: true });
+  return el('div.webframe', frame, bottom, right);
 }
 
 // MARK: syntax
@@ -971,18 +1030,10 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
           break;
         }
         case 'html': {
-          // A frame with every restriction the sandbox has: no script,
-          // no form, no plugin, no way out of the frame, an origin of
-          // its own, so nothing in the file reaches this window or the
-          // app. The file's own styles apply, images from the web load,
-          // relative ones cannot; a link to a place in the page goes
-          // there and its scroll bars can be held (`framedPage`).
+          // In a frame that runs nothing of the file (`webPage`); a
+          // link to a place in the page goes there (`framedPage`).
           sourceButton.classList.remove('hidden');
-          const frame = el('iframe.webpage', { title: name });
-          frame.setAttribute('sandbox', '');
-          frame.setAttribute('referrerpolicy', 'no-referrer');
-          frame.srcdoc = framedPage(asText(bytes));
-          append(body, [cut, frame]);
+          append(body, [cut, webPage(asText(bytes), name)]);
           break;
         }
         case 'image': {

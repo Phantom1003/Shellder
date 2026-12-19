@@ -92,10 +92,11 @@ body {
    terminals have xterm's overlay bar; the tab row alone keeps a styled bar,
    a thin line over the terminal's top (`.termtabs`). A frame is left out:
    WebKit takes a rule its iframe element matches here for the bars of
-   the frame's document and then draws none, whatever the rule says, and
-   the page hears nothing of a scroll in there to draw a thumb for. A web
-   page's preview styles its bars in its own document (preview.js,
-   `framedPage`). */
+   the frame's document and then draws none, whatever the rule says. A web
+   page's preview takes the width of its bars away in its own document
+   (preview.js, `framedPage`) and has the page's thumbs over its frame
+   (`webPage`). A thumb takes its colour from its area (`--thumb-rgb`,
+   `--thumb-a`, copied to it by shellder.js: it is no child of the area). */
 :not(iframe)::-webkit-scrollbar { width: 0; height: 0; }
 /* `left` is the thumb's right edge: held, it grows leftwards. The one for
    sideways (`.x`) lies along the bottom edge, `top` its bottom edge, and
@@ -889,8 +890,8 @@ body.console.translucent, .console.translucent .termwrap, .console.translucent .
    previews, dark or light apart from the terminals' (console.js,
    `g.previews`), so the tokens are set again for that look there. */
 .console .termbox.preview { padding: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
-.console .group.preview-light .preview .body { --bg: #ffffff; --bg-bar: #f1f1f3; --bg-chip: rgba(0,0,0,0.07); --text: #1d1d1f; --secondary: #6e6e73; --border: rgba(0,0,0,0.09); --accent: #0a84ff; --accent-soft: rgba(10,132,255,0.16); background: var(--bg); color: var(--text); }
-.console .group.preview-dark .preview .body { --bg: #1e1e1e; --bg-bar: #2a2a2b; --bg-chip: rgba(255,255,255,0.09); --text: #f2f2f2; --secondary: #98989d; --border: rgba(255,255,255,0.1); --accent: #409cff; --accent-soft: rgba(64,156,255,0.22); background: var(--bg); color: var(--text); }
+.console .group.preview-light .preview .body { --thumb-rgb: 0,0,0; --bg: #ffffff; --bg-bar: #f1f1f3; --bg-chip: rgba(0,0,0,0.07); --text: #1d1d1f; --secondary: #6e6e73; --border: rgba(0,0,0,0.09); --accent: #0a84ff; --accent-soft: rgba(10,132,255,0.16); background: var(--bg); color: var(--text); }
+.console .group.preview-dark .preview .body { --thumb-rgb: 255,255,255; --bg: #1e1e1e; --bg-bar: #2a2a2b; --bg-chip: rgba(255,255,255,0.09); --text: #f2f2f2; --secondary: #98989d; --border: rgba(255,255,255,0.1); --accent: #409cff; --accent-soft: rgba(64,156,255,0.22); background: var(--bg); color: var(--text); }
 .console .preview .top { display: flex; align-items: center; gap: 6px; padding: 0 10px; height: 28px; font-size: 11px; background: var(--bg-bar); border-bottom: 1px solid var(--border); flex: none; overflow: hidden; white-space: nowrap; }
 .console .preview .top > * { flex: none; }
 .console .preview .top .path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -987,5 +988,13 @@ body.console.translucent, .console.translucent .termwrap, .console.translucent .
 .console .preview .picture img, .console .preview .picture video { display: block; flex: none; max-width: none; }
 .console .preview .picture video { background: #000; }
 .console .preview .picture audio { width: 100%; max-width: 600px; }
+/* A web page: its frame, and over the frame's right and bottom edges what
+   stands for its scroll bars (shellder.js, `barEdge`), there while the
+   page scrolls that way. The thumbs are grey: the page's own colours
+   are not known here, and a grey shows on a light page and a dark one. */
+.console .preview .webframe { position: relative; height: 100%; --thumb-rgb: 128,128,128; --thumb-a: 0.5; }
+.console .preview .note + .webframe { height: calc(100% - 27px); }
 .console .preview iframe.webpage { display: block; width: 100%; height: 100%; border: none; background: #fff; }
-.console .preview .note + iframe.webpage { height: calc(100% - 27px); }
+.console .preview .webedge { position: absolute; right: 0; bottom: 0; }
+.console .preview .webedge.y { top: 0; width: 12px; }
+.console .preview .webedge.x { left: 0; height: 12px; }
