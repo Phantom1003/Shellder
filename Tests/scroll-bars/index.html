@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- The scroll bars a mouse has to be able to take, for drag.swift, which
+     reads `__state`: where to press and drag, and the point whose
+     colour says that the area scrolled (red at its start, blue at its
+     end).
+     - `strip`: an area that begins under the strip that moves the
+       window, long enough for its thumb to be shorter than the strip is
+       high (shellder.js draws the thumb, its track begins under the
+       strip);
+     - `across`: an area that scrolls sideways (the thumb along its
+       bottom edge);
+     - `frame`: a web page in a frame as a Console's preview tab has it
+       (preview.js, `case 'html'`; the bar is styled in the frame's own
+       document by `framedPage`). -->
+<html class="mac">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/ui/app.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  .area { position: absolute; overflow: auto; }
+  #strip { left: 0; top: 0; width: 200px; height: 300px; }
+  #strip div { height: 6000px; }
+  #across { left: 220px; top: 40px; width: 300px; height: 200px; }
+  #across div { width: 3000px; height: 3000px; background: linear-gradient(to right, #f00 50%, #00f 50%); }
+  .termbox.preview { position: absolute; left: 540px; top: 40px; right: 0; bottom: 0; }
+</style>
+<script>window.__TAURI__ = {}; window.__state = '';</script>
+</head>
+<body class="console">
+<div class="titlebar"></div>
+<div class="area" id="strip"><div style="background:#f00"></div><div style="background:#00f"></div></div>
+<div class="area" id="across"><div></div></div>
+<div class="termbox preview"><div class="top"></div><div class="body" tabindex="0"></div></div>
+<script type="module">
+try {
+  const { framedPage } = await import('/ui/preview.js');
+  const frame = document.createElement('iframe');
+  frame.className = 'webpage';
+  frame.setAttribute('sandbox', '');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.srcdoc = framedPage('<!doctype html><html><body style="margin:0"><div style="height:3000px;background:#f00"></div><div style="height:3000px;background:#00f"></div></body></html>');
+  await new Promise(done => { frame.onload = done; document.querySelector('.preview .body').append(frame); });
+  const frames = n => new Promise(done => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step(); });
+  const middle = r => [r.left + r.width / 2, r.top + r.height / 2];
+
+  // The thumb of the area under the strip, at the top of its track: under the strip, not behind it.
+  const strip = document.getElementById('strip'), bar = document.querySelector('.titlebar').getBoundingClientRect();
+  strip.scrollTop = 1;
+  await frames(3);
+  const thumb = document.querySelector('.thumb');
+  const top = thumb ? thumb.getBoundingClientRect().top : null;
+  strip.scrollTop = 0;
+  await frames(3);
+  const checks = [{ what: 'the thumb of an area under the title strip starts under the strip', ok: top !== null && top >= bar.bottom, saw: top === null ? 'no thumb' : `its top at ${top}, the strip's bottom at ${bar.bottom}` }];
+
+  const s = strip.getBoundingClientRect(), a = document.getElementById('across').getBoundingClientRect(), f = frame.getBoundingClientRect();
+  window.__state = JSON.stringify({ checks, drags: [
+    { what: 'an area under the title strip', from: [s.right - 5, bar.bottom + 11], to: [s.right - 5, s.bottom - 4], look: middle(s) },
+    { what: 'an area that scrolls sideways', from: [a.left + 14, a.bottom - 5], to: [a.right - 16, a.bottom - 5], look: middle(a) },
+    { what: 'a web page in a frame', from: [f.right - 6, f.top + 14], to: [f.right - 6, f.bottom - 8], look: middle(f) },
+  ] });
+} catch (e) { window.__state = JSON.stringify({ error: String(e && e.stack || e) }); }
+</script>
+</body>
+</html>

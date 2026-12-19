@@ -29,61 +29,93 @@ export const clipboardRead = () => invoke('plugin:clipboard-manager|read_text');
 
 // MARK: scroll bars
 
-// Every area that scrolls up and down gets a scroll bar of the page's
-// own, a thumb drawn over its right edge (`.thumb`, position: fixed) while
-// it scrolls and, a moment after the last step, faded out frame by frame.
+// Every area that scrolls gets scroll bars of the page's own: a thumb
+// drawn over its right edge for up and down, over its bottom edge for
+// sideways (`.thumb`, `.thumb.x`, position: fixed), while it scrolls
+// that way and, a moment after the last step, faded out frame by frame.
 // The WebKit scroll bar is given no width (app.css), so that no list keeps
 // room for one: a styled WebKit bar is a classic one that takes its width
 // out of the area, and the system's bars are classic too wherever the
 // system shows scroll bars always (a mouse connected). The terminals have
-// xterm's own overlay bar, and the Console's tab row, which scrolls
-// sideways, keeps a styled bar of its own (a line over the terminal's
-// top), whose thumb takes the same --thumb-alpha on its area.
+// xterm's own overlay bar, and the Console's tab row keeps a styled bar
+// of its own (a line over the terminal's top), whose thumb takes the
+// same --thumb-alpha on its area: an area with a styled bar gets no
+// thumb of the page's that way.
 //
 // The thumb is held as a system bar is. The pointer in an area's right
-// edge (`THUMB_EDGE`) brings it out, wider (`.hot`), for as long as it
-// stays there; a press there drags it, one beside it first jumps it to
-// the pointer, and the click that follows the press is swallowed. The
-// thumb itself lets the pointer through: the edge is found from the
-// element under the pointer and its ancestors, so the wheel there still
-// scrolls the area and what lies over it (a column's handle, a popup)
-// keeps its clicks. A thumb drawn only while the area scrolled, and
-// never under the pointer, could not be taken at all.
-const thumbs = new WeakMap();
+// edge, or its bottom one where it scrolls sideways (`THUMB_EDGE`),
+// brings it out, wider (`.hot`), for as long as it stays there; a press
+// there drags it, one beside it first jumps it to the pointer, and the
+// click that follows the press is swallowed. The thumb itself lets the
+// pointer through: the edge is found from the element under the pointer
+// and its ancestors, so the wheel there still scrolls the area and what
+// lies over it (a column's handle, a popup) keeps its clicks. A thumb
+// drawn only while the area scrolled, and never under the pointer, could
+// not be taken at all, and an area that scrolled sideways with no bar
+// could be moved by a trackpad or ⇧ and the wheel only.
+//
+// An area that begins under the strip that moves the window (`.titlebar`,
+// the main and the settings windows on macOS) has its track begin under
+// the strip: a press on the strip is the strip's, and a short thumb at
+// the top lay under it whole.
+const thumbs = new WeakMap();   // area → { x, y: a thumb's { el, held, timer, frame }, left, top: where it was scrolled to, styled }
 const THUMB_EDGE = 12;
-const thumbOf = area => {
+const areaOf = area => {
   let t = thumbs.get(area);
-  if (!t) thumbs.set(area, t = { el: null, held: false, timer: 0, frame: 0 });
+  if (!t) thumbs.set(area, t = { x: null, y: null, left: area.scrollLeft, top: area.scrollTop, styled: null });
   return t;
 };
-const rectOf = area => area === document.documentElement ? { top: 0, right: innerWidth, bottom: innerHeight, height: innerHeight } : area.getBoundingClientRect();
+const thumbOf = (area, axis) => { const t = areaOf(area); return t[axis] || (t[axis] = { el: null, held: false, timer: 0, frame: 0 }); };
+const rectOf = area => area === document.documentElement ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight } : area.getBoundingClientRect();
+const scrollsOn = (area, axis) => axis === 'x' ? area.scrollWidth > area.clientWidth + 1 : area.scrollHeight > area.clientHeight + 1;
+/// Whether `area` has a styled bar of its own for sideways (the tab row).
+const styledBar = area => {
+  const t = areaOf(area);
+  if (t.styled === null) t.styled = parseFloat(getComputedStyle(area, '::-webkit-scrollbar').height) > 0;
+  return t.styled;
+};
 
-/// Where the thumb of `area` is (client coordinates): its top and height,
-/// how far it travels along the track, and how far the area scrolls.
-function thumbBox(area) {
-  const r = rectOf(area);
-  const track = Math.max(0, r.height - 4);
-  const h = Math.min(track, Math.max(18, track * area.clientHeight / area.scrollHeight));
-  const room = Math.max(1, area.scrollHeight - area.clientHeight);
-  return { r, h, travel: track - h, room, top: r.top + 2 + (track - h) * Math.min(1, area.scrollTop / room) };
+/// How much of the top of an area at `r` the strip that moves the window
+/// takes: what a press at the top of its right edge would land on.
+function stripOver(r) {
+  const strip = document.querySelector('.titlebar');
+  if (!strip || document.elementFromPoint(r.right - THUMB_EDGE / 2, r.top + 1) !== strip) return 0;
+  return Math.max(0, Math.min(strip.getBoundingClientRect().bottom, r.bottom) - r.top);
 }
 
-/// The thumb of `area` shown where it is now, faded out a moment later
-/// unless the pointer holds it. An area that scrolls only sideways (the
-/// tab row) has a styled bar, whose thumb takes --thumb-alpha from it.
-function showThumb(area, vertical = true) {
-  const t = thumbOf(area);
-  if (vertical) {
-    if (!t.el) { t.el = document.createElement('div'); t.el.className = 'thumb'; document.body.append(t.el); }
-    const b = thumbBox(area);
-    Object.assign(t.el.style, { top: `${b.top}px`, left: `${b.r.right - 3}px`, height: `${b.h}px` });
+/// Where the thumb of `area` is along `axis` (client coordinates): where
+/// its track starts, where it is and its size, how far it travels along
+/// the track, and how far the area scrolls. Where both bars are, the
+/// corner is the upright one's.
+function thumbBox(area, axis) {
+  const r = rectOf(area);
+  const x = axis === 'x';
+  const from = x ? r.left + 2 : r.top + 2 + stripOver(r);
+  const track = Math.max(0, (x ? r.right - (scrollsOn(area, 'y') ? THUMB_EDGE : 2) : r.bottom - 2) - from);
+  const size = Math.min(track, Math.max(18, track * (x ? area.clientWidth / area.scrollWidth : area.clientHeight / area.scrollHeight)));
+  const room = Math.max(1, x ? area.scrollWidth - area.clientWidth : area.scrollHeight - area.clientHeight);
+  return { r, from, size, travel: track - size, room, at: from + (track - size) * Math.min(1, Math.max(0, (x ? area.scrollLeft : area.scrollTop) / room)) };
+}
+
+/// The thumb of `area` along `axis` shown where it is now, faded out a
+/// moment later unless the pointer holds it. An area with a styled bar
+/// for sideways (the tab row) has that bar's thumb take --thumb-alpha
+/// from it instead.
+function showThumb(area, axis = 'y') {
+  const t = thumbOf(area, axis);
+  const own = axis === 'x' && styledBar(area);
+  if (!own) {
+    if (!t.el) { t.el = document.createElement('div'); t.el.className = axis === 'x' ? 'thumb x' : 'thumb'; document.body.append(t.el); }
+    const b = thumbBox(area, axis);
+    if (axis === 'x') Object.assign(t.el.style, { left: `${b.at}px`, top: `${b.r.bottom - 3}px`, width: `${b.size}px` });
+    else Object.assign(t.el.style, { top: `${b.at}px`, left: `${b.r.right - 3}px`, height: `${b.size}px` });
     t.el.classList.toggle('hot', t.held);
   }
-  const target = vertical ? t.el : area;
+  const target = own ? area : t.el;
   clearTimeout(t.timer);
   cancelAnimationFrame(t.frame);
   target.style.setProperty('--thumb-alpha', '1');
-  if (t.held) return;
+  if (t.held || t.steady) return;
   t.timer = setTimeout(() => {
     const start = performance.now();
     const step = now => {
@@ -100,50 +132,88 @@ function showThumb(area, vertical = true) {
   }, 800);
 }
 
+/// The upright thumb of `area` kept in sight, not only while it scrolls:
+/// for a list in a popup, cut at the popup's height with nothing else to
+/// say there is more below. Called again when the list changed (the
+/// thumb is placed and sized anew, and goes when the list no longer
+/// scrolls); with `on` false when the area leaves the page, which takes
+/// the thumb away. The area has the class `scrolls` while it does, for
+/// its rows to keep clear of the bar's edge.
+export function steadyThumb(area, on = true) {
+  const t = thumbOf(area, 'y');
+  const scrolls = on && area.isConnected && scrollsOn(area, 'y');
+  area.classList.toggle('scrolls', scrolls);
+  t.steady = scrolls;
+  if (scrolls) { showThumb(area, 'y'); return; }
+  clearTimeout(t.timer);
+  cancelAnimationFrame(t.frame);
+  if (t.el) { t.el.remove(); t.el = null; }
+}
+
+// The bar of the way the area moved; of the first scroll heard of an
+// area nothing says which way it went, and it is the upright one's
+// where there is one.
 document.addEventListener('scroll', e => {
   const area = e.target === document ? document.documentElement : e.target;
   if (!(area instanceof Element) || area.closest('.xterm')) return;
-  showThumb(area, area.scrollHeight > area.clientHeight + 1);
+  const t = areaOf(area);
+  const dx = area.scrollLeft !== t.left, dy = area.scrollTop !== t.top;
+  t.left = area.scrollLeft;
+  t.top = area.scrollTop;
+  const up = scrollsOn(area, 'y');
+  if (up && (dy || !dx)) showThumb(area, 'y');
+  if (scrollsOn(area, 'x') && (dx || (!dy && !up))) showThumb(area, 'x');
 }, true);
 
-/// The area whose bar is at the pointer: the nearest of the element
-/// under it and its ancestors that scrolls up and down and has the
-/// pointer in its right edge. A terminal has its own bar.
+/// The bar at the pointer, { area, axis }: of the nearest of the element
+/// under it and its ancestors that scrolls and has the pointer in its
+/// right edge (up and down) or its bottom one (sideways, where the area
+/// has no styled bar of its own). A terminal has its own bar.
 function barAt(e) {
   for (let n = e.target instanceof Element ? e.target : null; n; n = n.parentElement) {
     if (n.classList.contains('xterm')) return null;
-    if (n.scrollHeight <= n.clientHeight + 1) continue;
+    const up = scrollsOn(n, 'y'), across = scrollsOn(n, 'x');
+    if (!up && !across) continue;
     const r = n.getBoundingClientRect();
-    if (e.clientX < r.right - THUMB_EDGE || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) continue;
-    const o = getComputedStyle(n).overflowY;
-    if (o === 'auto' || o === 'scroll') return n;
+    if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) continue;
+    const onRight = up && e.clientX >= r.right - THUMB_EDGE, onBottom = across && e.clientY >= r.bottom - THUMB_EDGE;
+    if (!onRight && !onBottom) continue;
+    const style = getComputedStyle(n);
+    const scrolling = o => o === 'auto' || o === 'scroll';
+    if (onRight && scrolling(style.overflowY)) return { area: n, axis: 'y' };
+    if (onBottom && scrolling(style.overflowX) && !styledBar(n)) return { area: n, axis: 'x' };
   }
   return null;
 }
 
-let barHeld = null;   // the area whose bar the pointer is on
-let barDrag = null;   // a press on that bar: { area, offset }, the pointer `offset` below the thumb's top
+let barHeld = null;   // the bar the pointer is on: { area, axis }
+let barDrag = null;   // a press on that bar: { area, axis, offset }, the pointer `offset` past the thumb's start
 let barClick = false; // the rest of that press (its mouseup, click, dblclick), swallowed
 
-/// The bar of `area` held (null: none), the one held before let go.
-function holdBar(area) {
-  if (area === barHeld) { if (area) showThumb(area); return; }
+/// The bar `bar` held (null: none), the one held before let go.
+function holdBar(bar) {
+  if (bar && barHeld && bar.area === barHeld.area && bar.axis === barHeld.axis) { showThumb(bar.area, bar.axis); return; }
+  if (!bar && !barHeld) return;
   const was = barHeld;
-  barHeld = area;
-  document.documentElement.classList.toggle('on-thumb', !!area);
-  const t = was && thumbs.get(was);
+  barHeld = bar;
+  document.documentElement.classList.toggle('on-thumb', !!bar);
+  const t = was && areaOf(was.area)[was.axis];
   if (t) {
     t.held = false;
-    if (was.isConnected) showThumb(was);
+    if (was.area.isConnected) showThumb(was.area, was.axis);
     else { clearTimeout(t.timer); cancelAnimationFrame(t.frame); if (t.el) { t.el.remove(); t.el = null; } }
   }
-  if (area) { thumbOf(area).held = true; showThumb(area); }
+  if (bar) { thumbOf(bar.area, bar.axis).held = true; showThumb(bar.area, bar.axis); }
 }
 
-function dragBar(y) {
-  const { area, offset } = barDrag;
-  const b = thumbBox(area);
-  if (b.travel > 0) area.scrollTop = (y - offset - b.r.top - 2) / b.travel * b.room;
+const along = (e, axis) => axis === 'x' ? e.clientX : e.clientY;
+
+function dragBar(e) {
+  const { area, axis, offset } = barDrag;
+  const b = thumbBox(area, axis);
+  if (b.travel <= 0) return;
+  const to = (along(e, axis) - offset - b.from) / b.travel * b.room;
+  if (axis === 'x') area.scrollLeft = to; else area.scrollTop = to;
 }
 
 function endBarDrag(e) {
@@ -156,20 +226,21 @@ function endBarDrag(e) {
 }
 
 window.addEventListener('pointermove', e => {
-  if (barDrag) { e.stopPropagation(); dragBar(e.clientY); return; }
+  if (barDrag) { e.stopPropagation(); dragBar(e); return; }
   holdBar(e.buttons ? null : barAt(e));
 }, { capture: true, passive: true });
 window.addEventListener('pointerdown', e => {
   if (e.button !== 0 || e.ctrlKey) return;
-  const area = barAt(e);
-  if (!area) return;
+  const bar = barAt(e);
+  if (!bar) return;
   e.preventDefault();
   e.stopPropagation();
-  holdBar(area);
-  const b = thumbBox(area);
-  const on = e.clientY >= b.top && e.clientY < b.top + b.h;
-  barDrag = { area, offset: on ? e.clientY - b.top : b.h / 2 };
-  if (!on) dragBar(e.clientY);
+  holdBar(bar);
+  const b = thumbBox(bar.area, bar.axis);
+  const p = along(e, bar.axis);
+  const on = p >= b.at && p < b.at + b.size;
+  barDrag = { ...bar, offset: on ? p - b.at : b.size / 2 };
+  if (!on) dragBar(e);
 }, true);
 window.addEventListener('pointerup', e => { if (endBarDrag(e)) e.stopPropagation(); }, true);
 window.addEventListener('pointercancel', () => endBarDrag(null), true);

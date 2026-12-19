@@ -462,6 +462,24 @@ command ends well is closed by the page at once, with what xterm had
 not parsed, so the files' script stays (`exec sleep`) until the probe
 closes its tab.
 
+`Tests/scroll-bars.sh` takes the scroll bars with the mouse, on macOS
+with `swiftc` and `python3`, nothing of the app built or started: the
+page in `Tests/scroll-bars/` has an area that begins under the strip
+that moves the window, one that scrolls sideways (both under
+`shellder.js`, which draws their thumbs) and a long web page in a frame
+as preview.js has it (`framedPage`, the sandbox with nothing allowed),
+and `drag.swift` runs it in the system's WebKit in a window on no
+screen, presses on each bar, drags it to its end and tells from the
+colour in the area's middle, in a picture of the view, whether it
+scrolled (nothing can be read out of the sandbox); the page itself
+checks that the thumb under the strip starts under it. Once with the
+system's bars shown always and once shown only while scrolling, the
+setting given to that process alone (`-AppleShowScrollBars`, the
+argument domain). The picture leaves a frame's own bars out, and a
+pointer that only moves reaches no page in a window that is not the
+active one, so how the frame's bar looks and that a bar comes out under
+the pointer are not checked; CI does not run the script.
+
 `Tests/pdf-copy.sh` runs `Tests/pdf-copy/test.mjs` in node (its own
 test runner, no npm): lines set as a page sets them, in columns, and
 what a copy of them gives (`paragraphStarts` and `joined` of
@@ -520,20 +538,6 @@ adding a test over repeating steps in a conversation.
   `ubuntu-24.04` (builds the release), `ubuntu-26.04`.
 * "Dependencies" is `./build.sh --deps`: the apt packages on Ubuntu and the
   Tauri CLI, the same list a developer's build installs. The rust-cache key
-`Tests/frame-bar.sh` takes a web page preview's scroll bar with the
-mouse, on macOS with `swiftc` and `python3`, nothing of the app built or
-started: the page in `Tests/frame-bar/` puts a long page into a frame as
-preview.js does (`framedPage`, the sandbox with nothing allowed), and
-`drag.swift` runs it in the system's WebKit in a window on no screen,
-presses on the bar at the frame's right edge, drags it to the bottom and
-tells from the colour in the frame's middle, in a picture of the view,
-whether the frame scrolled (nothing can be read out of the sandbox).
-Once with the system's bars shown always and once shown only while
-scrolling, the setting given to that process alone
-(`-AppleShowScrollBars`, the argument domain); the second is the one
-that failed. The picture leaves a frame's own bars out, so how the bar
-looks is not checked; CI does not run the script.
-
   includes `matrix.runner`: the cache carries `~/.cargo/bin`, and a Tauri
   CLI built on one Ubuntu does not run on the other.
 * The "Icons" step runs `cargo tauri icon` before the unit tests: the
@@ -723,26 +727,34 @@ Gotchas:
   system's menu at the press.
 * **The scroll bars are the page's own.** WebKit's have no width
   (app.css); `shellder.js` draws a thumb (`.thumb`, `pointer-events:
-  none`) over an area's right edge while it scrolls, and the pointer in
-  that edge's last 12 pixels (`THUMB_EDGE`) brings it out and takes the
-  press: a drag moves it, a press beside it jumps there, and the press's
-  mouse events and click never reach the element under it. So a control
-  flush with a scrolling area's right edge loses those pixels to the
+  none`) over an area's right edge while it scrolls up or down, and one
+  over its bottom edge (`.thumb.x`) while it scrolls sideways, and the
+  pointer in that edge's last 12 pixels (`THUMB_EDGE`) brings it out and
+  takes the press: a drag moves it, a press beside it jumps there, and
+  the press's mouse events and click never reach the element under it.
+  So a control flush with a scrolling area's right edge, or with the
+  bottom edge of one that scrolls sideways, loses those pixels to the
   bar, as under a system scroll bar, unless it lies over the area
   rather than in it (a column's resize handle). The terminals keep
-  xterm's bar. A thumb that ignored the pointer, as it once did, could
-  not be dragged at all. The rule that takes the width away leaves
-  frames out (`:not(iframe)`): WebKit takes a `::-webkit-scrollbar` rule
-  its iframe element matches in the page around it for the bars of the
-  frame's document and then draws no bar at all, whatever the rule says
-  (a width and a colour too), and the page hears no scroll of a
-  sandboxed frame to draw a thumb for. So the web page preview styles
-  its bars in the frame's own document (`framedPage` in `preview.js`
-  puts the rules in front of the page's): a styled bar, there always
-  and held like any other, since the system's, where it shows only
-  while the page scrolls, was gone before the pointer got to it and
-  does not come out for a pointer at the edge. `Tests/frame-bar.sh`
-  drags it.
+  xterm's bar, and an area with a styled bar of its own for sideways
+  (the tab row) gets no thumb that way. A thumb that ignored the
+  pointer, as it once did, could not be dragged at all, and an area
+  that scrolled sideways had no bar to take. An area that begins under
+  the strip that moves the window (`.titlebar`, the main and the
+  settings windows on macOS) has its track begin under the strip
+  (`stripOver`): a press on the strip is the strip's, and a short thumb
+  at the top lay under it whole. The rule that takes the width away
+  leaves frames out (`:not(iframe)`): WebKit takes a
+  `::-webkit-scrollbar` rule its iframe element matches in the page
+  around it for the bars of the frame's document and then draws no bar
+  at all, whatever the rule says (a width and a colour too), and the
+  page hears no scroll of a sandboxed frame to draw a thumb for. So the
+  web page preview styles its bars in the frame's own document
+  (`framedPage` in `preview.js` puts the rules in front of the page's):
+  a styled bar, there always and held like any other, since the
+  system's, where it shows only while the page scrolls, was gone before
+  the pointer got to it and does not come out for a pointer at the
+  edge. `Tests/scroll-bars.sh` drags all three.
 * **A page's rule reaches the views drawn in it.** `body.console` is the
   Console's whole page, so `.console .head`, written for the Status
   tab's card, was also the rule of a box named `head` in the Files
