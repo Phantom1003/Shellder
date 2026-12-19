@@ -95,6 +95,16 @@ export function framedPage(html) {
 /// document that runs no script is not run either), so its place is
 /// read: every frame while it moves, ten times a second at rest, twice
 /// while the tab is not on screen, and no more once the frame is gone.
+///
+/// A link to the web or a mail address opens in the system's browser,
+/// as a Markdown page's does. The frame may not open a window, and no
+/// click in it is heard here, so such a link is given an address of the
+/// frame's own document with a fragment that names it (`arm`), which a
+/// click goes to without leaving the page or scrolling it, and the
+/// fragment is read with the frame's place. The name holds a number
+/// drawn here: a page cannot write a link that reads as one of these.
+/// A link taken is named anew, so that a second click is one too. The
+/// address it had is its tooltip.
 export function webPage(html, title) {
   const frame = el('iframe.webpage', { title });
   frame.setAttribute('sandbox', 'allow-same-origin');
@@ -126,11 +136,39 @@ export function webPage(html, title) {
       a.scrollTop += e.deltaY * k;
     }, { passive: true });
   }
+  const links = new Map(), tag = `shellder-${crypto.randomUUID()}`;
+  let named = 0;
+  const arm = (a, url) => {
+    const name = `${tag}-${named++}`;
+    links.set(name, { a, url });
+    a.setAttribute('href', `about:srcdoc#${name}`);
+    a.setAttribute('target', '_self');
+  };
+  const armAll = () => {
+    try {
+      for (const a of frame.contentDocument.querySelectorAll('a[href], area[href]')) {
+        const url = a.href;
+        if (typeof url !== 'string' || !linkOk(url)) continue;
+        if (!a.title) a.title = url;
+        arm(a, url);
+      }
+    } catch { /* a page the frame went away to */ }
+  };
+  const taken = () => {
+    try {
+      const name = frame.contentWindow.location.hash.slice(1), link = links.get(name);
+      if (!link) return;
+      links.delete(name);
+      arm(link.a, link.url);
+      invoke('open_url', { url: link.url }).catch(() => {});
+    } catch { /* as above */ }
+  };
   let left = 0, top = 0, moved = -Infinity;
   const watch = () => {
     if (!frame.isConnected) return;
     let wait = 500;
     if (frame.getClientRects().length) {
+      taken();
       const a = area();
       right.classList.toggle('hidden', !(a && a.scrollHeight > a.clientHeight + 1));
       bottom.classList.toggle('hidden', !(a && a.scrollWidth > a.clientWidth + 1));
@@ -141,7 +179,7 @@ export function webPage(html, title) {
     }
     if (wait) setTimeout(watch, wait); else requestAnimationFrame(watch);
   };
-  frame.addEventListener('load', watch, { once: true });
+  frame.addEventListener('load', () => { armAll(); watch(); }, { once: true });
   return el('div.webframe', frame, bottom, right);
 }
 

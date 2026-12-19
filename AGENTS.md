@@ -491,7 +491,9 @@ frame's) and tells from the colour in the area's middle, in a picture
 of the view, whether it scrolled; the page itself checks what no drag
 shows: that the thumb under the strip starts under it, and that the web
 page runs no script, has no bar of its own, shows no thumb at rest,
-shows it once it scrolls and loses it again. Once with the system's
+shows it once it scrolls and loses it again; before the drags it clicks
+the web page's link to the web, twice, and the page has to have asked
+the app to open it each time. Once with the system's
 bars shown always and once shown only while scrolling, the setting
 given to that process alone (`-AppleShowScrollBars`, the argument
 domain). A pointer that only moves reaches no page in a window that is
@@ -785,7 +787,13 @@ Gotchas:
   inside it (those keep the system's bars). A styled bar in the frame,
   there always, was the way before; the system's own, where it shows
   only while the page scrolls, is gone before the pointer gets to it.
-  `Tests/scroll-bars.sh` drags all three.
+  `Tests/scroll-bars.sh` drags all three. A click in the frame is not
+  heard either, and the sandbox opens no window, so a link to the web
+  (`http`, `https`, `mailto`) is given an address in the frame's own
+  document, `about:srcdoc#` and a name with a number drawn for that
+  frame (`arm` in `webPage`); a click goes there without leaving the
+  page, the fragment is read with the frame's place, and the address
+  the link had goes to `open_url`, as a Markdown page's link does.
 * **A page's rule reaches the views drawn in it.** `body.console` is the
   Console's whole page, so `.console .head`, written for the Status
   tab's card, was also the rule of a box named `head` in the Files

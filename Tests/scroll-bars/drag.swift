@@ -113,6 +113,27 @@ func drag(_ rest: ArraySlice<[String: Any]>) {
     }
 }
 
+/// The clicks one after the other, then the drags.
+func click(_ rest: ArraySlice<[String: Any]>, _ then: @escaping () -> Void) {
+    guard let next = rest.first else { return then() }
+    guard let what = next["what"] as? String, let at = next["at"] as? [Double], at.count == 2, let opened = next["opened"] as? [String]
+    else { stop("the page named a click without its point") }
+    view.mouseMoved(with: mouse(.mouseMoved, at))
+    after(0.2) {
+        view.mouseDown(with: mouse(.leftMouseDown, at))
+        after(0.05) {
+            view.mouseUp(with: mouse(.leftMouseUp, at))
+            after(0.5) {
+                view.evaluateJavaScript("window.__opened") { result, _ in
+                    let saw = result as? [String] ?? []
+                    say("\(what), the system's bars \(bars)", saw == opened ? nil : "opened \(saw)")
+                    click(rest.dropFirst(), then)
+                }
+            }
+        }
+    }
+}
+
 var started = false
 Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
     if started { return }
@@ -127,7 +148,9 @@ Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
             say(check["what"] as? String ?? "?", check["ok"] as? Bool == true ? nil : check["saw"] as? String ?? "?")
         }
         // A moment for the frame to be drawn.
-        after(0.5) { drag(ArraySlice(state["drags"] as? [[String: Any]] ?? [])) }
+        after(0.5) {
+            click(ArraySlice(state["clicks"] as? [[String: Any]] ?? [])) { drag(ArraySlice(state["drags"] as? [[String: Any]] ?? [])) }
+        }
     }
 }
 app.run()

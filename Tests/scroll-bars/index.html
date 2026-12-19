@@ -13,6 +13,8 @@
        (preview.js, `webPage`: a frame that runs no script, whose place
        this page reads to draw the thumb over its edge); the drag goes
        over the frame, where the pointer is the frame's.
+     Before the drags `clicks`: a point to click, and what the page
+     has asked the app to open after it (`__opened`).
      The page checks itself what no drag shows (`checks`): where a thumb
      is and whether it is there at all. -->
 <html class="mac">
@@ -28,7 +30,7 @@
   #across div { width: 3000px; height: 3000px; background: linear-gradient(to right, #f00 50%, #00f 50%); }
   .termbox.preview { position: absolute; left: 540px; top: 40px; right: 0; bottom: 0; }
 </style>
-<script>window.__TAURI__ = {}; window.__state = '';</script>
+<script>window.__opened = []; window.__TAURI__ = { core: { invoke: async (cmd, args) => { if (cmd === 'open_url') window.__opened.push(args.url); } } }; window.__state = '';</script>
 </head>
 <body class="console">
 <div class="titlebar"></div>
@@ -38,7 +40,7 @@
 <script type="module">
 try {
   const { webPage } = await import('/ui/preview.js');
-  const box = webPage('<!doctype html><html><body style="margin:0"><div style="height:3000px;background:#f00"></div><div style="height:3000px;background:#00f"></div><script>document.title = "ran"</' + 'script></body></html>', 'page');
+  const box = webPage('<!doctype html><html><body style="margin:0"><a href="https://example.com/report" target="_blank" style="position:absolute;left:20px;top:20px;width:80px;height:30px;background:#fff">out</a><a id="inside" href="#end" style="position:absolute;left:20px;top:60px">in</a><div style="height:3000px;background:#f00"></div><div style="height:3000px;background:#00f"></div><script>document.title = "ran"</' + 'script></body></html>', 'page');
   const frame = box.querySelector('iframe');
   await new Promise(done => { frame.addEventListener('load', done); document.querySelector('.preview .body').append(box); });
   const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -71,7 +73,11 @@ try {
   await sleep(100);
   check('the thumb of an area under the title strip starts under the strip', thumb && thumb.top >= bar.bottom, thumb ? `its top at ${thumb.top}, the strip's bottom at ${bar.bottom}` : 'no thumb');
 
-  window.__state = JSON.stringify({ checks, drags: [
+  check("a web page's link into itself is left as it is", frame.contentDocument.getElementById('inside').getAttribute('href') === '#end', frame.contentDocument.getElementById('inside').getAttribute('href'));
+  window.__state = JSON.stringify({ checks, clicks: [
+    { what: "a web page's link to the web opens in the browser", at: [f.left + 60, f.top + 35], opened: ['https://example.com/report'] },
+    { what: 'and again at a second click', at: [f.left + 60, f.top + 35], opened: ['https://example.com/report', 'https://example.com/report'] },
+  ], drags: [
     { what: 'an area under the title strip', from: [s.right - 5, bar.bottom + 11], to: [s.right - 5, s.bottom - 4], look: middle(s) },
     { what: 'an area that scrolls sideways', from: [a.left + 14, a.bottom - 5], to: [a.right - 16, a.bottom - 5], look: middle(a) },
     { what: 'a web page in a frame', from: [f.right - 6, f.top + 14], to: [f.right - 90, f.bottom - 8], look: middle(f) },
