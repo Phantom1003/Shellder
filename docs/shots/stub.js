@@ -37,6 +37,14 @@
   const answers = {
     get_state: () => state,
     window_ready: () => { setTimeout(run, 400); },
+    host_to_show: () => null,
+    settings_page: () => null,
+    activity_report: () => null,
+    activity_act: () => false,
+    kept_end: () => null,
+    tray_panel_fit: () => null,
+    tray_panel_hide: () => null,
+    activity_list: () => scene.activity || [],
     set_setting: ({ key, value }) => {
       const at = key.split('.'); let o = state.settings;
       while (at.length > 1) o = o[at.shift()];

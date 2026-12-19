@@ -1,8 +1,10 @@
-# The main window
+# The Host Settings window
 
-The main window is where you see every host of your ssh config and how its connection is doing. The host list is on the left, the host page of the selected host on the right, and the log panel can be opened underneath. Connecting, locking, the credentials and the forwards of a host are all set here; the host's shell, files and readings are in its [Console](console.md).
+The Host Settings window is where you see every host of your ssh config and how its connection is doing. The host list is on the left, the host page of the selected host on the right, and the log panel can be opened underneath. Connecting, locking, the credentials and the forwards of a host are all set here; the host's shell, files and readings are in its [Console](console.md).
 
-{{#include figures/main-window.html}}
+The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's host menu (*Host settings…*, or the gear on a host's row, which opens it on that host's page) and from *Host Settings* in a host submenu of the menu bar menu. The Connect switch and the lock of every host are in the host menu too.
+
+{{#include figures/host-settings.html}}
 
 ## The host list
 
@@ -46,7 +48,7 @@ The host list can be folded away so that the host page takes the whole window: t
 
 ## The host page
 
-The host page is the right side of the window: everything about the selected host, in cards. From top to bottom: the connection card, a notice card when there is something to say about the host's configuration, the Tools card, the Credentials card and the Configuration card.
+The host page is the right side of the window: everything about the selected host, in cards. From top to bottom: the connection card, a notice card when there is something to say about the host's configuration, the Credentials card and the Configuration card.
 
 ### The connection card
 
@@ -81,27 +83,6 @@ Under the connection card a notice card appears in three cases:
 - **A configuration that does not resolve.** When `ssh -G` fails for the host, a card titled *ssh -G host failed* shows what ssh said.
 
 The first two cases are described in [Without a socket](without-a-socket.md).
-
-### The Tools card
-
-The Tools card has two large buttons and, under them, the host's forwards and direct connections.
-
-- **Console** opens the host's [Console](console.md) (⌘T for the selected host): a shell on the host, and beside it its readings, sessions, files and ports.
-- **Files** opens the host's [Files window](files-window.md): two panes side by side, where a drag copies.
-
-Both work with or without a master. Through a master with a socket there is no login; otherwise the window logs in on its own, and Shellder answers the questions from the keychain or passes them on in the [prompt window](prompt-window.md).
-
-The + on the card's title adds one of two things:
-
-- *New forward…*: a forward, the same ones the Console's [Ports panel](console-ports.md) shows.
-- *Direct connection…*: a port of the host opened at the host's own address (the `HostName` of its ssh config) with no forward, in the VNC viewer for a port from 5900 to 5999 and in the browser otherwise.
-
-Both are listed under the buttons, forwards first, and in the Ports panel. They are kept on this machine, so a port is a click away without opening the Console.
-
-| Row | A click | Its buttons |
-|---|---|---|
-| forward row | A `-L` forward opens its near end here, made first when it is not up. A `-R` forward is made when it is not up | start or stop, and forget. The row says *up* or *not up* |
-| direct connection | Opens the port at the host's address | forget |
 
 ### The Credentials card
 
@@ -154,18 +135,38 @@ On Linux, Ctrl takes the place of ⌘. The keys of the other windows are in [Key
 
 With *Run in background* and *Show in menu bar* switched on in [Settings](settings.md), Shellder has an icon in the menu bar.
 
-- A click opens the main window; another click while the window is in front puts it away.
+- A click opens the [menu bar panel](#the-menu-bar-panel); another click puts it away.
 - A right click shows the menu bar menu.
 - The icon is faded while no master is up and plain as soon as one is. Errors and questions do not change it.
+- While tabs of the Consoles wait for you (see [The Activity panel](console-tabs.md#the-activity-panel)) it says so in the style chosen with *Menu bar style* in Settings: *Dot*, a dot at the picture's corner; *Count*, their number beside it, which is the default; *Count and host*, the number and the host of the tab that has waited longest. The Dock icon carries the number as a badge.
 - The pointer resting on it says how many masters are up.
 
 On Linux the panel shows the picture as drawn, dark; *Invert menu bar icon* in Settings turns it light for a dark panel. The icon needs a StatusNotifier host there (KDE has one, GNOME needs the AppIndicator extension).
+
+### The menu bar panel
+
+A click on the menu bar icon opens the menu bar panel under it: the tabs of every Console window that have something to say, as the [Activity panel](console-tabs.md#the-activity-panel) lists them, and the hosts.
+
+{{#include figures/tray-panel.html}}
+
+| Part | What it shows |
+|---|---|
+| *Waiting*, *Running*, *Ended*, *Connection lost* | A tab a row: what runs in it, its host and directory, what it waits for or how it ended, its progress, and for how long. A click brings the tab up, its window with it |
+| *Hosts* | The hosts that are switched on, connected, under way or failed: the dot and the state in words, as in the Console's host menu, and the Connect switch. A click on the row opens the host's Console |
+| the foot | How many kept shells are detached and how many tabs are at rest, and *Open Shellder* |
+
+↑ and ↓ move through the rows, Return opens the one marked, Esc puts the panel away; so does a click anywhere else, and another click on the icon. The panel is as tall as what it lists.
+
+On a Linux panel that reports no click on the icon, *Activity* in the menu bar menu opens the panel at the pointer.
 
 ### The menu bar menu
 
 | Item | What it does |
 |---|---|
-| *Open Shellder* | Shows the main window |
+| *Waiting*, then a tab a line | Shown while tabs of the Consoles wait for you: what runs in each, what it waits for and its host, the one that has waited longest first, eight at most. An item brings its tab up, its window with it |
+| *Go to the Next One Waiting* | Brings up the tab that has waited longest |
+| *Open Shellder* | Brings up the Console that had the keyboard focus last, or opens one |
+| *Activity* | Opens the menu bar panel |
 | one host submenu per host | See below. ● marks a host whose master is up, ◐ a master that is not Shellder's, ○ any other |
 | *Other hosts (n)* | The rest of the hosts, when there are more than fit: hosts that are on or connected come first, six hosts are listed, and the others are folded in here |
 | *Connect All*, *Disconnect All* | Switches every host on, or off |
@@ -180,4 +181,4 @@ A host submenu has the same connection buttons as the host page, for the same st
 - *Shell* runs `ssh host` in the application that handles `ssh://` links. That ssh is not Shellder's: without a master to reuse, it asks you itself.
 - *Files* opens the host's Files window.
 - *Console* opens the host's Console.
-- *Show in Shellder* opens the main window with the host selected.
+- *Host Settings* opens the Host Settings window with the host selected.

@@ -1,52 +1,61 @@
-// The Settings window: the app's own settings in cards (the rows and
-// switches are termprefs.js's, the reconnect rule's reconnect.js's). The
-// page is drawn again with every change of the state, except while a
-// field is being typed in; a change the app refuses is told here.
-import { invoke, startPage, pageReady, t, el, clear, icon, abbreviateHome, watchState, commonKeys, setTitle } from './shellder.js';
+// The app's own settings, two pages of the Settings window
+// (consoleprefs.js draws them beside the terminals' pages): General, how
+// the app starts and stays, its language, its files and its updates, and
+// Connections, the rule a locked host comes back by and the keychain.
+// Each is sections in cards (the rows and switches are termprefs.js's,
+// the reconnect rule's reconnect.js's).
+import { invoke, t, el, icon, abbreviateHome } from './shellder.js';
 import { ruleRows, ruleSummary } from './reconnect.js';
-import { section, row, toggle, setSetting, sparingFields } from './termprefs.js';
+import { section, row, toggle, setSetting } from './termprefs.js';
 
 const LANGUAGES = [['en', 'English'], ['zh-Hans', '简体中文']];
-const form = document.getElementById('form');
 
 function pathRow(label, path, home, editor) {
   return [el('span.k', label), el('span.v.selectable', abbreviateHome(path, home)),
     el('button.borderless', { title: t('Open'), onclick: () => invoke('open_path', { path, editor }) }, icon('link'))];
 }
 
-const render = sparingFields(form, s => {
-  clear(form);
+/// The General page.
+export function generalPage(s) {
   const st = s.settings, home = s.paths.home;
-  form.append(section(t('Startup'), [
-    toggle(t('Start at login'), 'startAtLogin', st.startAtLogin),
-    toggle(t('Start silently'), 'silentLaunch', st.silentLaunch, !st.keepInBackground || !st.startAtLogin, { sub: true }),
-  ]));
-  form.append(section(t('Background'), [
-    toggle(t('Run in background'), 'keepInBackground', st.keepInBackground),
-    toggle(t('Show in menu bar'), 'showMenuBarIcon', st.showMenuBarIcon, !st.keepInBackground, { sub: true }),
-    // macOS tints the picture itself; a Linux panel shows it as drawn.
-    st.platform !== 'macos' ? toggle(t('Invert menu bar icon'), 'invertMenuBarIcon', st.invertMenuBarIcon, !st.keepInBackground, { sub: true }) : null,
-  ]));
-  form.append(section(t('Appearance'), [
-    [el('span.k', t('Language')), el('select', { onchange: e => setSetting('language', e.target.value) },
-      LANGUAGES.map(([id, name]) => el('option', { value: id, selected: st.language === id }, name)))],
-    st.language !== st.launchedLanguage ? [el('span.k'), el('button', { onclick: () => invoke('relaunch') }, t('Relaunch to apply'))] : null,
-  ]));
-  form.append(section(t('Keychain'), [
-    [el('span.k', t('Vault')), s.keychainRefusal ? el('span.orange.wraps', { style: 'text-align:right' }, s.keychainRefusal) : el('span.secondary', t('readable'))],
-    row([el('button', { onclick: () => invoke('request_keychain_access') }, t('Ask the keychain for access'))],
-      { tip: t('Secrets live in one keychain item. If the keychain was not allowed to open it, nothing is lost. Ask again here.') }),
-  ]));
-  form.append(reconnectSection(s));
-  form.append(section(t('Files'), [
-    pathRow(t('ssh config'), s.paths.sshConfig, home, true),
-    s.configFiles.length > 1 ? [el('span.k', t('Included')), el('span.v', s.configFiles.slice(1).map(f => abbreviateHome(f, home)).join('\n'))] : null,
-    pathRow(t('Log'), s.paths.log, home, false),
-    [el('span.k', t('State directory')), el('span.v.selectable', abbreviateHome(s.paths.stateDir, home))],
-    st.autostartOtherCopy ? el('span.orange.wraps', icon('warning'), ' ', t('Login item points at another copy: {path}', { path: abbreviateHome(st.autostartOtherCopy, home) })) : null,
-  ]));
-  form.append(updateSection(s));
-});
+  return el('div.stack',
+    section(t('Startup'), [
+      toggle(t('Start at login'), 'startAtLogin', st.startAtLogin),
+      toggle(t('Start silently'), 'silentLaunch', st.silentLaunch, !st.keepInBackground || !st.startAtLogin, { sub: true }),
+    ]),
+    section(t('Background'), [
+      toggle(t('Run in background'), 'keepInBackground', st.keepInBackground),
+      toggle(t('Show in menu bar'), 'showMenuBarIcon', st.showMenuBarIcon, !st.keepInBackground, { sub: true }),
+      // macOS tints the picture itself; a Linux panel shows it as drawn.
+      row([el('span.k', t('Menu bar style')), el('select', { disabled: !st.keepInBackground || !st.showMenuBarIcon, onchange: e => setSetting('trayStyle', e.target.value) },
+        [['dot', t('Dot')], ['count', t('Count')], ['text', t('Count and host')]].map(([id, name]) => el('option', { value: id, selected: (st.trayStyle || 'count') === id }, name)))], { sub: true }),
+      st.platform !== 'macos' ? toggle(t('Invert menu bar icon'), 'invertMenuBarIcon', st.invertMenuBarIcon, !st.keepInBackground, { sub: true }) : null,
+    ]),
+    section(t('Appearance'), [
+      [el('span.k', t('Language')), el('select', { onchange: e => setSetting('language', e.target.value) },
+        LANGUAGES.map(([id, name]) => el('option', { value: id, selected: st.language === id }, name)))],
+      st.language !== st.launchedLanguage ? [el('span.k'), el('button', { onclick: () => invoke('relaunch') }, t('Relaunch to apply'))] : null,
+    ]),
+    updateSection(s),
+    section(t('Files'), [
+      pathRow(t('ssh config'), s.paths.sshConfig, home, true),
+      s.configFiles.length > 1 ? [el('span.k', t('Included')), el('span.v', s.configFiles.slice(1).map(f => abbreviateHome(f, home)).join('\n'))] : null,
+      pathRow(t('Log'), s.paths.log, home, false),
+      [el('span.k', t('State directory')), el('span.v.selectable', abbreviateHome(s.paths.stateDir, home))],
+      st.autostartOtherCopy ? el('span.orange.wraps', icon('warning'), ' ', t('Login item points at another copy: {path}', { path: abbreviateHome(st.autostartOtherCopy, home) })) : null,
+    ]));
+}
+
+/// The Connections page.
+export function connectionsPage(s) {
+  return el('div.stack',
+    reconnectSection(s),
+    section(t('Keychain'), [
+      [el('span.k', t('Vault')), s.keychainRefusal ? el('span.orange.wraps', { style: 'text-align:right' }, s.keychainRefusal) : el('span.secondary', t('readable'))],
+      row([el('button', { onclick: () => invoke('request_keychain_access') }, t('Ask the keychain for access'))],
+        { tip: t('Secrets live in one keychain item. If the keychain was not allowed to open it, nothing is lost. Ask again here.') }),
+    ]));
+}
 
 /// The reconnect rule every locked host follows unless its page gives it
 /// one of its own (core::reconnect); the rows are ui/reconnect.js's.
@@ -85,12 +94,3 @@ function updateSection(s) {
     [status, el('div.spacer'), button],
   ]);
 }
-
-async function init() {
-  await startPage();
-  setTitle(t('Shellder Settings'));
-  watchState(render);
-  pageReady();
-  commonKeys();
-}
-init();

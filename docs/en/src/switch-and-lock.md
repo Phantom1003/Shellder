@@ -1,6 +1,6 @@
 # The switch and the lock
 
-Every host has a Connect switch and a lock. The switch means *connect*: one attempt, and a connection that lasts as long as it lasts. The lock means *stay connected*: Shellder brings the connection back whenever it drops. The Connect switch is on the host row in the [main window](main-window.md), the Lock button on the host page's connection card.
+Every host has a Connect switch and a lock. The switch means *connect*: one attempt, and a connection that lasts as long as it lasts. The lock means *stay connected*: Shellder brings the connection back whenever it drops. The Connect switch is on the host row in the [Host Settings window](host-settings.md), the Lock button on the host page's connection card.
 
 ## The switch
 

@@ -69,7 +69,7 @@ Six hosts have a slice: the **pinned hosts** first, in the order they were pinne
 
 ⌘⇧I takes the window into immersive mode: the terminals alone, without the top bar, the side bar, the tab bars or, on macOS, the title bar. ⌘⇧I again brings them back.
 
-- The terminals run to the window's edges, without the padding set in the [Console settings](console-settings.md).
+- The terminals run to the window's edges, without the padding set in the [Settings window](console-settings.md).
 - On macOS the window's corners are drawn small, so the cells sit well beside them.
 - Immersive mode is not kept: a Console opens with its bars, whatever it was closed in.
 
@@ -100,20 +100,21 @@ The screens are taken in order from left to right, those side by side from top t
 
 ## The quick terminal
 
-The quick terminal is a shell that a key of its own drops from the top edge of the screen, in every application, as Ghostty has it. It has no top bar, no side bar and no tab bar.
+The quick terminal is a shell that a key of its own brings in from an edge of the screen (the top, unless you choose another), in every application, as Ghostty has it. It has no top bar, no side bar and no tab bar.
 
-### The key and the host
+### The key, the host and the edge
 
-Both are on the *Quick terminal* page of the [Console settings](console-settings.md).
+All three are on the *Quick terminal* page of the [Settings window](console-settings.md).
 
 - **The key.** Click the field and press the keys, a modifier among them. ⌫ takes the key off. A key the system or another application holds cannot be had; the page says so.
 - **The host.** The quick terminal's shell is on the host chosen there, or on this machine.
+- **The edge.** *Comes from* chooses the edge of the screen the quick terminal slides in from and lies along: the top, the bottom, the left side or the right side.
 
 ### Where it appears and how big
 
-- It drops from the top edge of the screen the pointer is on, over every other window, a full-screen one included.
-- It is as wide as the screen and a third of its height until you drag an edge. After that its size is kept, as shares of the screen.
-- It stays centred along the top: both sides move at once when one is dragged.
+- It slides in from its edge of the screen the pointer is on, over every other window, a full-screen one included. Where another screen lies past that edge, it appears in its place without the slide, so that nothing of it crosses the other screen.
+- It is as long as its edge and a third of the screen deep until you drag an edge of it: as wide as the screen and a third of its height at the top or the bottom, as high as the screen and a third of its width at a side. After that its size is kept, as shares of the screen: one along the edge and one out of it, so the size goes along when another edge is chosen.
+- It stays against its edge and centred along it: both sides move at once when one is dragged.
 
 ### Its background
 

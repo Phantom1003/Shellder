@@ -27,7 +27,7 @@
 | **卡片** | card | 带标题的圆角框，放关于同一件事的几行内容。 | card |
 | **行** | row | 卡片、列表或表格里的一行。 |  |
 | **分区** | section | 设置页或面板里带标题的一部分，标题叫“分区标题”。 | section, part, head, label |
-| **面板** | panel | 窗口里显示一种内容、可以收起的区域：主窗口的日志面板、控制台侧栏的各个面板。 | tab, panel; 面板 also for tmux panes |
+| **面板** | panel | 窗口里显示一种内容、可以收起的区域：主机设置窗口的日志面板、控制台侧栏的各个面板。 | tab, panel; 面板 also for tmux panes |
 | **窗格** | pane | 并排的几个对等视图之一：文件窗口的两个窗格、tmux 的窗格。 | pane; 栏, 面板 |
 | **复制** | copy | 把文件或文件夹从一台机器送到另一台，以及这个动作；⌘C 也是它。中文统一用“复制”。 | copy, transfer; 拷贝, 拷, 复制, 传输 |
 | **创建副本** | duplicate | 在原物旁边再做一份（配色）。 | Duplicate; 复制 |
@@ -37,36 +37,36 @@
 | **键盘焦点** | keyboard focus | 键盘输入去往的地方。 | the keyboard; 焦点, 键盘, 键盘焦点 |
 | **快捷键** | key | 执行某个动作的按键组合。 | key, keys; 快捷键, 按键, 键, 组合键 |
 
-## 主窗口
+## 主机设置窗口
 
 左边是主机列表，右边是所选主机的主机页，下面是日志面板。
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **主窗口** | main window | 带主机列表的那个窗口。 |  |
+| **主机设置窗口** | Host Settings window | 带主机列表和各台主机的主机页的那个窗口，标题是 *Host Settings*；从控制台的主机菜单里打开，应用启动后看到的是控制台。 | main window; 主窗口; the window's label is `main` in the code |
 | **主机列表** | host list | 左边一列：ssh 配置里的每台主机各占一行。 | host list, the list; `sidebar` in the code |
 | **主机行** | host row | 主机列表里的一台主机：状态点、名字、连接开关，指针移上去时还有控制台按钮。 | the host's row, list entry |
 | **状态点** | status dot | 表示连接状态的彩色圆点：灰色关闭、黄色连接中、绿色已连接、蓝色已连接并锁定、青色是别人的主连接、红色失败。 | the dot |
 | **连接开关** | Connect switch | 主机的开关：打开是尝试连接一次，关闭则关掉主连接。 | the switch, Connect switch |
 | **锁** | lock | 让主机保持连接的状态：锁定的主机断线后会重连。主机页上的“锁定按钮”负责上锁和解锁。 | the lock, lock button |
-| **列表工具栏** | list toolbar | 主机列表下方的一排按钮：重新加载和编辑 ssh 配置、设置、更新、日志面板。 | the main window's bottom bar; `sidebar-bar` |
-| **主机页** | host page | 主窗口右侧：所选主机的全部信息，分成几张卡片。 | the host's page, host page, per-host details; `detail` in the code |
+| **列表工具栏** | list toolbar | 主机列表下方的一排按钮：重新加载和编辑 ssh 配置、设置、更新、日志面板。 | the Host Settings window's bottom bar; `sidebar-bar` |
+| **主机页** | host page | 主机设置窗口右侧：所选主机的全部信息，分成几张卡片。 | the host's page, host page, per-host details; `detail` in the code |
 | **连接卡片** | connection card | 主机页的第一张卡片：主机名、状态行、连接按钮、保活方式和重连规则。 | header card, its state |
 | **状态行** | status line | 主机名下面用文字写出状态的那一行（“已连接”“已断开，5 秒后重试”）。 |  |
 | **连接按钮** | connection buttons | 锁定、连接、断开、重新连接、立即重试、接管、关闭套接字，按当前状态显示其中几个。 | the master's controls |
 | **保活方式** | keep-alive mode | 主连接在主机上运行什么来让服务器不断开它：什么都不运行（`-N`）、空闲 shell 或 `cat`。 | Keep-alive, keep-alive mode, the Keep-alive tool |
 | **重连规则** | reconnect rule | 锁定的主机如何恢复连接：两次尝试之间等多久、何时放弃。“默认规则”在设置里；主机可以有“自定义规则”。 | Reconnect policy, Custom reconnect rule, Own rules; 重连策略, 重连规则 |
-| **工具卡片** | Tools card | 控制台和文件两个按钮，下面是这台主机的端口转发和直连。 | Tools card |
 | **凭据卡片** | Credentials card | 为这台主机保存的凭据，每项一行。 | the credentials |
 | **配置卡片** | Configuration card | `ssh -G` 给出的这台主机的最终配置。 | Effective configuration (not named in the manual) |
-| **日志面板** | log panel | 主窗口两栏下方的日志，用 ⌘L 打开和收起。 | log panel |
+| **日志面板** | log panel | 主机设置窗口两栏下方的日志，用 ⌘L 打开和收起。 | log panel |
 | **菜单栏图标** | menu bar icon | Shellder 在菜单栏上的图标；它的“菜单栏菜单”里每台主机有一个“主机子菜单”。 | menu bar item, menu bar icon, tray |
+| **菜单栏面板** | menu bar panel | 点击菜单栏图标后在图标下方打开的小窗口：有话要说的标签页和主机。 | tray panel, sessions window |
 
 ## 设置与提示窗口
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **设置窗口** | Settings window | 应用的设置。终端相关的设置在控制台自己的“控制台设置窗口”里。 | Settings (used for both) |
+| **设置窗口** | Settings window | 应用唯一的设置窗口，分成几页：应用自身的（通用、连接）和终端的（终端、行为、快捷终端、主题、快捷键）。 | Settings, Console settings, the Console settings window |
 | **提示标题** | prompt head | 提示窗口的上部：要的是什么，以及是哪台主机或哪个操作在问。 |  |
 | **提问原文** | question text | 提问方的原话，原样显示。 | the host's own words |
 | **回答框** | answer field | 输入回答的地方。 |  |
@@ -101,8 +101,11 @@
 |---|---|---|---|
 | **控制台** | Console | 一台主机的窗口：各项读数和终端。 | Console; 监控台, Console |
 | **顶栏** | top bar | 窗口顶部的横条；空白处可以拖动窗口。 | the bar, the top bar |
-| **主机菜单** | host menu | 顶栏里的主机名：一个菜单，把窗口切换到另一台主机或本机。 | the host's name, a menu; `hostpick` |
-| **设置按钮** | settings button | 顶栏右端的齿轮，打开控制台设置窗口。 | the gear, the keyboard button; `keysbtn` |
+| **主机菜单** | host menu | 顶栏里的主机名：一个菜单，列出本机和各台主机，每台一行，带状态点、锁和连接开关；选一行就把窗口切换到那台主机。 | the host's name, a menu; `hostpick` |
+| **命令面板** | command palette | 在控制台里按 ⌘⇧P 打开的搜索框和它下面的列表：这个窗口的标签页、面板、主机和所有动作，输入几个字就能找到。 |  |
+| **活动面板** | Activity panel | 侧栏的第一个面板，不属于任何主机：所有控制台窗口里的每一个终端标签页，先是关注的（开着就绪提醒的），然后是等你处理的、运行中的、结束后还没看过的和空闲的，每个一条“活动行”，点它就转到那个标签页。 |  |
+| **活动列表** | Activity list | 活动面板里除空闲以外的活动行，放在一个菜单里；快捷终端没有侧栏，在那里按 ⌘. 打开它。 |  |
+| **设置按钮** | settings button | 顶栏右端的齿轮，打开设置窗口。 | the gear, the keyboard button; `keysbtn` |
 | **侧栏** | side bar | 左侧区域，显示一个面板，可以折叠。 | the column; 左栏, 侧栏, 左侧栏 |
 | **面板切换条** | panel switcher | 窗口左边缘的一竖条图标。 | a strip of icons, the column's tabs; `tabstrip` |
 | **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠侧栏。 | tab; `.tabstrip .tab` |
@@ -183,6 +186,7 @@
 | **终端菜单** | terminal menu | 终端的右键菜单。 |  |
 | **路径链接** | path link | 终端文字里的路径：⌘ 点击在文件面板里显示该文件，⌥⌘ 点击在预览标签页里打开。 | Paths are links too |
 | **Shell 集成** | shell integration | 控制台启动的 shell 得到的几行脚本，用来标记提示符并报告当前目录。 | shell integration |
+| **保持的 shell** | kept shell | 在主机上 Shellder 自己的 tmux 会话里运行的 shell 标签页的 shell，不随标签页的连接结束，标签页回来时带着原来的内容；没有标签页显示的叫“已分离”。 | persistent shell, session shell; 持久 shell |
 | **提示符标记** | prompt mark | Shell 集成报告的提示符、命令或输出的起点；⌘↑ 和 ⌘↓ 在它们之间跳转。 | the marks |
 
 ## 控制台的窗口功能
@@ -193,7 +197,7 @@
 | **轮盘列表** | wheel list | 主机列表里的主机比轮盘的格子多时，轮盘最下面一格之下的列表：一个搜索框，没有格子的主机，然后是钉住的主机。 | the list of the rest, more |
 | **钉住的主机** | pinned host | 用轮盘列表里那一行的图钉，在主机轮盘上占了固定一格的主机。 | pin; 固定 |
 | **沉浸模式** | immersive mode | 只留终端：没有顶栏、侧栏和标签栏（⌘⇧I）。 | immersive mode |
-| **快捷终端** | quick terminal | 在任何应用里按专用快捷键，从屏幕顶部滑下来的终端。 | quick terminal |
+| **快捷终端** | quick terminal | 在任何应用里按专用快捷键，从屏幕的一条边（默认是顶部）滑入的终端。 | quick terminal |
 | **恢复关闭的标签页** | reopen | 把最近关闭的标签页开回来（⌘⇧T）。 |  |
 
 ## 预览标签页
@@ -206,11 +210,11 @@
 | **双页视图** | two-page view | PDF 两页并排显示。 | the book button, two by two |
 | **跟随** | follow | 显示中的预览在文件变化时重新读取。 | followed |
 
-## 控制台设置窗口
+## 设置窗口的页
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **页** | page | 窗口的五个部分之一，从顶部的“页栏”选择：终端、行为、快捷终端、主题、快捷键。 | pages |
+| **页** | page | 窗口的七个部分之一，从顶部的“页栏”选择：通用、连接、终端、行为、快捷终端、主题、快捷键。 | pages |
 | **配色** | palette | 一套终端颜色：“内置配色”或“主题文件”。“主题”只是页的名字。 | theme, palette, colours |
 | **色样** | swatch | 配色名字旁边的小色块图。 | swatch |
 | **示例终端** | sample terminal | 主题页上用所选配色画出的终端。 | a sample terminal |

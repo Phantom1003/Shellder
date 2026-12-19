@@ -1,6 +1,5 @@
 import { invoke, listen, startPage, pageReady, t, el, append, clear, icon, fmtDuration, abbreviateHome, watchState, currentState,
          stateLabel, statusSummary, hostColor, isUp, isRunning, failed, dialog, toast, commonKeys, resizableWidth, menu, clipboardWrite } from './shellder.js';
-import { createPorts } from './ports.js';
 import { ruleRows, ruleSummary } from './reconnect.js';
 import { setSetting, sparingFields } from './termprefs.js';
 
@@ -51,8 +50,7 @@ function renderSidebar(s) {
 }
 
 // The way into a host: its Console window. One per row, shown while the
-// pointer is on the row (app.css): the Tools card of the host's page has
-// the button for everyone to see. It does not select the host: the
+// pointer is on the row (app.css). It does not select the host: the
 // Console is its own window, and the detail pane stays on what it showed.
 function consoleChip(alias) {
   return el('button.chip.console', { title: t('Console: a shell on {alias}, its sessions and what it is doing, in a window of its own (⌘T); the Files window and your terminal application are reached from there.', { alias }),
@@ -85,8 +83,8 @@ function renderBar(s) {
   append(bar, [
     el('button', { title: t('Reload ~/.ssh/config (⌘R)'), disabled: s.reloading, onclick: () => invoke('reload_config') }, icon('refresh')),
     el('button', { title: t('Edit ~/.ssh/config in your editor (⌘E)'), onclick: () => invoke('open_path', { path: s.paths.sshConfig, editor: true }) }, icon('doc')),
-    el('button', { title: t('Settings (⌘,)'), onclick: () => invoke('open_window', { which: 'settings' }) }, icon('gear')),
-    s.update.state === 'available' ? el('button', { title: t('Version {v} is available', { v: s.update.version }), style: 'color: var(--accent)', onclick: () => invoke('open_window', { which: 'settings' }) }, icon('download')) : null,
+    el('button', { title: t('Settings (⌘,)'), onclick: () => invoke('open_window', { which: 'settings', page: 'general' }) }, icon('gear')),
+    s.update.state === 'available' ? el('button', { title: t('Version {v} is available', { v: s.update.version }), style: 'color: var(--accent)', onclick: () => invoke('open_window', { which: 'settings', page: 'general' }) }, icon('download')) : null,
     el('div.spacer'),
     el('button', { title: t('Toggle the log panel (⌘L)'), class: showLog ? 'active' : '', onclick: toggleLog }, icon('log'))]);
 }
@@ -234,59 +232,10 @@ const drawDetail = sparingFields(detailEl, s => {
   }
   if (err) inner.append(card(t('ssh -G {alias} failed', { alias }), [el('div.red', icon('warning'), ' ', err)]));
 
-  inner.append(tools(s, alias, st));
   inner.append(credentials(s, alias));
   inner.append(configuration(s, entry, r, err));
   detailEl.append(inner);
 });
-
-// MARK: tools
-
-// A host's ports (ports.js): the forwards set up and the host's ports
-// listed, the same ones the Console's Ports tab shows, kept on this
-// machine. One per host, made when its page is first drawn.
-const portsOf = {};
-function hostPorts(alias) {
-  if (!portsOf[alias]) portsOf[alias] = createPorts(alias, { onChange: () => { if (selection === alias) redrawDetail(); } });
-  return portsOf[alias];
-}
-
-/// What the selected host's forwards were last asked for (`refresh`: an
-/// `ssh -O check` and the master's list): the host and how its master
-/// was. Asked again when either changes, and every half minute while its
-/// master is up and the window on screen (`again`); not with every state,
-/// which comes several times a second while a setting is dragged in
-/// another window or an update downloads.
-let portsAsked = '';
-function askPorts(s, again = false) {
-  const st = selection && s.statuses[selection];
-  const key = JSON.stringify([selection, st && st.state.kind, st && st.since]);
-  if (again ? !(isUp(st && st.state) && st.socket) : key === portsAsked) return;
-  portsAsked = key;
-  if (s.hosts.some(h => h.alias === selection)) hostPorts(selection).refresh();
-}
-
-/// The tools card: the Console and Files windows, which work with or
-/// without a master (through it when it is up, no login; on their own
-/// otherwise, with the prompts answered from the keychain or the prompt
-/// window). The + on the title adds a forward or a direct connection
-/// (a port of the host opened at its own address, no tunnel); both are
-/// listed under the buttons, the forwards the same ones the Console's
-/// Ports tab shows.
-function tools(s, alias, st) {
-  const up = isUp(st && st.state) && st.socket;
-  const login = up ? t('Goes through the master, so no login.') : t('Logs in on its own; shellder answers the prompts from the keychain, or asks you.');
-  const ports = hostPorts(alias);
-  const board = el('div.board',
-    el('button.square', { title: t('Console: a shell on {alias} in a window of its own (⌘T), and beside it what the host is doing, its sessions, jobs and containers, its files and its ports; the window switches to any host. {login}', { alias, login }),
-      'aria-label': t('Console'), onclick: () => invoke('open_window', { which: 'console', host: alias }) }, icon('dashboard')),
-    el('button.square', { title: t('Files: two trees side by side — {alias}, this machine, or another host in either one. Drag a file across to copy it; a copy that stopped goes on from where it was. The list underneath keeps every copy. {login}', { alias, login }),
-      'aria-label': t('Files'), onclick: () => invoke('open_window', { which: 'files', host: alias }) }, icon('folder')));
-  const rows = ports.cardRows();
-  const add = el('button.chip', { title: t('A forward, or a direct connection to a port of the host'), 'aria-label': t('Add'), onclick: e => ports.newMenu(e.currentTarget) }, icon('plus'));
-  return el('div', el('div.card-title', el('span', t('Tools')), el('div.spacer'), add),
-    el('div.card', el('div.crow', board), rows.length ? el('div.crow.portrows', rows) : null));
-}
 
 /// The host's reconnect rule: the default one from Settings, or one of
 /// its own, edited here with the same rows Settings draws
@@ -515,11 +464,15 @@ function render(s) {
   renderSidebarToggle();
   renderBar(s);
   renderDetail(s);
-  askPorts(s);
 }
 
 async function init() {
   await startPage();
+  // The window opened for one host (a Console's host menu, the menu bar
+  // menu): that host's page, which `select-host` would have said too
+  // early for a window built just now.
+  const first = await invoke('host_to_show').catch(() => null);
+  if (first) selection = first;
   watchState(render);
   pageReady();
   listen('select-host', alias => { selection = alias; render(currentState()); });
@@ -544,7 +497,6 @@ async function init() {
     if (mod && e.key === 'k' && selection) { e.preventDefault(); invoke('host_action', { host: selection, action: 'reconnect' }); }
     if (mod && e.key === 't' && selection) { e.preventDefault(); invoke('open_window', { which: 'console', host: selection }); }
   });
-  setInterval(() => { if (!document.hidden) askPorts(currentState(), true); }, 30000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       // Revealed secrets do not outlive the page: hide them when the
@@ -552,7 +504,6 @@ async function init() {
       revealed = {}; totpShown = {};
       drawDetail(currentState(), true);
       stopLog();
-      portsAsked = '';
     } else {
       render(currentState());
       startLog();

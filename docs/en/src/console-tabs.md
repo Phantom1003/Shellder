@@ -66,7 +66,7 @@ A file or a session that is already open in a tab is brought up instead of opene
 
 Closing a terminal tab hangs up on it. A tmux or screen client detaches; the session itself, and anything in it, lives on, as it does when the window closes or the connection drops. Closing a preview tab lets its file go.
 
-When a command is still running in the tab, Shellder asks first: *Close this tab?*, with the command's name. The shell integration is what tells that a command is running; the question can be switched off in the Console settings window (*Ask before closing a tab with a command running*, see [The Console settings](console-settings.md)).
+When a command is still running in the tab, Shellder asks first: *Close this tab?*, with the command's name. The shell integration is what tells that a command is running; the question can be switched off in the Settings window (*Ask before closing a tab with a command running*, see [Terminal settings](console-settings.md)).
 
 ## Reopening a tab
 
@@ -82,7 +82,7 @@ A **tab mark** is a dot on a tab that is not the one shown. It says what happene
 
 | Dot | Meaning |
 |---|---|
-| Orange | The terminal bell rang there, or its ready bell did. |
+| Orange | The terminal bell rang there, or its ready bell did, or the tab waits for you (see [The Activity panel](#the-activity-panel)). |
 | Green | A command finished there. |
 | Red | A command failed there. |
 | Grey | There is new output. |
@@ -92,6 +92,55 @@ The green and the red dot need the shell integration, which tells when a command
 The **host label** is the host's name at the start of a tab that runs on another host than the window shows (*Local* for this machine). It appears on a shell that the [host wheel](console-window.md) opened on another host, and after the window was switched to another host with the host menu: the tabs already open stay as they are, each on the host it runs on (see [The Console](console.md)).
 
 **Tab progress** is a thin bar along a tab's foot, drawn while the program in it reports its progress (see [Inside a terminal](console-terminals.md)).
+
+## The Activity panel
+
+The **Activity panel** is the first panel of the side bar, above the panels of the host. It lists every terminal tab of every Console window, whatever host each runs on and whatever host this window shows, so that no window has to be searched for the tab that needs you. Its panel button carries an orange dot while a tab waits, in any window.
+
+{{#include figures/console-activity.html}}
+
+| Section | A tab is listed there when |
+|---|---|
+| *Waiting* | its output rested a few seconds on a question (`[y/N]`, `Password:`, a line ending in `?`), or a password is asked for at its prompt; the terminal bell rang there or a program sent a notification while the tab was not being looked at; or its program says that it is blocked. The tab that has waited longest comes first. |
+| *Running* | a command has run there for more than ten seconds, or reports its progress (the row then has the bar and the percent). A program that was typed into (a remote shell, a REPL, an agent) counts only while it still writes ten seconds after the last key, and a full-screen program (an editor, a pager) never does. |
+| *Ended* | a command failed there, or one that ran long ended (ten seconds, or what *A command is long after* in the Settings window says), while the tab was not being looked at; or a program that was typed into wrote for a while and then stopped (*Stopped writing*). The latest comes first. |
+| *Connection lost* | its terminal is gone and the tab is still there: the connection dropped, or the login failed. The row says the exit status and since when. A watched tab stays under *Watched*, and its ready bell is on again once it is connected again. |
+| *Detached* | a [kept shell](console-terminals.md#kept-shells) that no tab shows: detached, or closed while its connection was lost. A click brings it back in a tab of this window; its row's menu has *Attach* and *End*. |
+| *Idle* | none of the above: a shell at its prompt, a full-screen program. These rows keep their places: this window's tabs first, in the order of its tab bars, then the other windows'. |
+
+An **activity row** names what runs in the tab (a program's own title for it, when it reports one with OSC 7501, before the command), where (*This window*, or the host for a tab of another window, and the directory), what it waits for or how it ended, and for how long. The row of the tab shown in the group with the keyboard focus is highlighted.
+
+- A click on a row brings its tab up; its window comes forward when it is another one. The window stays on its host, and the other panels keep showing that host.
+- The Activity panel stays up when the window is switched to another host.
+- ⌘. shows the panel and takes the keyboard focus into it, as a side bar visit does: ↑ and ↓ choose a row, ↩ goes to the chosen one, ⌘. again or Esc gives the keyboard focus back to the tab. A side bar folded away comes out for it and folds again, with the panel it had.
+- ⌘⇧. goes to the next tab that waits, without the panel: round all of them, the one that has waited longest first.
+
+### Watched tabs
+
+A tab whose [ready bell](console-terminals.md) is on is a tab you watch. The panel lists those first, under *Watched*, whatever they are doing, and they keep their places there. Switching the bell on or off, with the bell button in the terminal or from the row's menu, is what puts a tab there or takes it out.
+
+### A row's menu
+
+A right click on an activity row acts on its tab, in whichever window the tab is.
+
+| Item | What it does |
+|---|---|
+| *Ring when ready*, *Stop the ready bell* | Switches the tab's ready bell, and with it whether the tab is watched. |
+| *Connect again* (a row under *Connection lost*) | Starts the tab's terminal again, as Return in the tab does. |
+| *Detach* (the row of a kept shell) | Closes the tab and leaves its shell on the host, listed under *Detached*. |
+| *Mark as unread* (an idle row) | Lists the tab under *Ended* with *Unread*, to come back to, until the tab is looked at. |
+| *Mark as seen* (a row under *Ended*) | Takes what ended there off the row without going to the tab. |
+| *Close* | Closes the tab. With a command still running in it, its window comes forward and asks first. |
+
+## The Activity list
+
+The quick terminal has no side bar. ⌘. opens the **Activity list** there instead: the same rows in a menu at the window's top right, without the *Idle* section and the row's menu. ↑ and ↓ choose a row, ↩ goes to the chosen one, Esc puts the list away.
+
+A tab is looked at when it is the one shown in its group and its window is in front. Looking at a tab moves what ended there back to *Idle*, and a bell or a notification with it; a question stays until it is answered. A tab that waits has an orange tab mark while it is not the one shown.
+
+The [menu bar panel](host-settings.md#the-menu-bar-panel), a click on the menu bar icon, lists the same rows without a Console in front. The tabs that wait also head the menu bar menu and show on the icon, as a dot or a number, and the Dock icon carries their number as a badge.
+
+A command's start and end are told by the shell integration; the questions, the bell, the notifications and the progress need none. A program can also say its state itself, with the escape sequence OSC 7501 (`state=working`, `blocked`, `done` or `error`, with a message the row shows): *blocked* is a tab that waits, and what a program says of itself is taken before what the terminal makes out.
 
 ## The tab context menu
 
@@ -170,7 +219,7 @@ The buttons at the right of a tab bar, which stay in sight however many tabs the
 | The background button (a sun or a moon) | Gives the group's terminals a dark or a light background, whatever the system's look. With a preview tab shown, it does the same for the files the group's previews show, a choice of their own: a dark shell can sit beside a light file. |
 | The split button | Offers *Split right* and *Split down*. While the group is shown solo, a button that brings the other groups back takes its place. |
 
-The background choices are kept with the layout. The colours themselves are the palettes chosen in [the Console settings](console-settings.md).
+The background choices are kept with the layout. The colours themselves are the palettes chosen in [the Settings window](console-settings.md).
 
 ## The layout comes back with the window
 

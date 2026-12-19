@@ -52,6 +52,39 @@ would need an in-process ssh client).
   `session` (a host's `ssh host sh` kept open, the Files listings when no
   master is up; callers that come during its login wait for that login
   instead of starting their own), `keychain`, `totp`, `autostart` (LaunchAgent / XDG autostart),
+  `paste` (a picture on the clipboard pasted into a terminal as a
+  file's path: the PNG written to the state directory's `paste`, or
+  copied by `transfer` into `${XDG_CACHE_HOME:-~/.cache}/shellder/paste`
+  on the terminal's host, pictures older than a week pruned there with
+  the next one; `commands::paste_image` reads the clipboard through the
+  clipboard plugin, and console.js asks it whenever a paste comes with
+  no text),
+  `tmuxcc` (tmux's control mode, `tmux -C`, as far as a terminal that
+  keeps its content needs it: the lines a
+  client is told read into events, a pane's output unescaped, a
+  command's answer as a block, and the commands it sends, what is typed
+  as `send-keys -H`, the size, the pane's content and modes asked for
+  on coming back and the bytes that draw them, `restore`; it starts no
+  process), `term/kept` (a kept shell, *Keep shells in tmux*,
+  `terminal.keepShells`: a shell tab's shell in a tmux session on its
+  host, on a server of the app's own, `-L shellder -f /dev/null`, the
+  tab its client in control mode on pipes, `ssh -T`, no screen pty;
+  `Terminal::open_kept`, and `Terminal` then has `control` where it
+  has `screen` otherwise; the reader drops the pane's output until its
+  capture is answered, since all of it is in the capture, and draws
+  the pane again after a `%pause`; `close` hangs up and leaves the
+  session, which is what a window closed, a page reloaded and a quit
+  do, `end` sends `kill-session`, which is a tab closed,
+  `terminals::close` with `leave` false; the command looks for tmux
+  on the PATH and then where Homebrew and MacPorts put it, which the
+  PATH of a command given to ssh lacks on a Mac; a host without tmux
+  3.2 has the command exit 69, `NO_TMUX`, and console.js opens the tab again
+  as a plain shell; the tab carries the session's name, `x.keep`, in
+  the saved layout too; tmux answers a program's questions to the
+  terminal itself, so console.js keeps xterm.js from answering them a
+  second time, `keptQuiet`; the shells no tab shows are a list in
+  localStorage, `kept-detached`, the Activity panel's *Detached*,
+  ended through `kept_end`),
   `remotefs` (`ls` through the master or the session, this machine's
   files; a command through the master is `ssh -T host sh` with the
   command on its stdin, never given to the login shell, which may be a
@@ -99,19 +132,23 @@ would need an in-process ssh client).
   corners otherwise;
   `toggle_quick_terminal` is the global shortcut's: the
   `quick` window, the Console page with `quick=1`, undecorated and
-  always on top, sized to the pointer's screen and slid in from its
-  top, centred and sized as last dragged (`quick_width`,
-  `quick_height` in the prefs, shares of the screen), hidden rather
+  always on top, sized to the pointer's screen and slid in from the
+  edge chosen (`quick_edge` in the prefs, the top without), centred
+  along it and sized as last dragged (`quick_width` along the edge and
+  `quick_height` out of it, shares of the screen; `quick_size`,
+  `quick_rest` and `quick_away` are the geometry, with unit tests; it
+  waits past the whole screen's edge, or in place with no slide where
+  another screen lies there), hidden rather
   than closed, by Esc at the prompt (`quick_hide`) or on losing focus;
   put away with the keyboard, it first makes the application it came
   over active again and orders out once ours has let go
   (`hide_quick`, `put_away_quick`), since a window of an active app put
-  away has AppKit bring another of its windows forward, the main
+  away has AppKit bring another of its windows forward, the Host Settings
   window over that application;
   a window of ours that takes the keyboard just as it comes (the app's
   activation handing it to the Console that had it last) gives it back
   (`quick_keeps_keyboard`); the window is built shown and key, just
-  above the screen's edge where nothing of it is seen (`quick_place`,
+  past the screen's edge where nothing of it is seen (`quick_place`,
   `build_unpainted` with `shown`), since putting the web view into a
   window makes the app active (wry does), and an app made active with
   no key window has AppKit key the Console that had the keyboard last
@@ -120,7 +157,27 @@ would need an in-process ssh client).
   chosen with a Console group's button (`console-term-theme` in
   localStorage);
   `console_showing` skips it, or switching a Console to Local would
-  find it), `tray`, `updater`, `notices` (the Console's
+  find it; `toggle_tray_panel` is the menu bar item's left click: the
+  `tray` window, the page `traypanel.html`, undecorated and always on
+  top, built at the first click and hidden rather than closed, placed
+  under the item (`tray_panel_at`, with a unit test), as tall as its
+  page says (`tray_panel_fit`), no Dock tile coming with it (`present`
+  leaves the activation policy, `any_open` does not count it), gone
+  with the keyboard, the click on the item that took the keyboard not
+  opening it again (`TRAY_SAME_CLICK`), and put away with the keyboard
+  as the quick terminal is, the application it came over made active
+  first; a page asks for it with `open_window` and `tray`, at that
+  window's top, which is how `Tests/front-door.sh` gets it on the
+  display that is no screen), `tray` (the menu bar item: the picture
+  faded while no master is up, the tabs that wait said as
+  `tray_style` in the prefs has it, `Style`: a dot drawn into the
+  picture, their number beside it, or the number and the host of the
+  one waiting longest; the menu, the right button's, with the waiting
+  tabs at its head and the hosts as submenus; `ui/traypanel.js` is the
+  panel's page: `activity.js`'s `grouped` rows without the ones at
+  rest, the hosts that are on, up, under way or failed with their
+  switches, the detached shells and the tabs at rest as numbers),
+  `updater`, `notices` (the Console's
   notifications of the system's: each carries its window label and tab
   number, a click brings that tab up through `windows::bring_up` and
   the page's `notice-clicked`, a tab looked at takes its own away
@@ -130,6 +187,22 @@ would need an in-process ssh client).
   click on one without buttons, and they show as banners with the app
   in front too; on Linux they go through the plugin, whose click is the
   `default` action),
+  `activity` (what the tabs of every Console window are doing, for the
+  Activity panel and list: each page says its own terminal tabs, the
+  ones that wait for the user, are at work or ended unseen and the
+  ones at rest (`idle`, which only the panel lists) and the ones whose
+  terminal is gone (`lost`, which console.js says of a tab that ended
+  and is still there; `activity_report`,
+  whenever they changed), the app keeps them by window label, forgets
+  a window's when it is destroyed and sends every page the whole list
+  (the `activity` event); a row's action on a tab of another window
+  is `activity_act`, handed to that window's page; a row's jump is
+  `activity_go`, the window brought
+  up as for a notification and its page sent `notice-clicked`, and
+  `activity_next` goes round the waiting tabs, the longest wait first;
+  the tabs that wait head the tray's menu, their number is the tray's
+  title and the Dock's badge, and those are told only when who waits
+  changed, a tab at work reporting its progress every second),
   `sound` (the bell's and the notifications' sound: a file, the
   system's alert sound for none; `sounds` lists the system's, the
   macOS Sounds folders or the Linux sound themes; on macOS a file of a
@@ -153,7 +226,7 @@ would need an in-process ssh client).
   blank, so a new kind of window goes in there first.
 * `ui/`: plain HTML/JS/CSS, no bundler, no npm. `shellder.js` is the glue
   (`invoke`, events, `t()` translations, DOM helpers, icons, popup menus);
-  one page per window (`index`, `settings`, `prompt`, `files`, `console`);
+  one page per window (`index`, `consoleprefs`, `prompt`, `files`, `console`);
   `filesview.js` is the file trees and copies strip that the Files window
   (two panes) and the Console's Files tab (one pane, the model's `tab`)
   both draw (the path bar is under the toolbar, and a click beside
@@ -176,9 +249,46 @@ would need an in-process ssh client).
   *Rename…* is the model's `rename`: never over a name that is taken,
   the panes going on under the new path, and `files-renamed` sent to
   every window, which a Console's preview tabs follow);
+  `activity.js` is what a tab is doing as the Activity list says it,
+  with no DOM and nothing of the app in it (`Tests/activity.sh` runs
+  it in node): `statusOf` works waiting, working, failed or done out of
+  the facts console.js gathers of a tab (a question on its last line,
+  the bell or a notification unseen, the command running and since
+  when, the last key typed into it and the last output, the alternate
+  screen, what ended unseen), and it reads OSC 7501, a program's own
+  word on its state (`parseReport`, `applyReport`: a record per `id`,
+  replaced whole, the live ones dropped at the prompt, the ended ones
+  when looked at); `grouped` is the order the rows are shown in, the
+  ones at rest last and in places that do not change, the watched
+  ones (a tab whose ready bell is on, `watched`: there is no pin
+  beside the bell) a group before all when asked for, and `busy` the
+  rows without the ones at rest; console.js draws them twice: the
+  Activity panel (`activityPanel`, the column's first tab and the one
+  that is no host's: it reads nothing, stays up through a host switch,
+  and a row of it brings a tab up without switching the window; a
+  row's right click, `activityMenu`, switches the tab's bell, marks it
+  unread or seen, closes it, done here for a tab of this window,
+  `activityAct`, and handed to the tab's own window through
+  `activity_act` and the `activity-act` event otherwise) and the
+  Activity list (`activityList`, a `popup()` at the top right of the
+  quick terminal, which has no column: the rows of `busy`); ⌘.
+  (`toggleActivity`) is the panel with the keyboard in it, a column
+  folded away coming out for the visit and going again with the panel
+  it had (`sideBack`); the bar has no button for any of it, the dot on
+  the panel's tab says that a tab waits; it says the window's tabs to the app once a second at most
+  (`reportActivity`, in the order of the tabs), a tab being "looked
+  at" (`seen`) when it is up in a group in sight and the window has the
+  keyboard;
+  `palette.js` is the command palette's list (⌘⇧P), with no DOM either
+  (`Tests/palette.sh`): which items match what was typed and in which
+  order, the ones used last first; console.js gathers the items
+  (`paletteItems`: the window's other tabs, the column's panels, every
+  action of keys.js that is more than a key, the hosts) and draws them
+  (`togglePalette`, a `popup()` in the window's middle); an action of
+  the terminal's own runs through `terminalAction`, which a key in a
+  terminal goes through too, any other through `runAction`;
   `ports.js` is a host's forwards and listed ports, drawn by the Console's
-  Ports tab and the main window's Tools card (the same rows, kept in
-  localStorage per host, which every window shares);
+  Ports tab (kept in localStorage per host, which every window shares);
   `preview.js` is the Console's preview tab for a file of that tree (text,
   Markdown, a web page in a sandboxed frame, PDF, image, video, audio;
   the bytes come through `files_read`, base64 over the master or the
@@ -201,9 +311,14 @@ would need an in-process ssh client).
   and the user's theme files (`<state>/themes/*`, Ghostty's format,
   read by `terminal_themes`, written by `theme_write`, renamed by
   `theme_rename` and deleted by `theme_delete`, which emit
-  `themes-changed` to every window so the Consoles read them again); `ui/consoleprefs.js` the Console's
-  settings window (`termprefs` label, the gear in a Console's bar),
-  whose pages are `ui/termprefs.js`'s (every row a `set_setting` of
+  `themes-changed` to every window so the Consoles read them again); `ui/consoleprefs.js` the Settings
+  window, the app's one (`termprefs` label; ⌘, in any window, the gear
+  in a Console's bar, `open_window` with `settings` and, to come up on
+  one page, a `page`, which a window already open hears as
+  `settings-page` and one just built asks for, `settings_page`), whose
+  first two pages are the app's own, `ui/settings.js`'s (General and
+  Connections, sections in cards), and whose others are
+  `ui/termprefs.js`'s (every row a `set_setting` of
   a `terminal.*` key or the quick terminal's; `themePage` is the Theme
   page, the palettes listed with swatches beside the one chosen colour
   by colour, a colour changed written to its theme file, a built-in
@@ -371,6 +486,26 @@ and the integration tests in `src-tauri/tests/`:
   a `Terminal` gets a shell whose output comes back and which follows a
   resize. Its ignored test does the listings and copies against the
   BusyBox host of `Tests/files-window.sh`, without a ControlPath.
+* `kept_shell.rs`: a kept shell on this machine (`Terminal::open_kept_on`)
+  on a tmux server of the test's own, killed at the end: output and
+  keys, the size, hung up on and back with all the pane held, each line
+  once, and the same shell, a flood not taken for eight seconds (tmux
+  pauses the pane, the terminal is drawn again and goes on; tmux looks
+  at how far behind a client is only when more output comes, so the
+  flood has to go on past the pause), ended with its session; then the
+  same without the flood on the throwaway sshd of `tests/common`, the
+  login's questions answered on the asking pty. Twenty seconds; skipped
+  without tmux 3.2; CI does not run it. A tmux server that ends by
+  itself leaves its socket file in `/tmp/tmux-UID`: the test removes
+  it.
+* `tmux_control.rs`: `core::tmuxcc` against a real tmux, a server of the
+  test's own (its socket named after the test's pid, no config file,
+  killed and its socket file removed at the end): a client on pipes with
+  no terminal gets a shell's output as written, an OSC 133 included,
+  types in hex, sets the size, and one that comes back after the first
+  went gets all the pane held and the same shell. A command's echo
+  holds the command's words: what is waited for is spelled so that only
+  the output has it. Skipped without tmux; CI does not run it.
 * `transfer_resume.rs`: a copy cut short is completed by a resumed one, in
   both directions and for a directory, and the Files model's "continue"
   does not ask whether the name is taken. Goes through this machine's own
@@ -452,8 +587,8 @@ event a piece, console.js, xterm.js, the window server). It builds the
 `probe` profile (`cargo build --profile probe`: the release build with
 debug assertions, so that SHELLDER_PROBE is honoured), starts that
 binary isolated (its own state directory and ssh config, the keychain
-off) and serves it `Tests/gui-bench/probe.js`, which has the main window
-open this machine's Console and there opens tabs through the page's
+off) and serves it `Tests/gui-bench/probe.js`, which in this machine's
+Console, the window the app comes up with, opens tabs through the page's
 `window.__shellder.run`, each playing a file between two marks (an OSC
 7777 of its own, which xterm hands the probe when it has parsed that
 far): the rate, the frames, the longest stall, how far behind the
@@ -509,6 +644,46 @@ list's items, a program's lines told by their letters all one width
 next column and on the next page, the hyphens. `linesOf`, which reads
 the lines from pdf.js's words, needs a web view and is not run; CI does
 not run the script.
+
+`Tests/front-door.sh` checks what the app opens with, in the app
+itself: the debug binary started isolated as `Tests/gui-bench.sh`
+starts its own, on the same display that is no screen, with an ssh
+config of two hosts that are never connected, and
+`Tests/front-door/probe.js` in its pages: the first page has to be this
+machine's Console and no Host Settings window may come by itself, the Console's
+host menu has to have both hosts with their locks and switches, and
+the gear on a host's row has to bring the Host Settings window up on that
+host's page; the menu bar item's panel, asked for from there, has to
+list nothing, count the Console's shell among the tabs at rest, be no
+taller than that and go with Esc. `serve.py` there holds the pages to that order. It leaves
+its work directory in `/tmp`; CI does not run it.
+
+`Tests/kept-shell.sh` does a kept shell in the app itself, started as
+`Tests/front-door.sh` starts it, on the display that is no screen and
+with a tmux server of its own (`SHELLDER_TMUX_SOCKET`, killed at the
+end): `Tests/kept-shell/probe.js` turns the setting on, opens a shell
+tab, and holds the page to it: a kept one, its output, one answer and
+not two to a program that asks for the cursor's place, *Detach* by
+the tab's menu, the row under *Detached*, the tab that comes back
+with every line once and the same shell, and no session left once the
+tab is closed. CI does not run it.
+
+`Tests/activity.sh` runs `Tests/activity/test.mjs` in node (its own test
+runner, no npm): `ui/activity.js` on facts made there: a shell at its
+prompt saying nothing, a command at work after ten seconds, a program
+typed into at work only while it writes and listed once it stops, a
+full-screen program never, a question before all else, the list's order
+with the tabs at rest last and in their places, and OSC 7501 read as its
+specification has it (what is left out, what refuses a report whole, the
+records kept and dropped). Gathering the facts from a terminal and
+drawing the list are console.js's and are not run; CI does not run the
+script.
+
+`Tests/palette.sh` runs `Tests/palette/test.mjs` in node the same way:
+`ui/palette.js` on lists made there: a word at a word's start before
+one inside it and that before letters in their order, every word typed
+to be found, the title before the further words, other scripts found
+as typed, and what was used last first. CI does not run the script.
 
 `Tests/drop-unlocked.sh` drives the built binary and a throwaway sshd in
 Docker: an unlocked host whose master the server closes right after login
@@ -609,9 +784,32 @@ inherited (`open` would not pass them).
 | `SHELLDER_UPDATE_API` | URL of the updater's `latest.json` | the latest GitHub release's `latest.json` |
 | `SHELLDER_NO_CONTROLMASTER` | `1`: the app as a platform without ControlMaster sees it (masters without a socket; Console and Files log in on their own) | unset |
 | `SHELLDER_NO_KEYCHAIN` | `1`: the vault reads as empty and is never written, so a test copy (an unsigned debug build above all) raises no keychain dialog on the user's screen | unset |
+| `SHELLDER_TMUX_SOCKET` | the socket name of the tmux server the kept shells are on (`core::term::kept`), on this machine and on the hosts: a test copy's own, which the test kills | `shellder` |
 | `SHELLDER_PROBE` | a URL (debug builds only): every page loads `probe.js` from it once drawn, a script of yours that reads the real web view (computed styles, what a wheel does, `invoke` calls) and reports back, say with an `<img>` GET to the same server; for a session that has no screen to look at | unset |
 
 Things that are **not** isolated:
+
+* **The pages' own storage, before macOS 14.** What a page keeps in
+  localStorage (a Console's layout per host, with the tabs it brings
+  back, the ports and wheel pins) is WebKit's, kept by the binary's
+  name or bundle id (`~/Library/WebKit/shellder` for a binary run from
+  `target/`), not in the state directory, and a test copy's Console
+  once restored the tabs the maintainer's dev build had, on their
+  hosts' names, which the test's ssh config then had ssh look up as
+  plain host names. A copy with `SHELLDER_STATE_DIR` now gives its
+  windows a data store of their own (`windows::build_unpainted`): on
+  macOS 14 and later one of WebKit's by name, a UUID made from the
+  state directory's path (`config::page_store`), the same store for the
+  same directory at every start and shared by that copy's windows; on
+  Linux the directory `pages` in the state directory. On macOS the
+  store is still not *in* the state directory: it is
+  `~/Library/WebKit/<binary's name or bundle id>/WebsiteDataStore/<uuid>`,
+  some half a megabyte, and stays when the state directory is deleted,
+  so every test run with a `mktemp` state directory leaves one. The
+  log's "the pages' storage is this state directory's own (uuid)" names
+  it; they can be deleted while no copy that uses them runs.
+  `Tests/front-door.sh` fails when a Console brings back a tab that is
+  not this machine's.
 
 * **The keychain vault.** `shellder add-secret` writes to the user's real
   vault. Use throwaway host aliases (for example `shjt-*`) and run
@@ -806,6 +1004,26 @@ Gotchas:
   name alone. The file list's column widths are read from a table of
   the view's own cells laid out off screen (`columnWidths`), not
   reckoned from fonts and paddings that app.css may change.
+* **The app's front door is a Console** (`windows::show_home`): a
+  launch, the Dock tile with no window open (`reopen`), the menu bar
+  icon (`toggle_home`, which hides the window when it is in front) and
+  *Open Shellder* bring up the Console that had the keyboard last
+  (`HOME`, set when a Console window is focused or the focused one is
+  switched), or open one on the host kept from the last run
+  (`home_host` in the prefs; this machine when it is unset or gone from
+  the ssh config). The Host Settings window (the window with the host
+  list and the hosts' pages, once the main window and what the app
+  opened with; its label is still `main`, its page `index.html`) is no
+  longer opened by any of them:
+  a Console's host menu opens it (`open_window` with `main` and a host
+  is `show_host`: the window's page may not exist yet to hear
+  `select-host`, so the host is also kept for it to ask for,
+  `host_to_show`), and that menu (`hostMenu` in console.js) has what
+  the Host Settings window's host rows have, the dot, the state in words, the
+  lock and the Connect switch, calling the same commands (`set_enabled`,
+  `set_locked`, `host_action`); it is drawn again with every state
+  while it is open, and a dot beside it in the bar marks a host in
+  trouble the menu has not shown yet (`hostTroubleMark`).
 * A Console window's label comes from the host it opened on, but the
   window can be switched to another host (`windows::switch_console`
   sends the page `console-host` and it switches in place: the column
@@ -947,6 +1165,14 @@ Settings replaces the bundle and the relaunched process logs a fresh
   so a change that lives anywhere else is invisible to them. If a session
   was started in a worktree anyway, finish by committing there, rebasing
   onto `main` and fast-forwarding `main` in the main checkout.
+* Text the interface shows is a label, not a sentence: a heading, a
+  list's section, a menu item, a key hint, an empty state is a word or
+  two (*Ended*, *Idle*, `↩` *Open*, *No activity*), never a clause
+  that explains itself (*Ended, not looked at*, *↩ goes there*, *No tab
+  waits for you or is at work*). What a label leaves unsaid goes into
+  the manual, or a tooltip where one is needed; if a control needs a
+  sentence on screen to be understood, change the control. The
+  maintainer reads the longer kind as written by a machine.
 * Do not add migrations for prefs or the vault format.
 * Never log secret values or their lengths.
 * No personal data (real host names, accounts, Team IDs) in the repository.

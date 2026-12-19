@@ -34,8 +34,8 @@ cargo run --release --manifest-path scripts/menubar-template/Cargo.toml -- \
 
 ## What the app is made of
 
-- The [main window](main-window.md): the host list with the Connect switches and locks, the host page with its credentials, and the log panel.
-- The [Settings window](settings.md): start at login, silent start, background behaviour, the menu bar icon, the default reconnect rule. The terminals' own settings are in the [Console settings window](console-settings.md).
+- The [Host Settings window](host-settings.md): the host list with the Connect switches and locks, the host page with its credentials, and the log panel.
+- The [Settings window](settings.md): start at login, silent start, background behaviour, the menu bar icon, the default reconnect rule, and the terminals' settings ([Terminal settings](console-settings.md)).
 - The menu bar icon.
 
 ## Closing, the background and quitting
@@ -44,11 +44,10 @@ By default closing the last window quits the app and its masters.
 
 With *Run in background* switched on, closing the window instead takes the app out of the Dock and keeps the connections alive in the background. The app is then reached from the menu bar icon, or by launching it again:
 
-- a click on the menu bar icon opens the main window;
-- another click while the window is in front puts it away;
+- a click on the menu bar icon opens the [menu bar panel](host-settings.md#the-menu-bar-panel), whose *Open Shellder* brings up the Console that had the keyboard focus last, or opens one;
 - a right click shows the menu bar menu.
 
-A Console or Files window minimized to the Dock still counts as open: closing the main window beside it leaves the app in the Dock with that window.
+A Console or Files window minimized to the Dock still counts as open: closing the Host Settings window beside it leaves the app in the Dock with that window.
 
 Quitting takes every ssh the app started with it, the terminals', the sessions' and the copies' included. None of them is allowed to persist as a background master: `ControlPersist` is off for them, whatever the ssh config says. macOS 26 reports an app whose processes stay behind as still running in the background.
 
@@ -80,9 +79,9 @@ Keys a translation lacks fall back to English.
 
 ## Updates
 
-The Settings window ends with the version and a *Software update* row.
+The General page of the Settings window has the version and a *Software update* row.
 
-- With *Check for updates automatically* on (the default) the app reads the latest release's `latest.json` from GitHub a few seconds after launch and once a day. An update found is said in the Settings window, in the main window's list toolbar and in the menu bar menu.
+- With *Check for updates automatically* on (the default) the app reads the latest release's `latest.json` from GitHub a few seconds after launch and once a day. An update found is said in the Settings window, in the Host Settings window's list toolbar and in the menu bar menu.
 - *Check now* asks right away.
 - Nothing is installed until you click *Install and relaunch*. That downloads the release's updater artifact for this platform, checks its signature against the key built into the app, swaps it for the running bundle in place and relaunches.
 - A release only counts when its version is newer than the running one, so a local build with the same number stays put.

@@ -61,7 +61,11 @@ const ACTIONS = [
   { id: 'refresh', title: () => t('Read the Status tab again now'), mac: ['Meta+R'], other: ['Ctrl+Shift+R'] },
   { id: 'toggle-side', title: () => t('Fold the column away, and back'), mac: ['Meta+Shift+S'], other: ['Ctrl+Shift+S'] },
   { id: 'side-focus', title: () => t('The keyboard to the column (unfolded for the visit), and back to the terminal'), mac: ['Meta+Shift+L'], other: ['Ctrl+Shift+L'] },
+  { id: 'activity', title: () => t('Activity: the terminal tabs of every window'), mac: ['Meta+.'], other: ['Ctrl+Shift+.'] },
+  { id: 'next-waiting', title: () => t('To the next tab that waits for you, in any window'), mac: ['Meta+Shift+.'], other: ['Ctrl+Alt+.'] },
+  { id: 'palette', title: () => t('The command palette: what the Console does, its tabs and the hosts, found by typing'), mac: ['Meta+Shift+P'], other: ['Ctrl+Shift+P'] },
   { id: 'settings', title: () => t('Settings'), mac: ['Meta+,'], other: ['Ctrl+,'] },
+  { id: 'host-settings', title: () => t('Host settings: the Host Settings window, on the page of the host shown'), mac: ['Meta+Shift+,'], other: ['Ctrl+Shift+,'] },
   { id: 'quit', title: () => t('Quit'), mac: ['Meta+Q'], other: ['Ctrl+Shift+Q'] },
   { section: () => t('Terminal') },
   { id: 'copy', title: () => t('Copy the selection (without one, the key goes to the shell)'), mac: ['Meta+C'], other: ['Ctrl+Shift+C'], terminal: true },
@@ -117,6 +121,10 @@ function save() {
   try { if (Object.keys(own).length) localStorage.setItem(STORE, JSON.stringify(own)); else localStorage.removeItem(STORE); } catch {}
   load();
 }
+
+/// Every action with its title, in the panel's order, for the command
+/// palette; `terminal` marks what a terminal does itself.
+export const list = () => actions.map(a => ({ id: a.id, title: a.title(), terminal: !!a.terminal }));
 
 /// The keys of the action, the user's or the default.
 export function keysOf(id) { return own[id] || defaults(byId[id]); }

@@ -81,6 +81,9 @@ pub struct SettingsView {
     pub keep_in_background: bool,
     pub show_menu_bar_icon: bool,
     pub invert_menu_bar_icon: bool,
+    /// "dot", "count" or "text": how the menu bar item says that tabs
+    /// wait.
+    pub tray_style: String,
     pub silent_launch: bool,
     pub language: String,
     pub launched_language: String,
@@ -95,12 +98,14 @@ pub struct SettingsView {
     /// The key that brings a Console up from anywhere, and its host.
     pub quick_console_key: Option<String>,
     pub quick_console_host: Option<String>,
+    /// The screen edge it comes in from: "top", "bottom", "left", "right".
+    pub quick_edge: &'static str,
     /// How a locked host is brought back after a drop: the rule every
     /// host follows, and the hosts that have one of their own, each
     /// spelled out whole (`core::reconnect`).
     pub reconnect: reconnect::Rule,
     pub host_reconnect: BTreeMap<String, reconnect::Rule>,
-    /// The height the main window's log panel was last dragged to.
+    /// The height the Host Settings window's log panel was last dragged to.
     pub log_panel_height: Option<f64>,
     /// Why the quick terminal's key could not be registered (the system
     /// or another application has it), when it could not.
@@ -129,9 +134,41 @@ pub struct TerminalView {
     pub bell_sound: String,
     pub notifications: bool,
     pub notice_sound: String,
+    pub notify: Notify,
+    pub long_command: u32,
     pub shell_integration: bool,
+    pub keep_shells: bool,
     pub webgl: bool,
 }
+
+/// What a tab out of sight is told of, kind by kind: each "on", "quiet"
+/// (the notification without its sound) or "off".
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notify {
+    /// A command that stopped at a question, or a program that says it
+    /// waits (OSC 7501).
+    pub input: String,
+    /// A command that failed.
+    pub failed: String,
+    /// A command that finished after `long_command` seconds.
+    pub finished: String,
+    /// The bell in a window that is not in front.
+    pub bell: String,
+    /// A program's own notification (OSC 9, 777, 99).
+    pub program: String,
+}
+
+/// A kind's setting as kept, or "on".
+fn notify_how(kept: &Option<String>) -> String {
+    match kept.as_deref() {
+        Some(h @ ("quiet" | "off")) => h.to_string(),
+        _ => "on".to_string(),
+    }
+}
+
+/// The seconds after which a command's end is told, without a setting.
+pub const LONG_COMMAND: u32 = 10;
 
 impl TerminalView {
     pub fn of(p: &prefs::Prefs) -> TerminalView {
@@ -160,7 +197,16 @@ impl TerminalView {
             bell_sound: t.bell_sound.clone().unwrap_or_default(),
             notifications: t.notifications.unwrap_or(true),
             notice_sound: t.notice_sound.clone().unwrap_or_default(),
+            notify: Notify {
+                input: notify_how(&t.notify_input),
+                failed: notify_how(&t.notify_failed),
+                finished: notify_how(&t.notify_finished),
+                bell: notify_how(&t.notify_bell),
+                program: notify_how(&t.notify_program),
+            },
+            long_command: t.long_command.unwrap_or(LONG_COMMAND).clamp(1, 3600),
             shell_integration: p.shell_integration(),
+            keep_shells: t.keep_shells.unwrap_or(false),
             webgl: t.webgl.unwrap_or(false),
         }
     }
@@ -249,6 +295,17 @@ struct State {
     quick_key_error: Option<String>,
     prefs_seen: Option<SystemTime>,
     vault_stamp_seen: Option<SystemTime>,
+}
+
+/// The quick terminal's edge as the pages have it: one of the four, the
+/// top for none and for a word that is none of them.
+fn quick_edge(name: Option<&str>) -> &'static str {
+    match name {
+        Some("bottom") => "bottom",
+        Some("left") => "left",
+        Some("right") => "right",
+        _ => "top",
+    }
 }
 
 /// What a setting reaches besides the pages, which follow the state:
@@ -599,6 +656,9 @@ impl Model {
             keep_in_background: p.keep_in_background,
             show_menu_bar_icon: p.show_menu_bar_icon(),
             invert_menu_bar_icon: p.invert_menu_bar_icon,
+            tray_style: super::tray::Style::of(p.tray_style.as_deref())
+                .name()
+                .into(),
             silent_launch: p.silent_launch,
             language: p.language(),
             launched_language: self.launched_language.clone(),
@@ -610,6 +670,7 @@ impl Model {
             terminal: TerminalView::of(&p),
             quick_console_key: p.quick_console_key.clone(),
             quick_console_host: p.quick_console_host.clone(),
+            quick_edge: quick_edge(p.quick_edge.as_deref()),
             reconnect: reconnect::default_rule(&p),
             host_reconnect: reconnect::host_rules(&p),
             log_panel_height: p.log_panel_height,
@@ -1185,6 +1246,9 @@ impl Model {
             }
             "showMenuBarIcon" => p.show_menu_bar_icon = Some(value.as_bool().unwrap_or(true)),
             "invertMenuBarIcon" => p.invert_menu_bar_icon = value.as_bool().unwrap_or(false),
+            "trayStyle" => {
+                p.tray_style = Some(super::tray::Style::of(value.as_str()).name().to_string())
+            }
             "silentLaunch" => p.silent_launch = value.as_bool().unwrap_or(false),
             "language" => p.language = value.as_str().map(String::from),
             "autoUpdate" => p.auto_update = Some(value.as_bool().unwrap_or(true)),
@@ -1208,6 +1272,12 @@ impl Model {
             }
             "quickConsoleHost" => {
                 p.quick_console_host = value.as_str().filter(|s| !s.is_empty()).map(String::from)
+            }
+            // The edge it comes from: the top is the one kept unsaid.
+            "quickEdge" => {
+                p.quick_edge = Some(quick_edge(value.as_str()))
+                    .filter(|e| *e != "top")
+                    .map(String::from)
             }
             // The reconnect rule every host follows ("reconnect.first" …):
             // a null puts the built-in value back.
@@ -1250,7 +1320,14 @@ impl Model {
                     "bellSound" => t.bell_sound = text(),
                     "notifications" => t.notifications = value.as_bool(),
                     "noticeSound" => t.notice_sound = text(),
+                    "notify.input" => t.notify_input = text(),
+                    "notify.failed" => t.notify_failed = text(),
+                    "notify.finished" => t.notify_finished = text(),
+                    "notify.bell" => t.notify_bell = text(),
+                    "notify.program" => t.notify_program = text(),
+                    "longCommand" => t.long_command = value.as_u64().map(|n| n as u32),
                     "shellIntegration" => t.shell_integration = value.as_bool(),
+                    "keepShells" => t.keep_shells = value.as_bool(),
                     "webgl" => t.webgl = value.as_bool(),
                     _ => error = Some(format!("unknown setting {key}")),
                 }
@@ -1738,6 +1815,33 @@ mod tests {
     use std::io::Write;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    /// Every kind of news is told unless the prefs say otherwise, and a
+    /// word the prefs should not hold is the default.
+    #[test]
+    fn the_kinds_of_news_are_told_unless_set_otherwise() {
+        let mut p = prefs::Prefs::default();
+        let v = TerminalView::of(&p);
+        for how in [
+            &v.notify.input,
+            &v.notify.failed,
+            &v.notify.finished,
+            &v.notify.bell,
+            &v.notify.program,
+        ] {
+            assert_eq!(how, "on");
+        }
+        assert_eq!(v.long_command, LONG_COMMAND);
+        p.terminal.notify_finished = Some("off".into());
+        p.terminal.notify_bell = Some("quiet".into());
+        p.terminal.notify_input = Some("loud".into());
+        p.terminal.long_command = Some(0);
+        let v = TerminalView::of(&p);
+        assert_eq!(v.notify.finished, "off");
+        assert_eq!(v.notify.bell, "quiet");
+        assert_eq!(v.notify.input, "on");
+        assert_eq!(v.long_command, 1);
+    }
+
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("shellder-model-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1824,6 +1928,7 @@ mod tests {
             "logPanelHeight",
             "language",
             "invertMenuBarIcon",
+            "trayStyle",
             "terminal.themeDark",
             "terminal.font",
             "reconnect.first",

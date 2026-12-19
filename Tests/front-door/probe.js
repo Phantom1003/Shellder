@@ -1,0 +1,96 @@
+// What the app opens with, said by its own pages: loaded into every page
+// of a debug build by SHELLDER_PROBE (Tests/front-door.sh; `serve.py`
+// puts `window.__DOOR` in front of this file). The first page has to be
+// this machine's Console; its host menu has to have the two hosts of the
+// test's ssh config, each with a lock and a Connect switch; the gear on
+// fd-db's row opens the main window, whose page has to come up with
+// fd-db selected, and the menu bar item's panel, asked for from there,
+// lists nothing, counts the tab at rest and goes with Esc. The Console's tabs have to be this machine's: the
+// pages of a copy with a state directory of its own keep their storage
+// apart, and a layout of another copy's, with tabs on its hosts, is
+// none of this one's to bring back.
+(async () => {
+  'use strict';
+  const DOOR = window.__DOOR;
+  const T = window.__TAURI__;
+  const label = T.window.getCurrentWindow().label;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // One request at a time, so the lines arrive in their order.
+  let said = Promise.resolve();
+  const say = line => {
+    said = said.then(() => new Promise(done => {
+      const img = new Image();
+      img.onload = img.onerror = done;
+      img.src = `${DOOR.origin}/say?l=${encodeURIComponent(line)}&t=${Date.now()}${Math.random()}`;
+    }));
+    return said;
+  };
+  async function until(what, ms, test) {
+    const t = performance.now();
+    for (;;) {
+      const got = test();
+      if (got) return got;
+      if (performance.now() - t > ms) throw new Error(`${what}: not within ${Math.round(ms / 1000)} s`);
+      await sleep(50);
+    }
+  }
+  const $ = q => document.querySelector(q);
+  const $$ = q => [...document.querySelectorAll(q)];
+
+  try {
+    await say(`page ${label}`);
+    if (label.startsWith('console-')) {
+      const pick = await until('the host menu\'s button', 10000, () => $('.hostpick'));
+      await say(`the Console shows ${pick.querySelector('.label').textContent}`);
+      pick.click();
+      // The hosts are resolved a moment after the start; the menu follows the state.
+      const rows = await until('the hosts in the menu', 10000, () => { const r = $$('.menu.hosts .hostrow'); return r.length >= 2 && r; });
+      const names = rows.map(r => r.querySelector('.name span').textContent);
+      await say(`the host menu has ${names.join(', ')}`);
+      if (names.join(',') !== 'fd-web,fd-db') throw new Error(`the hosts of the menu are ${names.join(',')}`);
+      for (const r of rows) {
+        if (!r.querySelector('.switch input') || r.querySelector('.switch input').checked) throw new Error('a host without its switch, or switched on');
+        if (!r.querySelector('.rowbtn.lock') || !r.querySelector('.rowbtn.settings')) throw new Error('a host without its lock or its gear');
+      }
+      if (!$$('.menu.hosts > .item').length) throw new Error('no item under the hosts');
+      // Long enough for a main window opened by itself to have said so,
+      // and for a layout kept by another copy to have come back.
+      await sleep(1500);
+      const tabs = window.__shellder.terms;
+      await say(`the Console has ${tabs.length} tab${tabs.length === 1 ? '' : 's'}, the page keeps ${localStorage.length} thing${localStorage.length === 1 ? '' : 's'}`);
+      const others = [...new Set(tabs.map(x => x.host).filter(h => h !== 'this machine'))];
+      if (others.length) throw new Error(`tabs on ${others.join(', ')}: the page's storage is not this copy's own`);
+      await say('asking for the main window');
+      $$('.menu.hosts .hostrow')[1].querySelector('.rowbtn.settings').click();
+      if ($('.menu.hosts')) throw new Error('the menu stayed open over the main window');
+      return;
+    }
+    if (label === 'main') {
+      const row = await until('a host selected in the main window', 10000, () => $('.host-row.selected'));
+      await say(`the main window is on ${row.dataset.alias}`);
+      if (row.dataset.alias !== 'fd-db') throw new Error(`the main window opened on ${row.dataset.alias}, not on fd-db`);
+      await say('asking for the menu bar panel');
+      await T.core.invoke('open_window', { which: 'tray' });
+      return;
+    }
+    // The menu bar item's panel: no tab has anything to say and no host
+    // is switched on, so it says so, counts the Console's shell among
+    // the tabs at rest, and Esc puts it away.
+    if (label === 'tray') {
+      const rest = await until('the tab at rest in the panel', 10000, () => { const r = $('.tpanel .tfoot .rest'); return r && r.textContent.match(/[0-9]/) && r.textContent; });
+      const none = $('.tpanel .anone');
+      await say(`the panel says: ${none ? none.textContent : 'rows'}; ${rest}`);
+      if (!none || $$('.tpanel .arow').length) throw new Error('rows in a panel with nothing to list');
+      if (!$('.tpanel .tfoot button')) throw new Error('no way to the app from the panel');
+      await until('the panel as tall as its line', 5000, () => innerHeight < 200);
+      await say(`the panel is ${innerHeight} points tall`);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await until('the panel put away', 5000, () => document.visibilityState === 'hidden');
+      await say('the panel went with Esc');
+      await say('DONE');
+    }
+  } catch (e) {
+    await say(`FAIL ${label}: ${e && e.message || e}`);
+  }
+})();

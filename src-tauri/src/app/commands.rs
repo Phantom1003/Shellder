@@ -7,7 +7,7 @@ use tauri::{AppHandle, State};
 
 use super::files::{self, FileSort, Pane, ReplaceAnswer};
 use super::model::{self, Model, PromptResponse, Snapshot};
-use super::{notices, sound, terminals, updater, windows};
+use super::{activity, notices, sound, terminals, updater, windows};
 use crate::core::config;
 use crate::core::keychain::SecretKind;
 use crate::core::reconnect;
@@ -186,18 +186,64 @@ pub async fn window_ready(app: AppHandle, window: tauri::Window) -> Result<(), S
     Ok(())
 }
 
+/// The menu bar item's panel says how tall its page is, in points.
+#[tauri::command]
+pub async fn tray_panel_fit(app: AppHandle, height: f64) -> Result<(), String> {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || windows::fit_tray_panel(&a, height));
+    Ok(())
+}
+
+/// The menu bar item's panel put away: Esc in it, or a row chosen.
+#[tauri::command]
+pub async fn tray_panel_hide(app: AppHandle) -> Result<(), String> {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || windows::hide_tray_panel(&a, true));
+    Ok(())
+}
+
+/// The host the Host Settings window was opened for, for its page to select when
+/// it starts: once, none for a window opened for no host.
+#[tauri::command]
+pub fn host_to_show() -> Option<String> {
+    windows::take_host_to_show()
+}
+
+/// The page the Settings window was opened for, asked by its page when
+/// it starts: none when it was opened for no page in particular.
+#[tauri::command]
+pub fn settings_page() -> Option<String> {
+    windows::take_settings_page()
+}
+
 #[tauri::command]
 pub async fn open_window(
     app: AppHandle,
+    window: tauri::Window,
     which: String,
     host: Option<String>,
     fresh: Option<bool>,
+    page: Option<String>,
 ) -> Result<(), String> {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || match which.as_str() {
-        "main" => windows::show_main(&a),
-        "settings" => windows::show_settings(&a),
-        "termprefs" => windows::show_console_settings(&a),
+        // With a host: the Host Settings window on that host's page.
+        "main" => match host {
+            Some(h) => windows::show_host(&a, &h),
+            None => windows::show_main(&a),
+        },
+        // The Console that is the app's front door.
+        "home" => windows::show_home(&a),
+        // The menu bar item's panel, asked for by a page: under the
+        // middle of that window's top edge.
+        "tray" => {
+            let under = window.outer_position().ok().map(|p| {
+                let w = window.outer_size().map_or(0.0, |s| f64::from(s.width));
+                (f64::from(p.x) + w / 2.0, f64::from(p.y) + 40.0)
+            });
+            windows::toggle_tray_panel(&a, under)
+        }
+        "settings" => windows::show_settings(&a, page.as_deref()),
         "files" => {
             if let Some(h) = host {
                 windows::show_files(&a, &h)
@@ -530,6 +576,7 @@ pub async fn term_open(
     host: String,
     command: Option<String>,
     dir: Option<String>,
+    keep: Option<String>,
     cols: u16,
     rows: u16,
 ) -> Result<u64, String> {
@@ -543,6 +590,7 @@ pub async fn term_open(
             &host,
             command.as_deref(),
             dir.as_deref(),
+            keep.as_deref(),
             cols,
             rows,
         )
@@ -551,10 +599,28 @@ pub async fn term_open(
     .map_err(|e| e.to_string())?
 }
 
+/// The picture on the clipboard, for a terminal on `host` to be given by
+/// its path (`core::paste`): written here for this machine, copied to
+/// the host otherwise. None when the clipboard holds no picture.
+#[tauri::command]
+pub async fn paste_image(app: AppHandle, host: String) -> Result<Option<String>, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(image) = app.clipboard().read_image() else {
+            return Ok(None);
+        };
+        let file = crate::core::paste::png(image.rgba(), image.width(), image.height())?;
+        crate::core::paste::place(&host, &file).map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// A notification from a Console page: a long command done, a bell, a
 /// program's own (OSC 9, OSC 777, OSC 99) in a window that is not in
 /// front. `tab` is the page's own number for the tab, which a click on the
-/// notification brings up (`notices`).
+/// notification brings up (`notices`); `quiet` is a kind of news the
+/// settings have told without the notifications' sound.
 #[tauri::command]
 pub async fn notify(
     app: AppHandle,
@@ -562,6 +628,7 @@ pub async fn notify(
     title: String,
     body: String,
     tab: Option<u64>,
+    quiet: Option<bool>,
 ) -> Result<(), String> {
     // macOS delivers a notification only for a process inside an .app
     // bundle; a `cargo tauri dev` binary posts one that is never shown,
@@ -582,7 +649,14 @@ pub async fn notify(
             return Err("not in an app bundle".into());
         }
     }
-    let r = notices::show(&app, window.label(), tab, &title, &body);
+    let r = notices::show(
+        &app,
+        window.label(),
+        tab,
+        &title,
+        &body,
+        quiet.unwrap_or(false),
+    );
     if let Err(e) = &r {
         crate::core::log::warn(format!("notification not shown ({title}): {e}"));
     }
@@ -594,6 +668,46 @@ pub async fn notify(
 #[tauri::command]
 pub async fn notices_seen(app: AppHandle, window: tauri::WebviewWindow, tab: u64) {
     notices::seen(&app, window.label(), tab);
+}
+
+/// What the calling window's tabs are doing, as its page has it now
+/// (`activity`): every window is told of the one list when it changed.
+#[tauri::command]
+pub async fn activity_report(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    entries: Vec<activity::Entry>,
+) {
+    activity::report(&app, window.label(), entries);
+}
+
+/// The tabs of every window, for a page that has just opened: it is sent
+/// the list (`activity`) only when it changes.
+#[tauri::command]
+pub async fn activity_list() -> Vec<activity::Item> {
+    activity::items()
+}
+
+/// The tab `tab` of the window `target` brought up, from a row of the
+/// Activity list in another window. False when that window is gone.
+#[tauri::command]
+pub async fn activity_go(app: AppHandle, target: String, tab: u64) -> bool {
+    activity::go(&app, &target, tab)
+}
+
+/// Something done to the tab `tab` of the window `target` from a row of
+/// the Activity panel in another window (`activity::act`): its ready
+/// bell switched, the tab marked unread or seen, the tab closed.
+#[tauri::command]
+pub async fn activity_act(app: AppHandle, target: String, tab: u64, action: String) -> bool {
+    activity::act(&app, &target, tab, &action)
+}
+
+/// To the next tab that waits for the user, in any window, from the tab
+/// `tab` that is up in the calling one. False when none waits.
+#[tauri::command]
+pub async fn activity_next(app: AppHandle, window: tauri::WebviewWindow, tab: Option<u64>) -> bool {
+    activity::go_next(&app, tab.map(|t| (window.label(), t)))
 }
 
 /// A sound played (`sound::play`): the bell's, or one tried in the
@@ -808,9 +922,30 @@ pub async fn quick_hide(app: AppHandle) -> Result<(), String> {
 /// Hang up on the tab's terminal: it was closed (a tmux client detaches,
 /// the session lives on).
 #[tauri::command]
-pub async fn term_close(id: u64) -> Result<(), String> {
-    terminals::close(id);
+pub async fn term_close(id: u64, leave: Option<bool>) -> Result<(), String> {
+    terminals::close(id, leave.unwrap_or(false));
     Ok(())
+}
+
+/// End a kept shell that no tab shows (`term::kept`): one left on its
+/// host. Gone already is no error.
+#[tauri::command]
+pub async fn kept_end(host: String, name: String) -> Result<(), String> {
+    use crate::core::remotefs::remote;
+    use crate::core::term::kept;
+    if !kept::valid_name(&name) {
+        return Err("this is no name for a shell".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = remote::shell(&host, &kept::end_command(&name));
+        if out.status != 0 {
+            return Err(failure(out.text(), out.status));
+        }
+        crate::core::log::info(format!("{host}: the kept shell {name} ended"));
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The Console page starts: whatever an earlier page of this window

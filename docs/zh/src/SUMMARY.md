@@ -7,9 +7,9 @@
 - [原则](principles.md)
 - [术语表](terms.md)
 
-# 主窗口
+# 主机设置窗口
 
-- [主窗口](main-window.md)
+- [主机设置窗口](host-settings.md)
 - [开关与锁](switch-and-lock.md)
 - [跳板主机](jump-hosts.md)
 - [没有套接字时](without-a-socket.md)
@@ -26,7 +26,7 @@
 - [标签页与分组](console-tabs.md)
 - [终端](console-terminals.md)
 - [主机轮盘、沉浸模式与快捷终端](console-window.md)
-- [控制台设置](console-settings.md)
+- [终端设置](console-settings.md)
 - [快捷键](keys.md)
 
 # 文件窗口

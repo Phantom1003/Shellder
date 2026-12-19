@@ -30,6 +30,11 @@
   const send = (to, name, payload) => { const text = JSON.stringify(payload === undefined ? null : payload); setTimeout(() => { for (const w of to()) w.emit(name, JSON.parse(text)); }); };
   const emitAll = (name, payload) => send(() => [...wins.values()], name, payload);
   const emitTo = (label, name, payload) => send(() => wins.has(label) ? [wins.get(label)] : [], name, payload);
+  const activity = new Map();   // label -> the tabs its page reported
+  let hostToShow = null;        // the host the Host Settings window was last opened for
+  let settingsPage = null;      // the page the Settings window was last opened for
+  const activityItems = () => [...activity].flatMap(([window, entries]) => entries.map(e => ({ window, ...e })));
+  const activityGo = (target, tab) => { if (!wins.has(target)) return false; if (api.desk && api.desk.front) api.desk.front(target); emitTo(target, 'notice-clicked', { tab }); return true; };
 
   // MARK: the hosts and their masters
 
@@ -631,13 +636,22 @@
     // A setting given up (null) is its default again, as the app's prefs have it.
     set_setting: ({ key, value }) => {
       const path = key.split('.'); let o = state.settings, d = defaults;
-      while (path.length > 1) { d = d && d[path[0]]; o = o[path.shift()]; }
+      while (path.length > 1) { d = d && d[path[0]]; o = (o[path[0]] ??= {}); path.shift(); }
       o[path[0]] = value == null && d ? d[path[0]] : value;
       if (key.startsWith('terminal.') && api.desk) api.desk.effects(state.settings.terminal);
       push();
     },
     reload_config: () => push(),
-    open_window: ({ which, host }) => { if (api.desk) api.desk.open(which, host); },
+    // The Host Settings window for one host: its page, which a window that is
+    // open hears (`select-host`) and one opened just now asks for.
+    // The Settings window for one page likewise (`settings-page`).
+    open_window: ({ which, host, page }) => {
+      if (which === 'main' && host) { hostToShow = host; emitTo('main', 'select-host', host); }
+      if (which === 'settings') { settingsPage = page || null; if (page) emitTo('settings', 'settings-page', page); }
+      if (api.desk) api.desk.open(which, host);
+    },
+    host_to_show: () => { const h = hostToShow; hostToShow = null; return h; },
+    settings_page: () => { const p = settingsPage; settingsPage = null; return p; },
     quit: () => null,
     log_tail: ({ after }) => ({ offset: log.length, reset: after == null, lines: after == null ? log.slice() : log.slice(after) }),
     set_enabled: ({ host, on }) => on ? connect(host) : disconnect(host),
@@ -670,7 +684,21 @@
       return f;
     },
     console_cancel_forward: ({ host, forward }) => { forwards[host] = (forwards[host] || []).filter(f => !sameForward(f, forward)); },
+    // The demo has no clipboard of the visitor's to read a picture from.
+    paste_image: () => null,
     notify: ({ title, body }) => { if (api.desk) api.desk.notify(title, body); },
+    // The tabs of every window in one list (the app's `activity`): what a
+    // page says of its own tabs is sent back to all of them.
+    activity_report: ({ entries }, label) => { if (entries && entries.length) activity.set(label, entries); else activity.delete(label); emitAll('activity', activityItems()); },
+    activity_list: () => activityItems(),
+    activity_go: ({ target, tab }) => activityGo(target, tab),
+    activity_act: ({ target, tab, action }) => { if (!wins.has(target)) return false; emitTo(target, 'activity-act', { tab, action }); return true; },
+    activity_next: ({ tab }, label) => {
+      const waiting = activityItems().filter(i => i.state === 'waiting').sort((a, b) => a.since - b.since);
+      const at = waiting.findIndex(i => i.window === label && i.tab === tab);
+      const next = at < 0 ? waiting[0] : waiting.length > 1 ? waiting[(at + 1) % waiting.length] : null;
+      return next ? activityGo(next.window, next.tab) : false;
+    },
     terminal_themes: () => [],
     fonts: () => ['Menlo', 'Monaco', 'SF Mono', 'Courier New'],
     system_fonts: () => ['Menlo', 'Monaco', 'SF Mono', 'Courier New'],
@@ -735,6 +763,9 @@
     term_write: ({ id, data }) => { const sh = terms.get(id); if (sh) sh.input(data); },
     term_resize: ({ id, cols, rows }) => { const sh = terms.get(id); if (sh) sh.resize(cols, rows); },
     term_close: ({ id }) => { terms.delete(id); },
+    kept_end: () => null,
+    tray_panel_fit: () => null,
+    tray_panel_hide: () => null,
     term_reset: (_, label) => { for (const [id, sh] of terms) if (sh.label === label) terms.delete(id); },
     term_type_password: ({ id }) => { const sh = terms.get(id); if (sh) sh.password(); },
     'plugin:clipboard-manager|read_text': () => '',
@@ -743,7 +774,7 @@
 
   const api = window.__shellderBackend = {
     lang: 'en',
-    desk: null,   // desk.js: open(which, host), close(label), title(label, text), notify(title, body), effects(terminal)
+    desk: null,   // desk.js: open(which, host), close(label), front(label), title(label, text), notify(title, body), effects(terminal)
     terminal: () => state.settings.terminal,
     attach(label, emit) {
       const w = { emit };
@@ -753,7 +784,7 @@
         invoke: async (cmd, args) => { const f = answers[cmd]; const r = f ? f(args || {}, label) : null; return r === undefined ? null : r; },
         title: text => { if (api.desk) api.desk.title(label, text); },
         close: () => { if (api.desk) api.desk.close(label); },
-        detach: () => { if (wins.get(label) === w) wins.delete(label); for (const [id, sh] of terms) if (sh.label === label) terms.delete(id); },
+        detach: () => { if (wins.get(label) === w) wins.delete(label); for (const [id, sh] of terms) if (sh.label === label) terms.delete(id); if (activity.delete(label)) emitAll('activity', activityItems()); },
       };
     },
   };

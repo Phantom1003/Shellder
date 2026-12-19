@@ -120,21 +120,25 @@ window of shellder's own per host; the host's menu bar submenu offers
 the same, with *Shell* (`ssh host` in the application that handles
 `ssh://` links; that ssh is not shellder's and asks you itself) and
 *Files* beside it. The host's page on the right is about the connection:
-its state, the master's controls, the credentials, and a *Tools* card
-with the Console and the Files window side by side. The + on the card's
-title adds a forward (the same the Console's *Ports* tab shows, see
-there) or a direct connection: a port of the host opened at its own
-address (the `HostName` of its ssh config) with no tunnel, in the VNC
-viewer for a port from 5900 to 5999 and in the browser otherwise. Both
-are listed under the buttons and in the Console's *Ports* tab, kept on
-this machine, so that a port is a click away without the Console. The button in the page's top left corner
+its state, the master's controls, the credentials and the
+configuration. The button in the page's top left corner
 folds the host list away and brings it back (⌘⇧S); the choice is kept
 on this machine.
 
 The Console is a bar across the top, a column of tabs on the left and
 terminals in tabs on the right. The bar holds the host's name: a menu
-of this machine and the hosts, each host with its colour from the list,
-and the window switches to the one picked, where it is and as big as it
+of this machine and the hosts, a row each as the Host Settings window's list has
+them: the host's dot and its state in words (a failed attempt's reason
+in red), *Retry now* while it waits to be tried again, a gear that opens
+the Host Settings window on the host's page, the lock and the Connect switch,
+which leave the menu open; under the hosts *Host settings…* (the Host Settings
+window, where the ssh config is read again or opened in the editor). A
+list with more hosts than fit scrolls, its bar in sight while the menu
+is open. A dot
+beside the name says that a host is in trouble, red for a failed
+attempt, yellow for a locked host that dropped and is being brought
+back, until the menu has been opened. The window switches to the host
+picked, where it is and as big as it
 is: the column reads the new host and new tabs open there, while the
 tabs already open stay as they are, each on the host it runs on, which
 the tab names when it is not the host shown (a host that already has a
@@ -393,9 +397,10 @@ The column:
   click on a `-L` forward opens its near end here (made first when it is
   not up): in the VNC viewer (Screen Sharing on macOS) when a VNC server
   is at the far end, in the browser otherwise. Under the forwards, the
-  direct connections (the + on their label, or the main window's Tools
-  card, which lists the same): a port opened at the host's own address
-  with no tunnel, a click away; × forgets one. Under them, the
+  direct connections (the + on their label): a port opened at the host's
+  own address (the `HostName` of its ssh config) with no tunnel, a click
+  away, in the VNC viewer for a port from 5900 to 5999 and in the
+  browser otherwise; × forgets one. Under them, the
   host's own ports: the VNC servers (Xvnc, Xtigervnc, x11vnc…, and on a
   Mac its Screen Sharing or Remote Management, whose port 5900 launchd
   holds as root, so that only `launchctl` can tell it is on) until the +
@@ -589,10 +594,63 @@ sight then). A click on a notification brings its window up and the
 tab in it; the notifications
 of a tab leave the notification centre once the tab has been looked
 at, and no more than a dozen of the Console's are left standing. The
-notifications are a switch in the Console's settings. macOS shows none
+notifications are a switch in Settings. macOS shows none
 for a binary outside an app bundle (a `cargo tauri dev` run): the log
-says `notification not shown`, once, and why. In a terminal on screen
-the bell does what *Bell* in the Console's settings says: the
+says `notification not shown`, once, and why.
+The Activity panel, the column's first tab and no host's (a line
+under its icon sets it apart from the host's tabs), has every terminal
+tab of every Console window, whatever host each runs on and whatever
+host the window shows: each a row that brings its tab up, its window
+with it, and moves nothing else (the window stays on its host, and the
+panel stays up when the window is switched to another). *Waiting*: a tab whose output rested on a question or where a password
+is asked for at the prompt, one whose bell rang or whose program sent a
+notification while nobody watched it, one whose program says it is
+blocked; the one that has waited longest first. *Running*: a command
+that has run for more than ten seconds or reports its progress (the
+row has the bar); a program typed into (a remote shell, a REPL, an
+agent) only while it still writes ten seconds after the last key, a
+full-screen program never. *Ended*: a command that
+failed, or one that ran long (ten seconds, or what *A command is long
+after* in Settings says) and ended, while nobody
+watched, and a program typed into that wrote for a while and stopped;
+the latest first. *Connection lost*: a tab whose terminal is gone
+(the connection dropped, the login failed), with *Connect again* in
+its row's menu; a watched one keeps its place and gets its bell back
+when it connects. *Detached*: a kept shell no tab shows (below), a click bringing it
+back. *Idle*: the rest, a shell at its prompt or a
+full-screen program, in places that do not change (this window's tabs
+first, in their order, then the other windows'). The row of the tab
+that is up here is highlighted. A tab whose ready bell is on is one
+you watch: those lead the panel under *Watched*, whatever they do, in
+places that do not change. A right click on a row acts on its tab in
+whichever window it is: the ready bell switched (*Ring when ready*,
+*Stop the ready bell*), an idle tab marked unread, to come back to
+(listed under *Ended* as *Unread* until it is looked at), what ended
+in a tab marked seen without going there, the tab closed (with a
+command running in it, its window comes forward and asks first). ⌘.
+shows the panel with the keyboard in it: ↑ ↓ choose a row, ↩ opens it,
+⌘. again or Esc gives the keyboard back; a column folded away, or an
+immersive window's, comes out for it and goes again with the panel it
+had. The quick terminal has no column: ⌘. opens the Activity list
+there, the same rows without the idle ones in a menu at the window's
+top right. ⌘⇧. goes to the next tab that waits without either, round
+all of them. A tab looked at (up in its group, the window
+in front) loses what ended there, its bell and its notification; a
+question stays until it is answered, and the tab has an orange dot
+while it is not up. An orange dot on the button says that a tab waits,
+in any window (the pointer resting on it says how many); the same tabs
+head the menu bar item's menu (*Waiting*, eight at most, and *Go to
+the Next One Waiting*) and show on its icon, as a dot or a number, and
+on the Dock icon as a badge; the menu bar item's panel lists them with
+the tabs at work and the ones that ended. A program can say its
+state itself (OSC 7501, the program status protocol of Rex:
+`state=working`, `blocked`, `done`, `error` or `idle`, an `id` for one
+task of several, `kind`, `progress`, and `title` and `msg` in base64),
+which is taken before what the terminal makes out; what it said of a
+task at work goes with its command, what ended stays until looked at,
+and a program that asks (`OSC 7501 ; ?`) is told which states are
+understood. In a terminal on screen
+the bell does what *Bell* in Settings says: the
 terminal's edge flashes orange for a moment (the default), a sound
 plays, both, or neither; a tab out of sight is marked either way. The
 sound is picked below *Bell*: the system's alert sound (the one chosen
@@ -600,7 +658,12 @@ in the system's Sound settings), another of the system's sounds (on
 macOS those of the Sounds folders, `~/Library/Sounds` included; on
 Linux the sound themes'), or a file of your own (AIFF, WAV, MP3, M4A,
 Ogg, FLAC); ▶ beside it plays it. A notification can come with a sound
-too, picked the same way below *Notifications* (none by default). On
+too, picked the same way below *Notifications* (none by default), and
+under it each kind of news has a row of its own, a notification, one
+without the sound or none: a command that waits for input (or a program
+that says by OSC 7501 that it waits), one that failed, one that finished
+after running long (ten seconds, or what *A command is long after*
+says), the bell, a program's own notification. On
 macOS one of the system's sounds is the notification centre's to play,
 so it keeps quiet with the notification in a Focus and follows the
 app's sound switch in the system's Notifications settings; a file of
@@ -623,10 +686,28 @@ passthrough, as programs do when they find themselves under tmux, and
 `allow-passthrough` is on. A tmux the Console starts switches it on for
 its server when it is off (an `all` of yours is left as it is); one you
 start yourself in a shell tab needs `set -g allow-passthrough on` in its
-`tmux.conf`. Several lines pasted into a shell that is not
+`tmux.conf`. A picture on the clipboard (a screenshot, say) is pasted as
+a file's path: the picture is written to a PNG file where the
+terminal's programs can read it, `~/.cache/shellder/paste` on the
+terminal's host (under `$XDG_CACHE_HOME` where that is set), copied
+there as any file is, or the state directory's `paste` on this machine,
+and the path is pasted with a space after it, for a program that takes
+pictures by their path (an agent); the folder is the user's alone and
+its pictures older than a week go with the next paste. Several lines pasted into a shell that is not
 reading a bracketed paste would run as they land, every line but the
 last, so a strip asks first (⌘↩ pastes, Esc does not); a shell of
 today, or an editor, reads a bracketed paste and is not asked for.
+
+Kept shells (*Keep shells in tmux* in Settings, off by default): a
+new shell tab's shell runs in a tmux session on its host, on a tmux
+server of the app's own (`tmux -L shellder`, no config file), and the
+tab is its client in control mode, so nothing of tmux shows. The shell
+outlives the connection: a tab that connects again, after a drop, a
+quit or a closed window, is the same shell with what it showed. Closing
+the tab ends the shell; *Detach* in the tab's menu leaves it on the
+host and lists it under *Detached* in the Activity panel, where it is
+attached again or ended. tmux 3.2 or later on the host, a plain shell
+without one.
 
 The shell integration: a shell started from the Console (a new tab,
 *Shell here*, not a tmux or screen session, whose shell was started
@@ -658,10 +739,12 @@ command's name is then read from the line as best it can be
 the marks back). Inside tmux the marks of the inner shell do not reach
 the Console. The integration is a switch in Settings.
 
-The gear in the Console's bar (⌘, in a Console) opens the Console's
-settings window (they are the app's, the same in every Console window),
-in pages picked from the bar at its top: Terminal, Manners, Quick
-terminal, Theme and Keys. Terminal is the terminals' letters (the family,
+The gear in the Console's bar (⌘, in any window) opens the Settings
+window, the app's one, in pages picked from the bar at its top: General
+and Connections, the app's own (see "The app" below), then the
+terminals', the same for every Console window: Terminal, Manners, Quick
+terminal, Theme and Keys. Opened for no page in particular it shows the
+one shown last. Terminal is the terminals' letters (the family,
 picked from the fonts installed on this machine, the monospaced ones
 listed first and the system's monospace font, SF Mono on a Mac, at the
 top as the default; the size is ⌘+ and ⌘− in the Console), line height, cursor
@@ -720,11 +803,15 @@ comes back to the front, and in the terminals when it is chosen. Keys is the tab
 chip to click and press anew. And the *quick terminal*, as
 Ghostty has it: a key that works in every application (click the
 field, press the keys, a modifier among them; ⌫ takes the key off)
-drops a shell on the host chosen (or this machine) from the top edge
-of the screen the pointer is on, over every other window (a
-full-screen one included), with no bar, column or tab row: as wide as
-the screen and a third of its height until you drag an edge, after which its size is kept (as shares of the
-screen) and it stays centred along the top, both sides moving at once;
+brings a shell on the host chosen (or this machine) in from an edge
+of the screen the pointer is on (the top, or the one *Comes from*
+names: the bottom, the left side, the right side), over every other
+window (a full-screen one included), with no bar, column or tab row:
+as long as its edge and a third of the screen deep until you drag an
+edge of it, after which its size is kept (as shares of the screen, one
+along the edge and one out of it) and it stays against its edge and
+centred along it, both sides moving at once; where another screen lies
+past the edge it appears in place, without the slide;
 its background is the one last chosen with a Console group's button
 (the system's look until one is), and the sun or moon in its
 terminal's top right corner, where a Console's terminal has its bell
@@ -803,7 +890,11 @@ every Console window. What follows are the defaults on macOS.
 | ⌘R | the Status tab read again now |
 | ⌘⇧S | the column folded away, and back |
 | ⌘⇧L, ⌘⌥← from the leftmost group | the keyboard to the column, and back (⌘⇧L again, ⌘⌥→, Esc): a column folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the Files tree has its arrows and ↩, the lists of sessions, jobs, containers and ports are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does |
-| ⌘, | the Console's settings (the gear) |
+| ⌘. | the Activity panel with the keyboard in it: every terminal tab of every window; ↑ ↓ choose a row, ↩ goes to its tab, ⌘. again or Esc goes back (the Activity list in the quick terminal) |
+| ⌘⇧. | to the next tab that waits for you, in any window, the one that has waited longest first |
+| ⌘, | Settings (the gear) |
+| ⌘⇧P | the command palette: the window's tabs, the panels, the hosts and every action, found by typing |
+| ⌘⇧, | the Host Settings window, on the page of the host the Console shows |
 | ⌘Q | quits |
 
 ### Without a socket
@@ -898,23 +989,45 @@ on Linux, the development packages of what every Tauri app links against
 (webkit2gtk 4.1, libayatana-appindicator, librsvg, dbus and the rest, through
 apt, dnf, pacman or zypper). `./build.sh --deps` does only that.
 
-The app has a main window (host list with the Connect switches and locks,
-per-host details, credentials, log panel), a Settings window (start at
-login, silent start, background behaviour, menu bar icon, the default
-reconnect rule; the terminals' own settings are in the Console, see "The
+The app opens with a Console: a launch, the Dock icon with no window
+open and *Open Shellder* in the menu bar item's panel or menu bring up the
+Console that had the keyboard last, or open one on the host the last one
+showed (this machine the first time, or when that host is gone from the
+ssh config). The app has a Host Settings window (host list with the Connect switches and locks,
+per-host details, credentials, log panel; opened from a Console's host
+menu or *Host Settings* in a host's submenu of the menu bar item's menu), a Settings window (its General page: start at
+login, silent start, background behaviour, menu bar icon, language,
+updates; its Connections page: the default reconnect rule and the
+keychain; the terminals' settings are its other pages, see "The
 terminals" above) and a menu bar item. By default closing the last window
 quits the app and its masters. With "Run in background" switched on,
 closing the window instead leaves the Dock
 and keeps the connections alive in the background, reachable from the menu
-bar icon (a click opens the window, another one while it is in front puts it
-away, a right click shows its menu) or by launching it again. A Console or
-Files window minimized to the Dock still counts as open: closing the main
+bar icon (a click brings up the Console, another one while it is in front
+puts it away, its terminals going on, a right click shows its menu) or by launching it again. A Console or
+Files window minimized to the Dock still counts as open: closing the Host Settings
 window beside it leaves the app in the Dock with that window. Quitting
 takes every ssh the app started with it, the terminals', the sessions'
 and the copies' included, and none of them is allowed to persist as a
 background master (ControlPersist is off for them, whatever the config
 says): macOS 26 reports an app whose processes stay behind as still
 running in the background.
+
+A click on the menu bar icon opens its panel under it, a small window
+that goes with the keyboard (Esc, a click elsewhere, the icon again): the
+tabs of every Console window that wait, are at work, ended unseen or lost
+their connection, a row each as in the Activity panel (a click brings the
+tab up), the hosts that are switched on, connected, under way or failed,
+each with its dot, its state and its Connect switch (a click opens the
+host's Console), and at its foot the number of detached shells and of tabs
+at rest and *Open Shellder*. ↑, ↓ and Return work in it. A right click is
+the menu, which has *Activity* for the panel on a Linux panel that
+reports no click.
+
+While tabs wait, the icon says so as "Menu bar style" in Settings has it:
+*Dot* (a dot at the picture's corner), *Count* (their number beside the
+icon, the default) or *Count and host* (the number and the host of the
+tab that has waited longest).
 
 The icon is faded while no master is up and plain as soon as one is; errors
 and prompts do not change it. On Linux the panel shows the picture as drawn,
@@ -940,7 +1053,7 @@ the top of `ui/settings.js`. Keys a translation lacks fall back to English.
 Settings ends with the version and a "Software update" row. With "Check for
 updates automatically" on (the default) the app reads the latest release's
 `latest.json` from GitHub a few seconds after launch and once a day, and says
-so in Settings, in the main window's bottom bar and in the menu bar item's
+so in Settings, in the Host Settings window's bottom bar and in the menu bar item's
 menu. Nothing is installed until you click "Install and relaunch": that
 downloads the release's updater artifact for this platform, checks its
 signature against the key built into the app, swaps it for the running

@@ -118,6 +118,43 @@ pub fn get() -> &'static Config {
     })
 }
 
+/// The name of the data store an isolated copy's pages keep what they
+/// store in (localStorage: a Console's layout per host with the tabs it
+/// brings back, the ports, the wheel's pins): WebKit keeps a process's
+/// by its bundle id or its binary's name, in `~/Library/WebKit`, so a
+/// copy started with a state directory of its own had the layout of the
+/// user's app, tabs on their hosts included. A store of WebKit's is
+/// named by a UUID; this one is made from the state directory's path,
+/// the same store for the same directory at every start.
+pub fn page_store(state_dir: &Path) -> [u8; 16] {
+    use sha2::{Digest, Sha256};
+    let dir = state_dir
+        .canonicalize()
+        .unwrap_or_else(|_| state_dir.to_path_buf());
+    let mut h = Sha256::new();
+    h.update(b"shellder page store\0");
+    h.update(dir.as_os_str().as_encoded_bytes());
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&h.finalize()[..16]);
+    // A UUID of version 8 (made by the application), as RFC 9562 has it.
+    id[6] = (id[6] & 0x0f) | 0x80;
+    id[8] = (id[8] & 0x3f) | 0x80;
+    id
+}
+
+/// A UUID as it is written, which is how WebKit names a store's directory.
+pub fn uuid(id: &[u8; 16]) -> String {
+    let hex: String = id.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
+}
+
 fn default_state_dir(home: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
         home.join("Library/Application Support").join(APP)
@@ -207,5 +244,23 @@ mod tests {
         }
         assert!(c.state_dir.ends_with(APP) || c.state_dir_overridden);
         assert_eq!(default_state_dir(Path::new("/h")).file_name().unwrap(), APP);
+    }
+
+    /// A state directory's pages have a store of their own, the same one
+    /// at every start, and a well-formed UUID names it.
+    #[test]
+    fn a_state_directory_has_its_own_page_store() {
+        let a = page_store(Path::new("/nowhere/shjt-a/state"));
+        assert_eq!(a, page_store(Path::new("/nowhere/shjt-a/state")));
+        assert_ne!(a, page_store(Path::new("/nowhere/shjt-b/state")));
+        assert_eq!(a[6] >> 4, 8);
+        assert_eq!(a[8] >> 6, 2);
+        assert_eq!(
+            uuid(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 255]),
+            "00010203-0405-0607-0809-0a0b0c0d0eff"
+        );
+        // A directory that exists is the same by any of its paths.
+        let dir = std::env::temp_dir();
+        assert_eq!(page_store(&dir), page_store(&dir.join(".")));
     }
 }

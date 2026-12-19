@@ -26,12 +26,14 @@
 // open there, while the tabs already open stay, each on the host it
 // runs on, named on the tab when it is not the one shown). The window
 // has no title bar of its own: that bar is where it is dragged by.
-import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead } from './shellder.js';
+import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, steadyThumb, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, failed, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead, pointAnchor } from './shellder.js';
 import * as keys from './keys.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
 import { createFilesView, folderPicker, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
 import { createPorts } from './ports.js';
+import { ranked, used } from './palette.js';
+import { statusOf, quieted, grouped, busy, ageOf, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER } from './activity.js';
 
 let host = new URLSearchParams(location.search).get('host');   // the host shown: the column's, new tabs'
 // The quick terminal (windows.rs, `quick=1`): the same page with nothing
@@ -798,26 +800,135 @@ async function download(h, paths, name = null) {
 
 // MARK: the host
 
-/// This machine (Local, as the Files window calls it), then the hosts of the list, the one shown checked, each
-/// host with its colour: a click switches this window to it. A host that
-/// already has a Console window is brought up instead (the app knows
-/// which).
+/// The host menu: this machine (Local, as the Files window calls it),
+/// then the hosts of the ssh config, the one shown checked, a row each,
+/// as the Host Settings window's list has them: the dot and the state in words,
+/// the lock, the way to the host's page in the Host Settings window, and the
+/// Connect switch. A click on a row switches this window to its host (a
+/// host that already has a Console window is brought up instead: the app
+/// knows which); the controls of a row leave the menu open, and it is
+/// drawn again with every state while it is. Under the hosts: the Host
+/// Settings window, which is where the ssh config is read again or opened
+/// in the editor. A list longer than its room scrolls, its bar in sight
+/// for as long as the menu is open: nothing else says there are more
+/// hosts below.
+let hostMenuOpen = null;   // the menu while it is open: draws it again
+
 function hostMenu(anchor) {
-  const s = currentState();
   const m = el('div.menu.hosts');
   let close = null;
-  const item = (alias, mark, label) => {
-    const current = alias === host;
-    return el('div.item', { class: current ? 'current' : '', onclick: () => { close(); if (!current) invoke('console_switch', { host: alias }).catch(e => toast(String(e), true)); } },
-      mark, el('span.label', label), current ? icon('check') : null);
+  const go = alias => { close(); if (alias !== host) invoke('console_switch', { host: alias }).catch(e => toast(String(e), true)); };
+  const stay = f => e => { e.stopPropagation(); f(e); };
+  const row = (s, h) => {
+    const alias = h.alias, st = s.statuses[alias], locked = s.locked.includes(alias), on = s.enabled.includes(alias);
+    const color = hostColor(st, locked);
+    const bad = hostTrouble(s, alias);
+    const sub = failed(st) ? `${t('Failed')}: ${st.lastError}` : statusSummary(st);
+    const kind = st ? st.state.kind : 'off';
+    return el('div.item.hostrow', { class: alias === host ? 'current' : '', onclick: () => go(alias) },
+      el('span.dot', { class: color }),
+      el('div.text',
+        el('div.name', el('span', alias), alias === host ? icon('check') : null),
+        el('div.sub', { class: bad === 'red' ? 'bad' : '', title: sub }, sub)),
+      on && (kind === 'waiting' || kind === 'error') ? el('button.rowbtn', { title: t('Retry now: try again immediately instead of waiting for the back-off'), 'aria-label': t('Retry now'), onclick: stay(() => invoke('host_action', { host: alias, action: 'retry' })) }, icon('refresh')) : null,
+      el('button.rowbtn.settings', { title: t('Host settings: {alias}\'s page in the Host Settings window, its connection, credentials, reconnect rule and configuration', { alias }), 'aria-label': t('Host settings'), onclick: stay(() => { close(); invoke('open_window', { which: 'main', host: alias }); }) }, icon('gear')),
+      el('button.rowbtn.lock', { class: locked ? 'on' : '', 'aria-label': locked ? t('Unlock') : t('Lock'),
+        title: locked ? t('Locked: shellder reconnects this host after a drop and switches it on again when it starts. Switching it off, or a failed attempt, unlocks it.')
+                      : t('Lock: switch the host on if it is off, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. The lock goes with the switch: off, or a failed attempt, unlocks it.'),
+        onclick: stay(() => invoke('set_locked', { host: alias, on: !locked })) }, icon(locked ? 'lock' : 'unlock')),
+      el('label.switch', { title: t('Connect: one attempt. If it succeeds the master stays up until it drops or you switch it off. If it fails the switch goes back off. Jump hosts from this list are switched on with it, and switching a jump host off takes the hosts behind it down.'), onclick: e => e.stopPropagation() },
+        el('input', { type: 'checkbox', checked: on, onchange: e => invoke('set_enabled', { host: alias, on: e.target.checked }) }),
+        el('span.knob', { class: on ? (color === 'off' ? 'yellow' : color) : '' })));
   };
-  m.append(item(LOCAL, icon('laptop'), t('Local')), el('div.sep'));
-  for (const h of (s ? s.hosts : [])) m.append(item(h.alias, el('span.dot', { class: hostColor(s.statuses[h.alias], s.locked.includes(h.alias)) }), h.alias));
-  close = popup(anchor, m);
+  const foot = (name, title, run, key) => el('div.item', { onclick: () => { close(); run(); } }, icon(name), el('span.label', title), key ? el('span.keyhint', key) : null);
+  let drawn = '';
+  const rows = el('div.rows');
+  const draw = () => {
+    const s = currentState();
+    const hosts = s ? s.hosts : [];
+    // Not while nothing of it changed: a switch redrawn under the
+    // pointer would lose its slide.
+    const now = JSON.stringify([host, hosts, s && s.statuses, s && s.locked, s && s.enabled, s && s.reloading]);
+    if (now === drawn) return;
+    drawn = now;
+    const at = rows.scrollTop;
+    clear(m);
+    clear(rows);
+    append(rows, hosts.map(h => row(s, h)));
+    append(m, [
+      el('div.item', { class: host === LOCAL ? 'current' : '', onclick: () => go(LOCAL) }, icon('laptop'), el('span.label', t('Local')), host === LOCAL ? icon('check') : null),
+      el('div.sep'),
+      hosts.length ? rows : el('div.note', t('No Host entries in ~/.ssh/config')),
+      el('div.sep'),
+      foot('server', t('Host settings…'), hostSettings, keyName('host-settings')),
+    ]);
+    rows.scrollTop = at;
+    bar();
+  };
+  // The list's bar, once the menu is on the page and has its place.
+  let placed = false;
+  const bar = () => { if (placed) steadyThumb(rows); };
+  draw();
+  const shut = popup(anchor, m);
+  if (!shut) return;
+  placed = true;
+  bar();
+  // The trouble the menu shows has been seen: the bar's dot goes.
+  troubleSeen = new Set(troubles(currentState()).map(x => x.key));
+  hostTroubleMark();
+  hostMenuOpen = draw;
+  close = () => { shut(); };
+  // Closed by a click elsewhere too, which `popup` does itself.
+  new MutationObserver((_, o) => { if (!m.isConnected) { o.disconnect(); steadyThumb(rows, false); if (hostMenuOpen === draw) hostMenuOpen = null; } }).observe(document.body, { childList: true });
+}
+
+/// The Host Settings window, on the page of the host this window shows.
+const hostSettings = () => invoke('open_window', { which: 'main', host: host === LOCAL ? null : host });
+
+/// What is wrong with a host that was switched on: 'red' for an attempt
+/// that failed or a master in error, 'yellow' for a locked host that
+/// dropped and is being brought back; null for one that is well, or off.
+function hostTrouble(s, alias) {
+  const st = s.statuses[alias];
+  if (!st) return null;
+  if (failed(st) || st.state.kind === 'error') return 'red';
+  if (st.state.kind === 'waiting' && s.locked.includes(alias)) return 'yellow';
+  return null;
+}
+
+/// The hosts in trouble, each with a key that tells one trouble from the
+/// next of the same host.
+function troubles(s) {
+  if (!s) return [];
+  return s.hosts.map(h => ({ alias: h.alias, color: hostTrouble(s, h.alias), st: s.statuses[h.alias] }))
+    .filter(x => x.color)
+    .map(x => ({ ...x, key: `${x.alias}\n${x.color}\n${x.st.lastError || (x.st.state.kind === 'error' ? x.st.state.message : '')}` }));
+}
+
+/// The dot beside the host's name in the bar: a host in trouble that the
+/// host menu has not shown yet (the hosts' states are in that menu now,
+/// not in a window that is open beside this one). Red before yellow.
+let troubleSeen = new Set();
+const hostMark = el('span.dot.hosttrouble', { hidden: true });
+function hostTroubleMark() {
+  const all = troubles(currentState());
+  // A trouble that is over is forgotten: the next one of that host shows.
+  troubleSeen = new Set(all.filter(x => troubleSeen.has(x.key)).map(x => x.key));
+  const unseen = all.filter(x => !troubleSeen.has(x.key));
+  hostMark.hidden = !unseen.length;
+  hostMark.className = 'dot hosttrouble ' + (unseen.some(x => x.color === 'red') ? 'red' : 'yellow');
+  hostMark.title = unseen.map(x => `${x.alias}: ${failed(x.st) ? x.st.lastError : statusSummary(x.st)}`).join('\n');
+}
+
+/// The hosts' states changed: the menu when it is open, the bar's dot.
+function watchHosts() {
+  if (hostMenuOpen) hostMenuOpen();
+  if (hostMenuOpen) troubleSeen = new Set(troubles(currentState()).map(x => x.key));
+  hostTroubleMark();
 }
 
 const hostLabel = el('span.label', hostTitle());
-const hostButton = el('button.hostpick', { title: t('Switch this window to another host, or to this machine'), onclick: e => hostMenu(e.currentTarget) }, hostLabel, icon('chevrondown'));
+const hostButton = el('button.hostpick', { title: t('The hosts: switch this window to another host or to this machine, connect and lock them'), onclick: e => hostMenu(e.currentTarget) }, hostLabel, icon('chevrondown'));
 
 /// The window shows `h` from now on (the app's `console-host`, after a
 /// pick in the menu). The tabs stay as they are, each on the host it
@@ -854,7 +965,8 @@ function switchHost(h) {
   files = filesTabs.get(host) || null;
   ports.dispose();
   ports = makePorts();
-  side = savedSide();
+  // Activity is no host's: it stays up through the switch.
+  if (side !== 'activity') side = savedSide();
   renderSide();
   renderTerms();
   // Whatever reading of the host before is under way, its answer is
@@ -1496,12 +1608,16 @@ const sideKey = () => `console-side-${host}`;
 const savedSide = () => { try { return localStorage.getItem(sideKey()) || 'status'; } catch { return 'status'; } };
 let side = savedSide();
 
-/// The tabs of the column: Status, Files, Sessions, then Jobs and
-/// Containers where the host has them, Ports. Files and Ports need no
-/// reading, and Sessions is there before the first one and when a
-/// reading fails: the Status tab's trouble is its own.
+/// The tabs of the column: Activity, which is no host's (the tabs of
+/// every window, `activityPanel`) and stands apart at the strip's top,
+/// then the ones of the host the window shows: Status, Files, Sessions,
+/// then Jobs and Containers where the host has them, Ports. Activity,
+/// Files and Ports need no reading, and Sessions is there before the
+/// first one and when a reading fails: the Status tab's trouble is its
+/// own.
 function sideTabs() {
-  const out = [{ key: 'status', title: t('Status'), icon: 'gauge' }];
+  const out = [{ key: 'activity', title: t('Activity'), icon: 'activity', rows: activityPanel, empty: t('No activity'), apart: true }];
+  out.push({ key: 'status', title: t('Status'), icon: 'gauge' });
   out.push({ key: 'files', title: t('Files'), icon: 'folder' });
   out.push({ key: 'sessions', title: t('Sessions'), icon: 'terminal', rows: sessionRows,
     empty: !snap ? (error ? t('Could not read {host}: {error}', { host: hostName(host), error }) : t('Reading {host}…', { host: hostName(host) }))
@@ -1554,9 +1670,11 @@ function toggleSide() {
 let sideKbd = false;    // the keyboard is in the column
 let sidePeek = false;   // the column was unfolded for it, and folds when it leaves
 let sideVisit = false;  // an immersive window's column is out for the visit (body.sidevisit)
+let sideBack = null;    // the panel a column that came out for ⌘. had, and gets back when it goes
 const kbdRows = {};     // the row marked in each tab, by the tab's key
 
-const sideRows = () => sideKbd && side !== 'files' && side !== 'status' ? [...sideBody.querySelectorAll('.session:not(.inert)')] : [];
+const SIDE_ROWS = '.session:not(.inert), .arow';
+const sideRows = () => sideKbd && side !== 'files' && side !== 'status' ? [...sideBody.querySelectorAll(SIDE_ROWS)] : [];
 
 /// The marked row drawn (after every render of the column).
 function applyKbdRow() {
@@ -1598,7 +1716,8 @@ function leaveSide(focus = true) {
   if (!sideKbd) return;
   sideKbd = false;
   sideEl.classList.remove('kbd');
-  for (const r of sideBody.querySelectorAll('.session.kbd')) r.classList.remove('kbd');
+  for (const r of sideBody.querySelectorAll('.kbd')) r.classList.remove('kbd');
+  if (sideBack !== null) { if (sidePeek || sideVisit) side = sideBack; sideBack = null; }
   if (sidePeek) { sidePeek = false; setSideHidden(true, false); }
   if (sideVisit) { sideVisit = false; document.body.classList.remove('sidevisit'); shownNow(); }
   if (focus) { const x = activeTab(); if (x && x.term) x.term.focus(); else if (x && x.preview) x.preview.focus(); }
@@ -1608,6 +1727,8 @@ function leaveSide(focus = true) {
 function stepSideTab(step) {
   const all = sideTabs();
   const i = Math.max(0, all.findIndex(x => x.key === side));
+  // Another panel chosen during the visit is the one to keep.
+  sideBack = null;
   side = all[(i + step + all.length) % all.length].key;
   try { localStorage.setItem(sideKey(), side); } catch {}
   renderSideNow();
@@ -1668,7 +1789,7 @@ function shownNow() {
   const k = columnOn() ? openSide() : null;
   if (k === lastShown) return;
   lastShown = k;
-  if (k && k !== 'files' && timer) poll();
+  if (k && k !== 'files' && k !== 'activity' && timer) poll();
 }
 
 function sideBusy() {
@@ -1693,8 +1814,10 @@ function sideInputs() {
     case 'jobs': shown = [snap && [snap.slurm, snap.pbs], open()]; break;
     case 'containers': shown = [snap && snap.docker, open()]; break;
     case 'ports': shown = [snap && [snap.listeners, snap.vnc]]; break;
+    // The ages move on: drawn again every few seconds while it is up.
+    case 'activity': { const x = activeTab(); shown = [activityAll, x ? x.uid : null, Math.floor(Date.now() / 5000)]; break; }
   }
-  return JSON.stringify([host, key, sideHidden, has, shown]);
+  return JSON.stringify([host, key, sideHidden, has, shown, waitingCount()]);
 }
 
 /// Watch for the end of what holds the column's drawing back.
@@ -1726,18 +1849,24 @@ function drawSide(now = false) {
   sideEl.classList.toggle('collapsed', sideHidden);
   clear(tabsBox);
   const all = sideTabs();
-  const current = all.find(x => x.key === side) || all[0];
+  const key = openSide();
+  const current = all.find(x => x.key === key);
+  const waits = waitingCount();
   for (const x of all) {
     // A strip down the left: an icon per tab, its name in the tooltip.
-    // The open tab's icon folds the column away.
+    // The open tab's icon folds the column away. Activity's has the dot
+    // of the bar's button while a tab waits, and a line under it: the
+    // tabs below are the host's.
     const open = x === current && !sideHidden;
-    tabsBox.append(el('button.tab', { class: open ? 'active' : '', title: x.title, 'aria-label': x.title, onclick: () => {
+    const dot = x.key === 'activity';
+    tabsBox.append(el('button.tab', { class: (open ? 'active' : '') + (dot && waits ? ' waiting' : ''), title: dot && waits ? `${x.title}\n${t('Waiting')}: ${waits}` : x.title, 'aria-label': x.title, onclick: () => {
       if (open) { setSideHidden(true); return; }
       side = x.key;
       try { localStorage.setItem(sideKey(), side); } catch {}
       if (sideHidden) setSideHidden(false); else renderSide();
       if (x.key === 'ports') ports.refresh();
-    } }, icon(x.icon)));
+    } }, icon(x.icon), dot ? el('span.dot') : null));
+    if (x.apart) tabsBox.append(el('span.apart'));
   }
   if (sideHidden) return;
   if (current.key === 'files') { filesTab(); return; }
@@ -1882,7 +2011,34 @@ function followLastTheme() {
 // the colours for light and for dark terminals (themes.js), how
 // see-through they are, and their manners. Read from the state and
 // applied to every terminal as they change (`applyTerminalSettings`).
-const TSET_DEFAULT = { font: '', lineHeight: 1.15, cursor: 'block', cursorBlink: true, scrollback: 10000, themeLight: 'default', themeDark: 'default', opacity: 1, blurStrength: 0, padding: 2, copyOnSelect: false, pasteProtection: true, confirmClose: true, bell: 'flash', bellSound: '', notifications: true, noticeSound: '', shellIntegration: true, webgl: false };
+/// A kept shell (core/term/kept.rs): its tab's shell is a tmux session
+/// of the app's own on the host, by this name, which the tab carries
+/// (`x.keep`) and the saved layout with it, so that the tab that
+/// connects again, in this run or the next, is the same shell. The
+/// hosts found without a tmux for it are not asked again in this run.
+const KEEP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+const NO_TMUX = 69;
+const noKeep = new Set();
+function keepName() {
+  const r = new Uint8Array(8);
+  crypto.getRandomValues(r);
+  return 's' + [...r].map(b => (b % 36).toString(36)).join('');
+}
+
+/// tmux is a kept shell's terminal and answers what its program asks
+/// (where the cursor is, what the terminal is, its colours); xterm.js
+/// sees the same question in the output and would answer too, typed
+/// into the shell behind tmux's own answer. For a kept tab those
+/// questions are taken here and not answered.
+function keptQuiet(x) {
+  const p = x.term.parser, quiet = () => !!x.keep;
+  for (const id of [{ final: 'c' }, { prefix: '>', final: 'c' }, { final: 'n' }, { prefix: '?', final: 'n' }, { prefix: '>', final: 'q' },
+    { intermediates: '$', final: 'p' }, { prefix: '?', intermediates: '$', final: 'p' }]) p.registerCsiHandler(id, quiet);
+  for (const n of [10, 11, 12]) p.registerOscHandler(n, data => quiet() && data.split(';').every(q => q.trim() === '?'));
+  p.registerDcsHandler({ intermediates: '$', final: 'q' }, quiet);
+}
+
+const TSET_DEFAULT = { font: '', lineHeight: 1.15, cursor: 'block', cursorBlink: true, scrollback: 10000, themeLight: 'default', themeDark: 'default', opacity: 1, blurStrength: 0, padding: 2, copyOnSelect: false, pasteProtection: true, confirmClose: true, bell: 'flash', bellSound: '', notifications: true, noticeSound: '', notify: {}, longCommand: 10, shellIntegration: true, keepShells: false, webgl: false };
 const tset = () => (currentState() && currentState().settings && currentState().settings.terminal) || TSET_DEFAULT;
 const FONT_STACK = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const fontFamily = () => { const f = (tset().font || '').trim(); return f ? `${f}, ${FONT_STACK}` : FONT_STACK; };
@@ -2681,7 +2837,7 @@ function keepImeInput(term) {
   term.textarea.addEventListener('keydown', e => { if (MODIFIER_KEYS.has(e.key) || e.key === 'CapsLock') core._keyDownSeen = false; }, true);
 }
 
-function openTabIn(g, kind, name, command, temporary = false, { restore = true, again = null, select: sel = true, host: h = host } = {}) {
+function openTabIn(g, kind, name, command, temporary = false, { restore = true, again = null, select: sel = true, host: h = host, keep = null } = {}) {
   // A shell tab saved by an earlier version carried its directory as a
   // `cd` command: the directory is its name, and the command goes, so
   // that the shell gets the integration.
@@ -2723,7 +2879,10 @@ function openTabIn(g, kind, name, command, temporary = false, { restore = true, 
   const search = new SearchAddon.SearchAddon();
   term.loadAddon(search);
   const box = el('div.termbox');
-  const x = { host: h, kind, name, command, again, id: null, term, fit: null, search, box, ended: true, temporary, restore, uid: nextUid++, marks: [], running: null, cwd: null, osc: null };
+  const x = { host: h, kind, name, command, again, id: null, term, fit: null, search, box, ended: true, temporary, restore, uid: nextUid++, marks: [], running: null, cwd: null, osc: null, records: new Map() };
+  // A plain shell is a kept one (`keepName`) when Settings say so, or
+  // when it is one come back to.
+  x.keep = kind === 'shell' && !command && !quick ? keep || (ts.keepShells && !noKeep.has(h) ? keepName() : null) : null;
   x.fit = { fit: () => fitTerm(x) };
   terms.push(x);
   if (quick) themeButton(x); else bellButton(x);
@@ -2766,7 +2925,7 @@ function openTabIn(g, kind, name, command, temporary = false, { restore = true, 
   term.onBell(() => rang(x));
   term.onSelectionChange(() => { if (tset().copyOnSelect && term.hasSelection()) clipboardWrite(term.getSelection()).catch(() => {}); });
   box.oncontextmenu = e => termMenu(e, x);
-  term.onData(data => { if (x.offer) hideOffer(x); if (!x.ended) invoke('term_write', { id: x.id, data }).catch(() => {}); else if (data === '\r') connect(x); });
+  term.onData(data => { if (x.offer) hideOffer(x); typedInto(x); if (!x.ended) invoke('term_write', { id: x.id, data }).catch(() => {}); else if (data === '\r') connect(x); });
   // Binary input (a paste that is not text): bytes as a latin1 string.
   term.onBinary(data => { if (!x.ended) invoke('term_write', { id: x.id, data }).catch(() => {}); });
   term.onResize(({ cols, rows }) => { if (!x.ended && x.id !== null) invoke('term_resize', { id: x.id, cols, rows }).catch(() => {}); });
@@ -2795,34 +2954,9 @@ function openTabIn(g, kind, name, command, temporary = false, { restore = true, 
     if (quick && e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && x.marks.length && !x.running) { invoke('quick_hide'); return false; }
     const a = keys.actionFor(e);
     if (!a) return !e.metaKey;
-    const send = seq => { if (!x.ended) term.input(seq); };
-    switch (a) {
-      case 'copy': if (!term.hasSelection()) return true; clipboardWrite(term.getSelection()).catch(() => {}); break;
-      case 'select-all': term.selectAll(); break;
-      case 'clear': term.clear(); break;
-      case 'font-bigger': setFontSize(fontSize + 1); break;
-      case 'font-smaller': setFontSize(fontSize - 1); break;
-      case 'font-reset': setFontSize(FONT_DEFAULT); break;
-      case 'scroll-top': term.scrollToTop(); break;
-      case 'scroll-bottom': term.scrollToBottom(); break;
-      case 'page-up': term.scrollPages(-1); break;
-      case 'page-down': term.scrollPages(1); break;
-      case 'line-start': send('\x01'); break;
-      case 'line-end': send('\x05'); break;
-      case 'line-delete': send('\x15'); break;
-      case 'word-back': send('\x1bb'); break;
-      case 'word-forward': send('\x1bf'); break;
-      // xterm sends ⇧↩ as a plain ↩, and knows none of the ways a
-      // program asks to tell them apart (the kitty keyboard, CSI u):
-      // ESC ↩ is what a program that takes a new line (an agent's
-      // prompt, zsh's line editor) reads as one, through tmux as well.
-      case 'newline': send('\x1b\r'); break;
-      case 'search': openSearch(x); break;
-      case 'prompt-prev': jumpPrompt(x, -1); break;
-      case 'prompt-next': jumpPrompt(x, 1); break;
-      case 'select-output': selectOutput(x); break;
-      default: return false;
-    }
+    const did = terminalAction(x, a);
+    if (did === 'pass') return true;
+    if (!did) return false;
     e.preventDefault();
     e.stopPropagation();
     return false;
@@ -2869,6 +3003,9 @@ function watchPrompt(x) {
     clearTimeout(x.waitTimer);
     x.waitTimer = setTimeout(() => { if (!x.ended) inputWanted(x); }, INPUT_QUIET_MS - 500);
     const key = passwordAsked(x);
+    // A password asked where no command is known to run (a tmux pane, a
+    // shell without the integration) is a question all the same.
+    if (key && !x.running && !x.question) { x.question = { line: clip(key.slice(key.indexOf('|') + 1).trim(), 160), at: Date.now() }; activitySoon(); }
     if (!key) { hideOffer(x); x.offered = null; return; }
     // None stored: nothing to offer, and one on show is taken back (the
     // password was removed meanwhile), so that this same prompt is
@@ -2880,7 +3017,7 @@ function watchPrompt(x) {
   }, 500);
 }
 
-/// A password stored while a shell is already asking for it (the main
+/// A password stored while a shell is already asking for it (the Host Settings
 /// window's Credentials, `shellder add-secret`), or removed while it is
 /// offered: no output comes for the prompt to be looked at again, so
 /// the state saying what is stored has every terminal look.
@@ -3161,6 +3298,7 @@ function shellMarks(x) {
     switch (kind) {
       case 'A': {
         if (x.progress) setProgress(x, '0');
+        if (x.records.size) { dropLive(x.records); activitySoon(); }
         const marker = term.registerMarker(0);
         if (!marker) break;
         const last = current();
@@ -3173,10 +3311,12 @@ function shellMarks(x) {
         break;
       }
       case 'B': { const m = current(); if (m && !m.b) { m.b = term.registerMarker(0); m.bCol = term.buffer.active.cursorX; } break; }
-      case 'C': { const m = current(); if (m) { m.cmd = commandText(x, m); if (m.b) { m.b.dispose(); m.b = null; } m.c = term.registerMarker(0); m.start = Date.now(); x.running = m; } break; }
+      case 'C': { const m = current(); if (m) { m.cmd = commandText(x, m); if (m.b) { m.b.dispose(); m.b = null; } m.c = term.registerMarker(0); m.start = Date.now(); m.typedAt = null; x.running = m; activitySoon(); } break; }
       case 'D': {
         const m = x.running;
         x.running = null;
+        x.question = null;
+        activitySoon();
         if (!m) break;
         m.exit = rest[0] === undefined || rest[0] === '' || Number.isNaN(Number(rest[0])) ? null : Number(rest[0]);
         commandDone(x, m, bellReady(x, null));
@@ -3200,10 +3340,12 @@ function shellMarks(x) {
 /// Console starts lets through (core/term.rs).
 function programWords(x) {
   const parser = x.term.parser;
+  keptQuiet(x);
   parser.registerOscHandler(9, text => { osc9(x, text); return true; });
-  parser.registerOscHandler(777, data => { const p = data.split(';'); if (p[0] === 'notify') notify(x, p[1] || hostName(x.host), p.slice(2).join(';')); return true; });
+  parser.registerOscHandler(777, data => { const p = data.split(';'); if (p[0] === 'notify') said(x, p[1] || hostName(x.host), p.slice(2).join(';')); return true; });
   parser.registerOscHandler(99, data => { osc99(x, data); return true; });
   parser.registerOscHandler(1337, data => osc1337(x, data));
+  parser.registerOscHandler(7501, data => { programStatus(x, data); return true; });
 }
 
 /// OSC 9: iTerm2's notification, its text; or one of ConEmu's commands,
@@ -3213,7 +3355,7 @@ function programWords(x) {
 function osc9(x, text) {
   const m = /^(\d{1,2})(?:;([^]*))?$/.exec(text);
   if (m && +m[1] >= 1 && +m[1] <= 12) { if (m[1] === '4') setProgress(x, m[2] || ''); return; }
-  notify(x, hostName(x.host), text);
+  said(x, hostName(x.host), text);
 }
 
 /// OSC 99, kitty's notification: `metadata;payload`, the metadata
@@ -3252,7 +3394,7 @@ function osc99(x, data) {
   const front = document.hasFocus() && !document.hidden;
   if (n.o === 'unfocused' && front) return;
   if (n.o === 'invisible' && !document.hidden && inSight(x)) return;
-  if (body) notify(x, title || hostName(x.host), body); else notify(x, hostName(x.host), title);
+  if (body) said(x, title || hostName(x.host), body); else said(x, hostName(x.host), title);
 }
 
 /// OSC 1337, iTerm2's: `RequestAttention=yes` has the Dock ask for
@@ -3265,6 +3407,7 @@ function osc1337(x, data) {
   const v = m[1].toLowerCase();
   const stop = v === 'no' || v === 'false';
   if (!stop && x.group.active !== x) { x.bell = true; renderTerms(); }
+  if (!stop) wantsAttention(x, null);
   if (!stop && document.hasFocus() && !document.hidden) return true;
   try { window.__TAURI__.window.getCurrentWindow().requestUserAttention(stop ? null : v === 'yes' || v === 'true' ? 1 : 2).catch(() => {}); } catch {}
   return true;
@@ -3285,9 +3428,10 @@ function setProgress(x, arg) {
   const given = Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
   const last = x.progress ? x.progress.value : null;
   clearTimeout(x.progressTimer);
-  x.progress = !state ? null : { state, value: state === 'busy' ? null : given ?? (state === 'normal' ? 0 : last) };
-  if (x.progress) x.progressTimer = setTimeout(() => { x.progress = null; drawProgress(x); }, PROGRESS_STALE_MS);
+  x.progress = !state ? null : { state, value: state === 'busy' ? null : given ?? (state === 'normal' ? 0 : last), since: (x.progress && x.progress.since) || Date.now() };
+  if (x.progress) x.progressTimer = setTimeout(() => { x.progress = null; drawProgress(x); activitySoon(); }, PROGRESS_STALE_MS);
   drawProgress(x);
+  activitySoon();
 }
 
 /// The bar drawn in place, the tab row left as it is: a program may say
@@ -3333,7 +3477,9 @@ function commandText(x, m) {
   return text || null;
 }
 
-const LONG_COMMAND = 10;   // seconds after which a command's end is told
+/// The seconds after which a command's end is told and listed as ended
+/// unseen (Settings, ten without).
+const longCommand = () => tset().longCommand || 10;
 
 /// A command is done: the tab marked when it is not up, and a word when
 /// it took a while and nobody was watching (the window behind another,
@@ -3343,14 +3489,17 @@ function commandDone(x, m, told = false) {
   const failed = m.exit !== null && m.exit !== 0;
   const up = x.group.active === x;
   const watched = up && document.hasFocus() && !document.hidden;
+  // For the Activity list: a failure, or the end of a command that took
+  // a while, in a tab nobody was looking at.
+  if (!seen(x) && (failed || secs >= longCommand())) { x.finished = { ok: !failed, exit: m.exit, cmd: m.cmd, at: Date.now() }; activitySoon(); }
   if (watched) return;
   if (!up) { x.done = failed ? 'fail' : 'ok'; renderTerms(); }
   if (told) return;
   // A failure is always told, a success when it took a while.
-  if (!failed && secs < LONG_COMMAND) return;
+  if (!failed && secs < longCommand()) return;
   const cmd = m.cmd ? (m.cmd.length > 60 ? m.cmd.slice(0, 60) + '…' : m.cmd) : t('A command');
   const time = fmtDuration(Math.round(secs));
-  notify(x, hostName(x.host), failed ? t('{cmd} failed (exit status {code}) after {time}', { cmd, code: m.exit, time }) : t('{cmd} finished in {time}', { cmd, time }));
+  notify(x, failed ? 'failed' : 'finished', hostName(x.host), failed ? t('{cmd} failed (exit status {code}) after {time}', { cmd, code: m.exit, time }) : t('{cmd} finished in {time}', { cmd, time }));
 }
 
 /// A command that stopped writing with a question on its last line, the
@@ -3366,6 +3515,7 @@ function inputWanted(x) {
   if (!line) return;
   const text = line.translateToString(true).trimEnd();
   if (!text || b.cursorX < text.length || !WAITING_LINE.test(text)) return;
+  if (!x.question) { x.question = { line: clip(text, 160), at: Date.now() }; activitySoon(); }
   const key = `${row}|${text}`;
   if (x.askedInput === key) return;
   x.askedInput = key;
@@ -3375,7 +3525,7 @@ function inputWanted(x) {
   if (x.group.active !== x && !x.done) { x.activity = true; renderTerms(); }
   if (told) return;
   const cmd = x.running.cmd ? (x.running.cmd.length > 40 ? x.running.cmd.slice(0, 40) + '…' : x.running.cmd) : t('A command');
-  notify(x, hostName(x.host), t('{cmd} waits for input: {line}', { cmd, line: text.length > 60 ? text.slice(0, 60) + '…' : text }));
+  notify(x, 'input', hostName(x.host), t('{cmd} waits for input: {line}', { cmd, line: text.length > 60 ? text.slice(0, 60) + '…' : text }));
 }
 
 /// The bell at a terminal's top right corner. Switched on by a click, it
@@ -3415,6 +3565,9 @@ function drawThemeButton(x) {
 function armBell(x, on) {
   x.armed = on;
   x.bellBtn.classList.toggle('armed', on);
+  // A tab whose bell is on is one the user watches: the Activity panel
+  // lists it before all others.
+  activitySoon();
   x.bellBtn.title = on ? t('Ringing whenever this terminal is ready for input again. Click to stop.')
     : t('Ring whenever this terminal is ready for input again: a notification when the window is behind another, the group lit when the tab is not up or the keyboard is elsewhere');
   if (!restoring) saveLayout();
@@ -3456,6 +3609,7 @@ function bellReady(x, line) {
 /// the notifications the tab gave leave the notification centre.
 function bellSeen(x) {
   if (!x) return;
+  if (seen(x)) lookedAt(x);
   if (document.hasFocus() && !document.hidden) noticesSeen(x);
   if (!x.rung) return;
   x.rung = null;
@@ -3484,9 +3638,10 @@ function rang(x) {
   if ((how === 'flash' || how === 'both') && inSight(x)) flash(x);
   // Not twice: a notification of the bell that comes with a sound of
   // its own plays that one.
-  if ((how === 'sound' || how === 'both') && !(away && ts.notifications && ts.noticeSound)) invoke('play_sound', { sound: ts.bellSound || null }).catch(() => {});
+  if ((how === 'sound' || how === 'both') && !(away && ts.notifications && ts.noticeSound && notifyHow('bell') === 'on')) invoke('play_sound', { sound: ts.bellSound || null }).catch(() => {});
   if (x.group.active !== x) { x.bell = true; renderTerms(); }
-  if (away) notify(x, hostName(x.host), t('The bell rang in {name}', { name: titleOf(x) }));
+  wantsAttention(x, null);
+  if (away) notify(x, 'bell', hostName(x.host), t('The bell rang in {name}', { name: titleOf(x) }));
 }
 
 /// The tab on screen: up in its group, the group not hidden by another
@@ -3502,12 +3657,21 @@ function flash(x) {
   x.flashTimer = setTimeout(() => x.box.classList.remove('flash'), 600);
 }
 
-/// A word to the user about the tab: a toast when the tab is up in the
-/// window in front, a notification of the system's (and the Dock's
-/// attention) otherwise; nothing when Settings say so.
+/// How Settings have a kind of news told: 'on', 'quiet' (without the
+/// notifications' sound) or 'off'. The kinds: 'input' (a command that
+/// waits for input), 'failed', 'finished' (after a while), 'bell',
+/// 'program' (a program's own notification).
+const notifyHow = kind => (tset().notify || {})[kind] || 'on';
+
+/// A word to the user about the tab, of one `kind` of news: a toast
+/// when the tab is up in the window in front, a notification of the
+/// system's (and the Dock's attention) otherwise; nothing when Settings
+/// say so, for all of them or for this kind.
 const NOTIFY_BURST = 3, NOTIFY_WINDOW_MS = 10000;
-function notify(x, title, body) {
+function notify(x, kind, title, body) {
   if (!tset().notifications) return;
+  const how = notifyHow(kind);
+  if (how === 'off') return;
   if (document.hasFocus() && !document.hidden && x.group.active === x) { toast(`${title}: ${body}`); return; }
   // A program's own (OSC 9, OSC 777, OSC 99) could come by the hundred:
   // a few in ten seconds per tab, the rest dropped.
@@ -3515,15 +3679,15 @@ function notify(x, title, body) {
   x.notified = (x.notified || []).filter(at => now - at < NOTIFY_WINDOW_MS);
   if (x.notified.length >= NOTIFY_BURST) return;
   x.notified.push(now);
-  tell(x, title, body);
+  tell(x, title, body, how === 'quiet');
 }
 
 /// A notification of the system's for the tab, and the Dock's attention.
 /// A click on it brings the tab up (`notice-clicked`); the tab looked at
 /// takes it away (`noticesSeen`).
-function tell(x, title, body) {
+function tell(x, title, body, quiet = false) {
   x.noticed = true;
-  invoke('notify', { title, body: body || '', tab: x.uid }).catch(() => {});
+  invoke('notify', { title, body: body || '', tab: x.uid, quiet }).catch(() => {});
   try { window.__TAURI__.window.getCurrentWindow().requestUserAttention(2).catch(() => {}); } catch {}
 }
 
@@ -3531,6 +3695,482 @@ function noticesSeen(x) {
   if (!x.noticed) return;
   x.noticed = false;
   invoke('notices_seen', { tab: x.uid }).catch(() => {});
+}
+
+// MARK: activity
+
+// What every tab is doing, for the Activity panel (the column's first
+// tab: every terminal tab of every window, the ones at rest too), the
+// Activity list (the same rows without the ones at rest, in the quick
+// terminal, which has no column), the tabs' marks, the
+// menu bar item and the Dock: ui/activity.js works a tab's state out
+// of what is known of it here. This window's tabs are said to the app
+// whenever they changed (`activity_report`), and the app sends back
+// the tabs of every window (`activity`), so the panel and the list
+// show the other windows' too and a row brings its tab up wherever it
+// is, whatever host this window shows.
+
+const clip = (text, n) => text.length > n ? text.slice(0, n) + '…' : text;
+
+/// The tab is being looked at: up in a group in sight, the window in
+/// front. What happens in it then is no news.
+const seen = x => inSight(x) && document.hasFocus();
+
+/// The tab has the user's eyes: what asked for them, and what ended in
+/// it, has been seen.
+function lookedAt(x) {
+  if (!x || !x.term) return;
+  if (!x.attention && !x.finished && ![...x.records.values()].some(r => r.state === 'done' || r.state === 'error')) return;
+  x.attention = x.finished = null;
+  dropSeen(x.records);
+  activitySoon();
+}
+
+/// The bell, a program's notification, its wish for attention: the tab
+/// waits for the user until it is looked at. `text` is the program's
+/// word, none for the bell; the first of several says since when.
+function wantsAttention(x, text) {
+  if (seen(x)) return;
+  x.attention = { text: text ? clip(text, 160) : (x.attention && x.attention.text) || null, at: (x.attention && x.attention.at) || Date.now() };
+  activitySoon();
+}
+
+/// A program's own notification (OSC 9, 777, 99): what it says is why
+/// the tab waits, and it is told like any other word about the tab.
+function said(x, title, body) {
+  wantsAttention(x, body || title);
+  notify(x, 'program', title, body);
+}
+
+/// A key typed into a running command: it reads the keyboard (a remote
+/// shell, a REPL, an agent), so it is at work only while it writes.
+function typedInto(x) {
+  if (x.running && !x.ended) x.running.typedAt = Date.now();
+}
+
+/// OSC 7501, a program's own word on its state (ui/activity.js).
+function programStatus(x, data) {
+  const r = parseReport(data);
+  if (r === 'query') { if (!x.ended && x.id !== null) invoke('term_write', { id: x.id, data: REPORT_ANSWER }).catch(() => {}); return; }
+  if (!r) return;
+  // Done or failed in a tab being looked at has been seen as it came.
+  if ((r.state === 'done' || r.state === 'error') && seen(x)) r.state = 'idle';
+  const before = x.records.get(r.id);
+  applyReport(x.records, r, Date.now());
+  activitySoon();
+  // Told like the same news of a command: a program that now waits for
+  // the user, is done or failed, once for each time it gets there.
+  const kind = { blocked: 'input', done: 'finished', error: 'failed' }[r.state];
+  if (!kind || seen(x) || (before && before.state === r.state)) return;
+  const who = r.title || (x.running && x.running.cmd && clip(x.running.cmd, 40)) || titleOf(x);
+  const asks = { permission: t('asks for your permission'), question: t('asks you a question'), auth: t('asks you to sign in') };
+  const what = r.state === 'blocked' ? asks[r.kind] || t('waits for you') : r.state === 'done' ? t('is done') : t('failed');
+  notify(x, kind, hostName(x.host), r.msg ? `${who} ${what}: ${clip(r.msg, 80)}` : `${who} ${what}`);
+}
+
+const factsOf = x => ({
+  question: x.question, attention: x.attention, records: x.records, progress: x.progress,
+  running: x.ended ? null : x.running, full: x.term.buffer.active.type === 'alternate',
+  lastOut: x.lastOut ?? null, ended: x.finished,
+});
+
+/// The tab as a row of the list: 'idle' for one with nothing to say.
+function activityOf(x, now) {
+  // The terminal is gone and the tab still there (the connection
+  // dropped, the login failed): listed as such, to be connected again.
+  if (x.ended) return quick ? null : { tab: x.uid, state: 'lost', title: clip(titleOf(x), 120), host: x.host, place: null, message: x.exit != null ? t('Exit status {code}', { code: x.exit }) : null, since: x.endedAt || 0, progress: null, watched: !!(x.armed || x.rearm), kept: !!x.keep };
+  const s = statusOf(factsOf(x), now);
+  const cmd = (x.running && x.running.cmd) || (x.finished && x.finished.cmd) || null;
+  // At rest: a shell at its prompt, a full-screen program. Listed by
+  // the Activity panel, which is every tab there is; the quick
+  // terminal's own shell is no tab to go to.
+  if (!s) return quick ? null : { tab: x.uid, state: 'idle', title: clip(cmd || titleOf(x), 120), host: x.host, place: x.cwd || null, message: null, since: 0, progress: null, watched: !!x.armed, kept: !!x.keep };
+  const asks = { permission: t('Asks for your permission'), question: t('Asks you a question'), auth: t('Asks you to sign in') };
+  const message = s.text ? s.text
+    : s.why === 'bell' ? t('The bell rang')
+    : s.why === 'report' && s.state === 'waiting' ? asks[s.kind] || t('Waits for you')
+    : s.why === 'quiet' ? t('Stopped writing')
+    : s.why === 'kept' ? t('Unread')
+    : s.why === 'exit' && s.state === 'failed' ? t('Exit status {code}', { code: s.exit })
+    : null;
+  // A program's own name for what it does (OSC 7501) before the command.
+  return { tab: x.uid, state: s.state, title: clip(s.title || cmd || titleOf(x), 120), host: x.host, place: x.cwd || null, message: message ? clip(message, 160) : null, since: Math.round(s.since), progress: s.progress ?? null, watched: !!x.armed, kept: !!x.keep };
+}
+
+/// This window's tabs said to the app, when they are not as last said;
+/// run on every change (`activitySoon`) and once a second, for what
+/// only time changes: a command that has now run for a while, a
+/// program gone quiet.
+let activitySaid = '[]';
+let activityTimer = null;
+function activitySoon() {
+  if (!activityTimer) activityTimer = setTimeout(reportActivity, 250);
+}
+
+function reportActivity() {
+  clearTimeout(activityTimer);
+  activityTimer = null;
+  const now = Date.now();
+  const entries = [];
+  let marks = false;
+  // In the order of the tabs, group by group: the order the panel keeps
+  // the ones at rest in.
+  for (const x of new Set([...groups().flatMap(g => g.tabs), ...terms])) {
+    if (!x.term) continue;
+    // A program typed into that was at work and writes no more is back
+    // at a prompt of its own: listed as ended when nobody saw it, once
+    // for each time it stops.
+    if (quieted(factsOf(x), now) && x.quietAt !== x.lastOut) {
+      x.quietAt = x.lastOut;
+      if (!seen(x)) x.finished = { ok: true, quiet: true, cmd: x.running.cmd, at: x.lastOut };
+    }
+    const a = activityOf(x, now);
+    const waits = !!a && a.state === 'waiting';
+    if (waits !== !!x.waits) { x.waits = waits; marks = true; }
+    if (a) entries.push(a);
+  }
+  if (marks) renderTerms(false);
+  const saying = JSON.stringify(entries);
+  if (saying === activitySaid) return;
+  activitySaid = saying;
+  invoke('activity_report', { entries }).catch(() => {});
+}
+
+let activityAll = [];      // the tabs of every window, as the app last sent them
+let activityOpen = null;   // the list while it is open: what closes it, what draws it again
+const MY_WINDOW = (() => { try { return window.__TAURI__.window.getCurrentWindow().label || ''; } catch { return ''; } })();
+
+const waitingCount = () => activityAll.filter(i => i.state === 'waiting').length;
+
+/// The dot on the panel's tab, the panel when it is up, and the quick
+/// terminal's list when it is open.
+function drawActivity() {
+  renderSide();
+  if (activityOpen) activityOpen.draw();
+}
+
+/// How long ago, in one unit: a list read at a glance.
+const ACTIVITY_ICON = { waiting: 'bell', working: 'spinner', failed: 'xcircle', done: 'circlecheck', lost: 'unplug', detached: 'eject', idle: 'terminal' };
+const activityNames = () => ({ watched: t('Watched'), waiting: t('Waiting'), working: t('Running'), ended: t('Ended'), lost: t('Connection lost'), detached: t('Detached'), idle: t('Idle') });
+
+/// A tab as a row: what runs in it, where (this window, with the host
+/// when it is not the one the window shows; the host for a tab of
+/// another window), what it waits for or how it ended, and since when;
+/// one at rest says no more than what and where.
+function activityRow(i, marked, run, menu = null) {
+  const mine = i.window === MY_WINDOW;
+  const on = mine && i.host === host ? null : i.host === LOCAL ? t('Local') : i.host;
+  const where = [mine ? t('This window') : null, on, i.place].filter(Boolean).join(' · ');
+  const age = i.state === 'idle' ? '' : ageOf(i.since, Date.now());
+  return el('div.arow', { class: i.state + (marked ? ' at' : ''), onclick: run, oncontextmenu: menu },
+    icon(ACTIVITY_ICON[i.state]),
+    el('div.what',
+      el('div.title', i.title),
+      el('div.where', where),
+      i.message ? el('div.msg', i.message) : null,
+      i.state === 'working' && i.progress !== null && i.progress !== undefined ? el('div.bar', el('div', { style: `width:${i.progress}%` })) : null),
+    i.state === 'idle' || !i.since ? null : el('span.age', i.state === 'working' && i.progress !== null && i.progress !== undefined ? `${i.progress}% · ${age}` : i.state === 'failed' || i.state === 'done' || i.state === 'lost' ? t('{time} ago', { time: age }) : age));
+}
+
+/// The kept shells that no tab shows (`closeTab`), for the Activity
+/// panel's *Detached*: `{host, name, title, at}` in localStorage, which
+/// every window shares. What is on the hosts is not asked: a shell that
+/// ended there since is a new one when it is come back to.
+const DETACHED_KEY = 'kept-detached';
+function detachedList() {
+  try { const l = JSON.parse(localStorage.getItem(DETACHED_KEY)); return Array.isArray(l) ? l.filter(d => d && typeof d.host === 'string' && KEEP_NAME.test(d.name || '')) : []; } catch { return []; }
+}
+function detachedSave(list) {
+  try { localStorage.setItem(DETACHED_KEY, JSON.stringify(list.slice(-100))); } catch {}
+  drawActivity();
+}
+const detachedAdd = d => detachedSave([...detachedList().filter(o => o.host !== d.host || o.name !== d.name), d]);
+const detachedDrop = d => detachedSave(detachedList().filter(o => o.host !== d.host || o.name !== d.name));
+
+/// A detached shell in a tab again, in the group with the keyboard.
+function attachKept(d) {
+  detachedDrop(d);
+  leaveSide(false);
+  openTabIn(focused, 'shell', '', null, false, { host: d.host, keep: d.name });
+}
+
+function detachedMenu(e, d) {
+  e.preventDefault();
+  menuAt(e.clientX, e.clientY, [
+    { title: t('Attach'), run: () => attachKept(d) },
+    { sep: true },
+    { title: t('End'), run: () => invoke('kept_end', { host: d.host, name: d.name }).then(() => detachedDrop(d)).catch(err => dialog({ title: t('Cannot end this shell'), message: String(err) })) },
+  ]);
+}
+
+/// The row's tab brought up, in this window or its own.
+function activityGo(i) {
+  if (i.window !== MY_WINDOW) { invoke('activity_go', { target: i.window, tab: i.tab }).catch(() => {}); return; }
+  const x = terms.find(y => y.uid === i.tab);
+  if (!x) return;
+  // The keyboard goes with it, out of the column when it was there.
+  leaveSide(false);
+  select(x);
+}
+
+/// The Activity panel, the column's first tab: every terminal tab of
+/// every window, whatever host this window shows. The ones that wait,
+/// the ones at work, the ones that ended unseen, and the ones at rest,
+/// so that the panel is all there is to go to; the row of the tab that
+/// is up here is marked. A click on a row (↩ on the one the keyboard
+/// marks) brings its tab up, in this window or its own, and moves
+/// nothing else: the window stays on its host.
+function activityPanel() {
+  const groups = grouped([...activityAll, ...detachedList().map(d => ({ window: null, tab: null, state: 'detached', title: d.title, host: d.host, place: null, message: null, since: d.at, progress: null, detached: d }))], MY_WINDOW, true);
+  if (!groups.length) return [];
+  const names = activityNames();
+  const cur = activeTab();
+  const box = el('div.alist.apanel');
+  for (const g of groups) {
+    box.append(el('div.asect', names[g.state], el('span.n', String(g.items.length))));
+    for (const i of g.items) box.append(i.detached
+      ? activityRow(i, false, () => attachKept(i.detached), e => detachedMenu(e, i.detached))
+      : activityRow(i, !!cur && i.window === MY_WINDOW && i.tab === cur.uid, () => activityGo(i), e => activityMenu(e, i)));
+  }
+  return [box];
+}
+
+/// What a row's right click offers, for its tab wherever it is: the
+/// ready bell, which is what makes a tab a watched one; the tab marked
+/// unread, to come back to (listed as ended until it is looked at), or
+/// what ended in it marked seen without going there; the tab closed.
+function activityMenu(e, i) {
+  e.preventDefault();
+  const act = action => {
+    if (i.window !== MY_WINDOW) { invoke('activity_act', { target: i.window, tab: i.tab, action }).catch(() => {}); return; }
+    const x = terms.find(y => y.uid === i.tab);
+    if (x) activityAct(x, action, false);
+  };
+  menuAt(e.clientX, e.clientY, [
+    { title: i.watched ? t('Stop the ready bell') : t('Ring when ready'), run: () => act('bell') },
+    i.state === 'lost' ? { title: t('Connect again'), run: () => act('connect') } : null,
+    i.kept && i.state !== 'lost' ? { title: t('Detach'), run: () => act('detach') } : null,
+    i.state === 'idle' ? { title: t('Mark as unread'), run: () => act('unread') } : null,
+    i.state === 'failed' || i.state === 'done' ? { title: t('Mark as seen'), run: () => act('seen') } : null,
+    { sep: true },
+    { title: t('Close'), run: () => act('close') }]);
+}
+
+/// A row's action done to the tab `x` of this window; `remote`, asked
+/// for from another window's panel (`activity-act`).
+function activityAct(x, action, remote) {
+  if (!x.term) return;
+  switch (action) {
+    case 'bell': if (x.ended) { x.rearm = !x.rearm; saveLayout(); activitySoon(); } else if (x.bellBtn) armBell(x, !x.armed); break;
+    case 'connect': if (x.ended) connect(x); break;
+    case 'detach': if (x.keep) closeTab(x, true, true); break;
+    case 'unread': x.finished = { ok: true, kept: true, cmd: (x.running && x.running.cmd) || null, at: Date.now() }; activitySoon(); break;
+    case 'seen': lookedAt(x); if (x.done) { x.done = null; renderTerms(); } break;
+    case 'close':
+      // The question about a running command is asked where it can be
+      // answered: this window comes up with the tab first.
+      if (remote && !x.ended && x.running && tset().confirmClose) invoke('activity_go', { target: MY_WINDOW, tab: x.uid }).catch(() => {});
+      closeTab(x);
+      break;
+  }
+}
+
+/// ⌘.: the Activity panel with the keyboard in it, and again, the
+/// keyboard back in the terminal. A column folded away, or an immersive
+/// window's, comes out for it as for any visit of the keyboard's and
+/// goes again with the panel it had (`sideBack`). The quick terminal
+/// has no column: the Activity list there.
+function toggleActivity() {
+  if (activityOpen) { activityOpen.close(); return; }
+  if (quick) { activityList(); return; }
+  if (sideKbd && side === 'activity') { leaveSide(); return; }
+  if (!sideKbd && !columnOn()) sideBack = side;
+  else { try { localStorage.setItem(sideKey(), 'activity'); } catch {} }
+  side = 'activity';
+  if (sideKbd) { renderSideNow(); focusSideContent(); } else enterSide();
+}
+
+/// The Activity list, the quick terminal's, at its window's top right:
+/// the tabs that wait, the ones at work, the ones that
+/// ended unseen, of every window. A click on a row, or Return on the one
+/// marked (the arrows move the mark), brings its tab up, in this window
+/// or its own; Esc, the key again or a click elsewhere closes the list.
+function activityList() {
+  const list = el('div.list.alist');
+  const m = el('div.menu.activity', { tabIndex: -1 },
+    el('div.ahead', el('h3', t('Activity'))),
+    list,
+    el('div.afoot', el('span', el('kbd', keys.MAC ? '↩' : 'Enter'), t('Open')), el('span', el('kbd', keyName('next-waiting')), t('Next waiting'))));
+  const names = activityNames();
+  const keyOf = i => `${i.window}|${i.tab}`;
+  const rows = () => grouped(busy(activityAll)).flatMap(g => g.items);
+  let at = null;
+  const go = i => { close(); activityGo(i); };
+  const draw = () => {
+    clear(list);
+    const groups = grouped(busy(activityAll));
+    if (!groups.length) { list.append(el('div.anone', t('No activity'))); return; }
+    const all = groups.flatMap(g => g.items);
+    if (!all.some(i => keyOf(i) === at)) at = keyOf(all[0]);
+    for (const g of groups) {
+      list.append(el('div.asect', names[g.state], el('span.n', String(g.items.length))));
+      for (const i of g.items) list.append(activityRow(i, keyOf(i) === at, () => go(i)));
+    }
+    const marked = list.querySelector('.arow.at');
+    if (marked) marked.scrollIntoView({ block: 'nearest' });
+  };
+  m.addEventListener('keydown', e => {
+    const all = rows();
+    const n = all.findIndex(i => keyOf(i) === at);
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && all.length) { at = keyOf(all[(Math.max(n, 0) + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]); draw(); }
+    else if (e.key === 'Enter') { if (all[n]) go(all[n]); }
+    else if (e.key === 'Escape') { close(); back(); }
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  // The keyboard back where it was: the terminal's.
+  const back = () => { const x = activeTab(); if (x && x.term) x.term.focus(); };
+  draw();
+  const shut = popup(pointAnchor(window.innerWidth - 12, 8), m);
+  // The ages move on while the list is open.
+  const tick = setInterval(draw, 5000);
+  const gone = () => { if (!activityOpen) return; activityOpen = null; clearInterval(tick); watch.disconnect(); };
+  // Closed by a click elsewhere (`popup`), the list is gone from the page.
+  const watch = new MutationObserver(() => { if (!document.body.contains(m)) gone(); });
+  watch.observe(document.body, { childList: true });
+  const close = () => { if (shut) shut(); gone(); };
+  activityOpen = { close: () => { close(); back(); }, draw };
+  m.focus();
+}
+
+// MARK: command palette
+
+// The command palette (⌘⇧P): a field and, under it, what the Console
+// can do: this window's other tabs, the hosts (the window switched to
+// one, a shell on one), the column's panels, and every action of
+// keys.js with its key. What is typed narrows the list (ui/palette.js
+// says what matches and in which order), ↑ and ↓ move the mark, ↩ or a
+// click runs the row, Esc or the key again puts the palette away. The
+// rows run last lead the list while nothing is typed, kept on this
+// machine for every Console.
+const PALETTE_RECENT = 'console-palette-recent';
+let paletteOpen = null;
+/// Actions that are a key and nothing else: what goes to the shell at
+/// the cursor, a tab by its number, the wheel's turns.
+const PALETTE_SKIP = new Set(['palette', 'copy', 'line-start', 'line-end', 'line-delete', 'word-back', 'word-forward', 'newline', 'host-prev', 'host-next']);
+/// Actions of the terminal that a preview tab has too.
+const PALETTE_ANY_TAB = new Set(['search', 'font-bigger', 'font-smaller', 'font-reset']);
+
+function showSideTab(key) {
+  side = key;
+  try { localStorage.setItem(sideKey(), side); } catch {}
+  if (sideHidden) setSideHidden(false); else renderSide();
+  if (key === 'ports') ports.refresh();
+}
+
+/// What the palette offers now, in the order it lists them untyped.
+function paletteItems() {
+  const out = [];
+  const cur = activeTab();
+  for (const g of groups()) for (const x of g.tabs) {
+    if (x === cur) continue;
+    out.push({ id: `tab:${x.uid}`, kind: t('Tab'), icon: x.preview ? 'doc' : 'terminal', title: titleOf(x), more: `${hostName(x.host)} ${x.cwd || ''}`,
+      sub: x.host !== host ? hostName(x.host) : null, run: () => select(x) });
+  }
+  if (!quick) for (const tab of sideTabs()) out.push({ id: `side:${tab.key}`, kind: t('Panel'), icon: tab.icon, title: tab.title, more: tab.key, run: () => showSideTab(tab.key) });
+  for (const a of keys.list()) {
+    if (PALETTE_SKIP.has(a.id) || /^tab-\d$/.test(a.id)) continue;
+    const terminal = cur && cur.term && !cur.ended;
+    if (a.terminal && !terminal && !(cur && PALETTE_ANY_TAB.has(a.id))) continue;
+    // Found by its name in keys.js too, whatever language the titles are in.
+    out.push({ id: `act:${a.id}`, kind: null, icon: 'chevron', title: a.title, more: a.id.replace(/-/g, ' '), key: keyName(a.id),
+      run: () => { if (!(a.terminal && terminal && terminalAction(cur, a.id) === true)) runAction(a.id); } });
+  }
+  // The hosts last: there may be many, and a name typed finds one.
+  const s = currentState();
+  for (const h of [LOCAL, ...(s ? s.hosts.map(h => h.alias) : [])]) {
+    const name = hostName(h), icon = h === LOCAL ? 'laptop' : 'server';
+    // The quick terminal has one shell, which a host picked takes over.
+    if (quick) { if (h !== host) out.push({ id: `host:${h}`, kind: t('Host'), icon, title: t('The quick terminal on {host}', { host: name }), more: h, run: () => switchHost(h) }); continue; }
+    if (h !== host) out.push({ id: `host:${h}`, kind: t('Host'), icon, title: t('Switch this window to {host}', { host: name }), more: h, run: () => invoke('console_switch', { host: h }).catch(e => toast(String(e), true)) });
+    out.push({ id: `shell:${h}`, kind: t('Host'), icon: 'terminal', title: t('A shell on {host}', { host: name }), more: h, run: () => wheelShell(h) });
+  }
+  return out;
+}
+
+function togglePalette() {
+  if (paletteOpen) { paletteOpen(); return; }
+  if (activityOpen) activityOpen.close();
+  let recent = [];
+  try { recent = JSON.parse(localStorage.getItem(PALETTE_RECENT)) || []; } catch {}
+  if (!Array.isArray(recent)) recent = [];
+  const items = paletteItems();
+  const input = el('input.text', { type: 'text', spellcheck: false, autocomplete: 'off', placeholder: t('What to do, a tab, a host…') });
+  const list = el('div.list');
+  const m = el('div.menu.palette', el('div.pfield', icon('search'), input), list);
+  let rows = [], at = 0;
+  const run = item => {
+    // The keyboard goes back to the terminal first: a row that takes it
+    // elsewhere (a tab, the search field) then does, and one that does
+    // not leaves it where typing goes on.
+    close();
+    back();
+    try { localStorage.setItem(PALETTE_RECENT, JSON.stringify(used(recent, item.id))); } catch {}
+    item.run();
+  };
+  const draw = () => {
+    rows = ranked(items, input.value, recent);
+    at = Math.max(0, Math.min(at, rows.length - 1));
+    clear(list);
+    if (!rows.length) { list.append(el('div.none', t('Nothing of that name.'))); return; }
+    rows.forEach((item, n) => list.append(el('div.prow', { class: n === at ? 'at' : '', onclick: () => run(item), onmousemove: () => { if (at !== n) { at = n; mark(); } } },
+      icon(item.icon || 'chevron'),
+      el('span.title', item.title),
+      item.sub ? el('span.sub', item.sub) : null,
+      el('span.spacer'),
+      item.key ? el('span.keyhint', item.key) : item.kind ? el('span.kind', item.kind) : null)));
+    mark();
+  };
+  const mark = () => {
+    [...list.children].forEach((r, n) => r.classList.toggle('at', n === at));
+    const marked = list.children[at];
+    if (marked && marked.scrollIntoView) marked.scrollIntoView({ block: 'nearest' });
+  };
+  input.oninput = () => { at = 0; draw(); };
+  m.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length) { at = (at + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length; mark(); }
+    else if (e.key === 'Enter') { if (rows[at]) run(rows[at]); }
+    else if (e.key === 'Escape') { close(); back(); }
+    else if (keys.actionFor(e) === 'palette') { close(); back(); }
+    else { e.stopPropagation(); return; }
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  // The keyboard back where it was: the terminal's.
+  const back = () => { const x = activeTab(); if (x && x.term) x.term.focus(); else if (x && x.preview) x.preview.focus(); };
+  draw();
+  // In the window's middle, a little down from its top.
+  const width = Math.min(560, window.innerWidth - 24);
+  m.style.width = `${width}px`;
+  const shut = popup(pointAnchor(Math.round((window.innerWidth - width) / 2), Math.min(72, Math.round(window.innerHeight * 0.12))), m);
+  const gone = () => { if (!paletteOpen) return; paletteOpen = null; watch.disconnect(); };
+  // Closed by a click elsewhere (`popup`), the palette is gone from the page.
+  const watch = new MutationObserver(() => { if (!document.body.contains(m)) gone(); });
+  watch.observe(document.body, { childList: true });
+  const close = () => { if (shut) shut(); gone(); };
+  paletteOpen = () => { close(); back(); };
+  input.focus();
+}
+
+/// To the next tab that waits for the user, in any window, from the one
+/// that is up here.
+async function nextWaiting() {
+  reportActivity();
+  const x = activeTab();
+  const went = await invoke('activity_next', { tab: x ? x.uid : null }).catch(() => false);
+  if (!went) toast(t('No other tab waits for you'));
 }
 
 /// The lines of the prompts, for the jumps and the output.
@@ -3628,11 +4268,73 @@ async function openInFiles(x) {
   revealOnHost(x.host, dir, true);
 }
 
+/// What a terminal does itself, by its name in keys.js (the actions
+/// marked `terminal`), for a key and for the command palette: true when
+/// done, false for an action that is not the terminal's, 'pass' for a
+/// key that is the shell's after all (a copy with nothing selected).
+function terminalAction(x, a) {
+  const term = x.term;
+  const send = seq => { if (!x.ended) term.input(seq); };
+  switch (a) {
+    case 'copy': if (!term.hasSelection()) return 'pass'; clipboardWrite(term.getSelection()).catch(() => {}); break;
+    case 'select-all': term.selectAll(); break;
+    case 'clear': term.clear(); break;
+    case 'font-bigger': setFontSize(fontSize + 1); break;
+    case 'font-smaller': setFontSize(fontSize - 1); break;
+    case 'font-reset': setFontSize(FONT_DEFAULT); break;
+    case 'scroll-top': term.scrollToTop(); break;
+    case 'scroll-bottom': term.scrollToBottom(); break;
+    case 'page-up': term.scrollPages(-1); break;
+    case 'page-down': term.scrollPages(1); break;
+    case 'line-start': send('\x01'); break;
+    case 'line-end': send('\x05'); break;
+    case 'line-delete': send('\x15'); break;
+    case 'word-back': send('\x1bb'); break;
+    case 'word-forward': send('\x1bf'); break;
+    // xterm sends ⇧↩ as a plain ↩, and knows none of the ways a
+    // program asks to tell them apart (the kitty keyboard, CSI u):
+    // ESC ↩ is what a program that takes a new line (an agent's
+    // prompt, zsh's line editor) reads as one, through tmux as well.
+    case 'newline': send('\x1b\r'); break;
+    case 'search': openSearch(x); break;
+    case 'prompt-prev': jumpPrompt(x, -1); break;
+    case 'prompt-next': jumpPrompt(x, 1); break;
+    case 'select-output': selectOutput(x); break;
+    default: return false;
+  }
+  return true;
+}
+
+/// A picture on the clipboard pasted into a terminal: a terminal takes
+/// text, so the picture becomes a file where the terminal's programs
+/// can read it (on its host, copied there, or on this machine) and its
+/// path is what is pasted, a space after it: a program that takes
+/// pictures by their path reads it from there. False when the
+/// clipboard holds no picture.
+async function pasteImage(x) {
+  if (x.ended || x.pastingImage) return false;
+  x.pastingImage = true;
+  // Said only when the copy takes a moment: a screenshot is there at once.
+  const slow = setTimeout(() => toast(x.host === LOCAL ? t('Saving the picture…') : t('Copying the picture to {host}…', { host: hostName(x.host) })), 700);
+  try {
+    const path = await invoke('paste_image', { host: x.host });
+    if (!path) return false;
+    if (!x.ended) x.term.paste(typed(path) + ' ');
+    return true;
+  } catch (err) {
+    toast(t('The picture was not pasted: {error}', { error: String(err) }), true);
+    return true;
+  } finally {
+    clearTimeout(slow);
+    x.pastingImage = false;
+  }
+}
+
 async function pasteFromClipboard(x) {
   if (x.ended) return;
   try {
-    const text = await clipboardRead();
-    if (!text) return;
+    const text = await clipboardRead().catch(() => '');
+    if (!text) { await pasteImage(x); x.term.focus(); return; }
     if (tset().pasteProtection && /[\r\n]/.test(text) && !x.term.modes.bracketedPasteMode) askPaste(x, text); else x.term.paste(text);
   } catch (err) { toast(String(err), true); }
   x.term.focus();
@@ -3645,9 +4347,13 @@ async function pasteFromClipboard(x) {
 /// so it is not asked for.
 function pasteGuard(x) {
   x.box.addEventListener('paste', e => {
-    if (!tset().pasteProtection || x.ended) return;
+    if (x.ended) return;
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
-    if (!text || !/[\r\n]/.test(text) || x.term.modes.bracketedPasteMode) return;
+    // No text to paste: a picture, perhaps (`pasteImage` asks the app,
+    // which reads the clipboard itself: the event names no picture in
+    // every web view).
+    if (!text) { if (e.target.closest && e.target.closest('.xterm')) { e.preventDefault(); e.stopPropagation(); pasteImage(x); } return; }
+    if (!tset().pasteProtection || !/[\r\n]/.test(text) || x.term.modes.bracketedPasteMode) return;
     e.preventDefault();
     e.stopPropagation();
     askPaste(x, text);
@@ -3749,8 +4455,13 @@ async function connect(x) {
   x.cwd = null;
   x.osc = null;
   x.kitty = null;
+  x.question = x.attention = x.finished = null;
+  x.records.clear();
+  activitySoon();
   if (x.progress) setProgress(x, '0');
-  if (x.group && x.group.bell && x.bellBtn && !x.armed) armBell(x, true);
+  if (x.bellBtn && !x.armed && (x.rearm || (x.group && x.group.bell))) armBell(x, true);
+  x.rearm = false;
+  x.exit = null;
   if (!x.box.classList.contains('hidden')) x.fit.fit();
   x.term.write(`\x1b[2m${x.host === LOCAL ? t('Starting a shell on this machine…') : t('Connecting to {host}…', { host: x.host })}\x1b[0m\r\n`);
   renderTerms();
@@ -3764,7 +4475,7 @@ async function connect(x) {
   // connecting), so the size as it is once the id is here is sent again.
   const sent = { cols: x.term.cols, rows: x.term.rows };
   try {
-    const id = await invoke('term_open', { host: x.host, command: x.command, dir: x.kind === 'shell' && !x.command ? x.name || null : null, ...sent });
+    const id = await invoke('term_open', { host: x.host, command: x.command, dir: x.kind === 'shell' && !x.command ? x.name || null : null, keep: x.keep || null, ...sent });
     if (x.gen !== gen) { early.delete(id); invoke('term_close', { id }).catch(() => {}); return; }
     x.id = id;
     takeHeldBack(x);
@@ -3773,6 +4484,8 @@ async function connect(x) {
   } catch (e) {
     if (x.gen !== gen) return;
     x.ended = true;
+    x.endedAt = Date.now();
+    activitySoon();
     x.term.write(`\r\n\x1b[31m${String(e)}\x1b[0m\r\n`);
     renderTerms();
   }
@@ -3814,20 +4527,32 @@ function parsed(x, bytes) {
 
 function termData(x, data) {
   const bytes = decode(data);
+  x.lastOut = Date.now();
+  // It writes again: whatever it asked has been answered, or was none.
+  if (x.question) { x.question = null; activitySoon(); }
   x.term.write(bytes, () => { parsed(x, bytes.length); watchPrompt(x); });
   // Output in a tab that is not up marks it, once.
   if (!x.activity && !x.done && !x.bell && x.group.active !== x) { x.activity = true; renderTerms(); }
 }
 
 function termExit(x, code) {
+  // The host has no tmux to keep the shell with (`NO_TMUX`): a plain
+  // shell in the same tab, and no kept one asked of that host again.
+  if (x.keep && code === NO_TMUX) { noKeep.add(x.host); x.keep = null; saveLayout(); connect(x); return; }
   x.ended = true;
+  x.endedAt = Date.now();
+  x.exit = code;
   x.running = null;
+  x.question = null;
+  dropLive(x.records);
+  activitySoon();
   if (x.progress) setProgress(x, '0');
   hideOffer(x);
   hidePasteAsk(x);
   // A terminal gone has nothing to tell; the group's bell puts it
-  // back when the tab connects again.
-  if (x.armed) armBell(x, false);
+  // back when the tab connects again, and so does its own, which is
+  // also what keeps a watched tab in its place in the Activity panel.
+  if (x.armed) { armBell(x, false); x.rearm = true; }
   // A clean end (exit, a tmux or screen detach) closes the tab; any
   // other leaves its last words on screen, Return tries again.
   if (code === 0) { closeTab(x); return; }
@@ -3844,11 +4569,14 @@ function select(x, focus = true) {
   g.active = x;
   x.activity = x.bell = x.done = null;
   focused = g;
+  lookedAt(x);
   bellSeen(x);
   if (zoomed && zoomed !== g) setZoom(null);
   showActive(g);
   renderTerms();
-  if (focus) requestAnimationFrame(() => { if (x.term) { x.fit.fit(); x.term.focus(); } else x.preview.focus(); });
+  // The keyboard a frame later, unless the command palette has opened
+  // meanwhile: its field keeps it, and gives it back when it closes.
+  if (focus) requestAnimationFrame(() => { if (x.term) { x.fit.fit(); if (!paletteOpen) x.term.focus(); } else if (!paletteOpen) x.preview.focus(); });
   else if (x.fit) requestAnimationFrame(() => x.fit.fit());
   renderSide();
   // The process tree follows the active tab.
@@ -3857,15 +4585,19 @@ function select(x, focus = true) {
 
 /// Close the tab: hang up (a tmux client detaches, the session lives on);
 /// a preview lets its file go. A group left without a tab goes, unless
-/// it is the only one.
-async function closeTab(x, force = false) {
+/// it is the only one. A kept shell ends with its tab, unless it is to
+/// be left on its host (`leave`: *Detach*), or cannot be told to end
+/// (its terminal is gone): it is then listed as detached, to come back
+/// to or to end from there, and never left where nothing shows it.
+async function closeTab(x, force = false, leave = false) {
   if (!terms.includes(x)) return;
   if (!force && x.term && !x.ended && x.running && tset().confirmClose) {
     const r = await dialog({ title: t('Close this tab?'), message: t('{cmd} is still running in it.', { cmd: x.running.cmd || t('A command') }), action: t('Close'), destructive: true });
     if (!r.ok) return;
     if (x.ended || !terms.includes(x)) return;
   }
-  if (!x.ended && x.id !== null) invoke('term_close', { id: x.id }).catch(() => {});
+  if (x.keep && (leave || x.ended)) detachedAdd({ host: x.host, name: x.keep, title: clip(titleOf(x), 120), at: Date.now() });
+  if (!x.ended && x.id !== null) invoke('term_close', { id: x.id, leave }).catch(() => {});
   // A login still under way is the tab's no more: the terminal it comes
   // back with is hung up on (`connect`), not left running on the host,
   // holding a session on its master, until the window closes.
@@ -3891,6 +4623,7 @@ async function closeTab(x, force = false) {
   }
   const g = detachTab(x);
   terms.splice(terms.indexOf(x), 1);
+  activitySoon();
   if (x.term) { dropWebgl(x); x.term.dispose(); } else x.preview.dispose();
   if (!g.tabs.length && g.parent) removeGroup(g);
   else if (g.active && focused === g) select(g.active);
@@ -3936,6 +4669,7 @@ function tabMenu(e, x) {
     { title: t('Split right'), icon: 'splitright', run: () => duplicateInto(x, splitGroup(x.group, 'row')) },
     { title: t('Split down'), icon: 'splitdown', run: () => duplicateInto(x, splitGroup(x.group, 'col')) }];
   if (x.temporary) items.push({ sep: true }, { title: t('Keep this tab'), run: () => keepTab(x) });
+  if (x.keep) items.push({ sep: true }, { title: t('Detach'), run: () => closeTab(x, true, true) });
   // A preview's file: its folder in the column's Files tab with the
   // file selected, as a path clicked in a terminal is shown, and its
   // path on the machine it is on.
@@ -3970,6 +4704,7 @@ function tabEl(x, g) {
   // What happened in the tab while it was not up: the bell, a command
   // done (green) or failed (red), new output; gone when it is selected.
   const mark = x.bell ? el('span.mark.bell', { title: t('The bell rang here') })
+    : x.waits && x !== g.active ? el('span.mark.bell', { title: t('Waiting for you here') })
     : x.done ? el('span.mark', { class: x.done, title: x.done === 'ok' ? t('A command finished here') : t('A command failed here') })
     : x.activity ? el('span.mark.activity', { title: t('New output here') }) : null;
   const label = el('span.label', titleOf(x));
@@ -4052,7 +4787,7 @@ function serialize(node) {
   if (node.tabs) {
     const kept = node.tabs.filter(x => x.restore);
     return { tabs: kept.map(x => x.term
-      ? { host: x.host, kind: x.kind, name: x.name, command: x.again || x.command, temporary: x.temporary, bell: x.armed || undefined }
+      ? { host: x.host, kind: x.kind, name: x.name, command: x.again || x.command, temporary: x.temporary, bell: x.armed || x.rearm || undefined, keep: x.keep || undefined }
       : { host: x.host, kind: 'preview', path: x.name, name: x.title, size: x.size, temporary: x.temporary }),
       active: kept.indexOf(node.active), theme: node.theme, previews: node.previews, bell: node.bell || undefined };
   }
@@ -4075,7 +4810,8 @@ function saveLayout() {
 /// each, in that shell's directory, beside the tabs worth bringing
 /// back whole: the sessions (attached again) and the previews.
 function oneShell(tabs, active) {
-  const plain = x => x.kind === 'shell' && (!x.command || /^cd /.test(x.command));   // a `cd` is an old save's directory
+  // (A kept shell is brought back whole: it is still there.)
+  const plain = x => x.kind === 'shell' && !x.keep && (!x.command || /^cd /.test(x.command));   // a `cd` is an old save's directory
   const shells = tabs.filter(plain);
   if (shells.length < 2) return tabs;
   const keep = plain(tabs[active] || {}) ? tabs[active] : shells[0];
@@ -4124,7 +4860,7 @@ function restoreLayout() {
       const h = tab.host || host;   // a layout saved before tabs had hosts: the window's
       let x;
       if (tab.kind === 'preview') x = openPreviewIn(g, { path: tab.path, name: tab.name, size: tab.size }, !tab.temporary, false, h);
-      else x = openTabIn(g, tab.kind, tab.name, tab.command, !!tab.temporary, { select: false, host: h });
+      else x = openTabIn(g, tab.kind, tab.name, tab.command, !!tab.temporary, { select: false, host: h, keep: KEEP_NAME.test(tab.keep || '') ? tab.keep : null });
       if (x.bellBtn && !!tab.bell !== x.armed) armBell(x, !!tab.bell);
       if (i === node.active) g.active = x;
     });
@@ -4184,7 +4920,11 @@ function runAction(a, e) {
     case 'refresh': if (error) restart(); else poll(); break;
     case 'toggle-side': toggleSide(); break;
     case 'side-focus': if (sideKbd) leaveSide(); else enterSide(); break;
-    case 'settings': invoke('open_window', { which: 'termprefs' }); break;
+    case 'settings': invoke('open_window', { which: 'settings' }); break;
+    case 'host-settings': hostSettings(); break;
+    case 'palette': togglePalette(); break;
+    case 'activity': toggleActivity(); break;
+    case 'next-waiting': nextWaiting(); break;
     case 'quit': invoke('quit'); break;
     case 'font-bigger': setFontSize(fontSize + 1); break;
     case 'font-smaller': setFontSize(fontSize - 1); break;
@@ -4201,8 +4941,8 @@ function runAction(a, e) {
 async function init() {
   await startPage();
   setTitle(hostTitle());
-  topbar.append(hostButton, el('div.spacer', { 'data-tauri-drag-region': true }),
-    el('button.keysbtn', { title: t('Console settings: the terminals, the quick terminal, the themes, the keys'), onclick: () => invoke('open_window', { which: 'termprefs' }) }, icon('gear')));
+  topbar.append(hostButton, hostMark, el('div.spacer', { 'data-tauri-drag-region': true }),
+    el('button.keysbtn', { title: t('Settings'), onclick: () => invoke('open_window', { which: 'settings' }) }, icon('gear')));
   if (quick) { document.body.classList.add('quick'); setTitle(t('Quick terminal')); }
   // The system's look changed: the groups that follow it do too.
   dark.addEventListener('change', () => { for (const g of groups()) if (!g.theme || !g.previews) applyGroupTheme(g); });
@@ -4210,6 +4950,11 @@ async function init() {
   // A notification of a tab clicked: the window is up (windows.rs
   // `bring_up`), the tab comes up in it.
   await listen('notice-clicked', ({ tab }) => { const x = terms.find(y => y.uid === tab); if (x) select(x); });
+  await listen('activity', items => { activityAll = items || []; drawActivity(); });
+  await listen('activity-act', a => { const x = a && terms.find(y => y.uid === a.tab); if (x) activityAct(x, a.action, true); });
+  invoke('activity_list').then(items => { activityAll = items || []; drawActivity(); }).catch(() => {});
+  // The panel's ages move on with it.
+  setInterval(() => { reportActivity(); if (showing('activity')) renderSide(); }, 1000);
   await listen('files-renamed', ({ source, from, to }) => previewsRenamed(source, from, to));
   // A theme file written or deleted (the settings window, an editor):
   // the colours read again, the terminals redrawn.
@@ -4223,6 +4968,8 @@ async function init() {
     const x = terms.find(y => y.id === id);
     if (x) termData(x, data); else heldBack(id).data.push(data);
   });
+  // A shell detached or come back to in another window.
+  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); });
   await listen('term-exit', ({ id, code }) => {
     const x = terms.find(y => y.id === id);
     if (x) termExit(x, code); else heldBack(id).exit = code;
@@ -4246,7 +4993,7 @@ async function init() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (!error) start(); });
   // The window coming back to front: the terminal with the keyboard has
   // it again, so a light left for it goes out.
-  window.addEventListener('focus', () => bellSeen(focused && focused.active));
+  window.addEventListener('focus', () => { for (const g of groups()) if (g !== focused) lookedAt(g.active); bellSeen(focused && focused.active); });
   if (keys.MAC) watchFirstClick();
   nativeTabDrops();
   watchWheelChord();
@@ -4257,10 +5004,11 @@ async function init() {
   watchSideHold();
   sideEl.addEventListener('keydown', sideKeys);
   sideEl.addEventListener('focusout', e => { if (sideKbd && !(e.relatedTarget && sideEl.contains(e.relatedTarget)) && e.relatedTarget) leaveSide(false); });
-  sideEl.addEventListener('mousedown', () => { if (sideKbd) { sideKbd = false; sideEl.classList.remove('kbd'); for (const r of sideBody.querySelectorAll('.session.kbd')) r.classList.remove('kbd'); sidePeek = false; } });
+  sideEl.addEventListener('mousedown', () => { if (sideKbd) { sideKbd = false; sideEl.classList.remove('kbd'); for (const r of sideBody.querySelectorAll('.kbd')) r.classList.remove('kbd'); sidePeek = false; sideBack = null; } });
   watchState(applyTerminalSettings);
   watchState(watchStored);
   watchState(watchMaster);
+  watchState(watchHosts);
   // Closing the window with a command running in a tab asks first, the
   // way closing the tab does (Settings).
   let closing = false;
@@ -4279,7 +5027,7 @@ async function init() {
   // is what hangs its terminals up: they are hung up here, and in case
   // this never ran, by the next page's term_reset below.
   window.addEventListener('pagehide', () => {
-    for (const x of terms) if (x.term && !x.ended && x.id !== null) invoke('term_close', { id: x.id }).catch(() => {});
+    for (const x of terms) if (x.term && !x.ended && x.id !== null) invoke('term_close', { id: x.id, leave: true }).catch(() => {});
   });
   restoring = true;
   root = focused = newGroup(quick ? lastTheme() : null);

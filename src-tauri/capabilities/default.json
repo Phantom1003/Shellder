@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What the app's own windows may call",
-  "windows": ["main", "settings", "prompt", "files-*", "console-*", "quick", "termprefs"],
+  "windows": ["main", "prompt", "files-*", "console-*", "quick", "termprefs", "tray"],
   "permissions": [
     "core:default",
     "core:window:allow-close",

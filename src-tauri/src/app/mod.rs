@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod commands;
 pub mod files;
 pub mod model;
@@ -51,7 +52,7 @@ pub fn run(background: bool, login_item: bool) {
             use tauri_plugin_window_state::StateFlags;
             let mut b = tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE - StateFlags::DECORATIONS)
-                .with_denylist(&[windows::PROMPT, windows::QUICK]);
+                .with_denylist(&[windows::PROMPT, windows::QUICK, windows::TRAY]);
             if crate::core::config::get().state_dir_overridden {
                 b = b.with_filename(crate::core::config::path_str(
                     &crate::core::config::get()
@@ -128,9 +129,20 @@ pub fn run(background: bool, login_item: bool) {
             commands::term_type_password,
             commands::term_resize,
             commands::term_close,
+            commands::tray_panel_fit,
+            commands::tray_panel_hide,
+            commands::kept_end,
             commands::term_reset,
             commands::notify,
             commands::notices_seen,
+            commands::host_to_show,
+            commands::settings_page,
+            commands::paste_image,
+            commands::activity_report,
+            commands::activity_list,
+            commands::activity_go,
+            commands::activity_act,
+            commands::activity_next,
             commands::play_sound,
             commands::system_sounds,
             commands::quick_hide,
@@ -215,7 +227,7 @@ pub fn run(background: bool, login_item: bool) {
             // background", as an app that quits with its window must show one.
             let p = prefs::load();
             if !background && !(login_item && p.silent_launch && p.keep_in_background) {
-                windows::show_main(&handle);
+                windows::show_home(&handle);
             }
             Ok(())
         })

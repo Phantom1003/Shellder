@@ -30,6 +30,9 @@ pub struct Prefs {
     /// picture itself; a Linux panel shows it as it is, and a dark panel
     /// needs the light one.
     pub invert_menu_bar_icon: bool,
+    /// How the menu bar item says that tabs wait (`app::tray::Style`):
+    /// "dot", "count" (the default) or "text".
+    pub tray_style: Option<String>,
     /// Start without a window when the login item starts the app.
     pub silent_launch: bool,
     /// Language of the interface, a BCP 47 name with a translation in the
@@ -58,11 +61,19 @@ pub struct Prefs {
     /// this machine without).
     pub quick_console_key: Option<String>,
     pub quick_console_host: Option<String>,
-    /// The quick terminal's size as shares of the screen's width and
-    /// height, as the user last dragged it (the whole width and a third
-    /// of the height without).
+    /// The quick terminal's size as shares of the screen, as the user
+    /// last dragged it: `quick_width` along the edge it lies at and
+    /// `quick_height` out of it (the whole edge and a third of the
+    /// screen without), which are its width and height at the top.
     pub quick_width: Option<f64>,
     pub quick_height: Option<f64>,
+    /// The screen edge the quick terminal comes in from: "bottom",
+    /// "left" or "right" (the top without).
+    pub quick_edge: Option<String>,
+    /// The host of the Console that had the keyboard last: the one the
+    /// app opens on when it has no Console window (this machine without,
+    /// or when the host is gone from the ssh config).
+    pub home_host: Option<String>,
 }
 
 /// How the Console's terminals look and behave. Every field is optional:
@@ -106,8 +117,22 @@ pub struct Terminal {
     pub notifications: Option<bool>,
     /// A sound file a notification comes with; none without.
     pub notice_sound: Option<String>,
+    /// What is told of, kind by kind (`app::model::Notify`): "on" (the
+    /// default), "quiet" (told without the sound) or "off". A command
+    /// that waits for input, one that failed, one that finished after a
+    /// while, the bell, a program's own notification.
+    pub notify_input: Option<String>,
+    pub notify_failed: Option<String>,
+    pub notify_finished: Option<String>,
+    pub notify_bell: Option<String>,
+    pub notify_program: Option<String>,
+    /// How many seconds a command has run for its end to be told, and
+    /// to be listed as ended unseen; ten without.
+    pub long_command: Option<u32>,
     /// Start a shell with the integration (`core::shellint`).
     pub shell_integration: Option<bool>,
+    /// A new shell tab's shell is kept on its host (`core::term::kept`).
+    pub keep_shells: Option<bool>,
     /// Draw with WebGL (off: the DOM renderer, whose letters WebKit
     /// draws itself, crisper than a glyph atlas).
     pub webgl: Option<bool>,

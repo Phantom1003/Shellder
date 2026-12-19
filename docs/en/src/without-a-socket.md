@@ -10,9 +10,9 @@ There is no socket to check, so Shellder takes "Authenticated to host" from ssh'
 
 ## What it cannot do
 
-Such a master cannot serve other ssh commands, Console windows or Files windows: those log in on their own, with Shellder answering the questions. Forwards added in the Tools card or the Console's Ports panel are made on the master's socket, so they need a host connected with one.
+Such a master cannot serve other ssh commands, Console windows or Files windows: those log in on their own, with Shellder answering the questions. Forwards added in the Console's Ports panel are made on the master's socket, so they need a host connected with one.
 
-The host page says which case applies in a [notice card](main-window.md#notice-cards). For a host without a `ControlPath` the card shows the lines to add to your ssh config to give it a socket.
+The host page says which case applies in a [notice card](host-settings.md#notice-cards). For a host without a `ControlPath` the card shows the lines to add to your ssh config to give it a socket.
 
 ## The Files window
 

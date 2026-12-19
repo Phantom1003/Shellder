@@ -1,4 +1,4 @@
-//! The windows: one main window, Settings, the floating prompt window, and
+//! The windows: one Host Settings window, Settings, the floating prompt window, and
 //! one Files window and one Console window per host (a Console window can
 //! be switched to another host, and then shows one its label does not
 //! name: `SHOWING` says which). Also what closing
@@ -13,20 +13,28 @@ use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
+use super::activity;
 use super::model::Model;
 use super::terminals;
+use crate::core::config;
 use crate::core::log;
 use crate::core::prefs;
 use crate::core::ssh;
 
 pub const MAIN: &str = "main";
-pub const SETTINGS: &str = "settings";
 pub const PROMPT: &str = "prompt";
 /// The quick terminal: one window, hidden rather than closed.
 pub const QUICK: &str = "quick";
 /// The Console's settings window: the terminals, the quick terminal, the
 /// themes, the keys.
 pub const TERMPREFS: &str = "termprefs";
+/// The menu bar item's panel: the tabs of every window and the hosts,
+/// under the icon; hidden rather than closed.
+pub const TRAY: &str = "tray";
+/// Its width, and its height until its page has said what it needs.
+const TRAY_PANEL: (f64, f64) = (360.0, 300.0);
+/// The tallest it gets.
+const TRAY_PANEL_TALLEST: f64 = 560.0;
 /// How much of the screen the quick terminal takes until it is dragged.
 const QUICK_WIDTH: f64 = 1.0;
 const QUICK_HEIGHT: f64 = 0.33;
@@ -45,10 +53,6 @@ const MAIN_SIZES: Sizes = Sizes {
     default: (900.0, 560.0),
     min: (720.0, 420.0),
 };
-const SETTINGS_SIZES: Sizes = Sizes {
-    default: (560.0, 640.0),
-    min: (480.0, 320.0),
-};
 const FILES_SIZES: Sizes = Sizes {
     default: (880.0, 540.0),
     min: (800.0, 380.0),
@@ -65,8 +69,6 @@ const TERMPREFS_SIZES: Sizes = Sizes {
 fn sizes_of(label: &str) -> Option<&'static Sizes> {
     if label == MAIN {
         Some(&MAIN_SIZES)
-    } else if label == SETTINGS {
-        Some(&SETTINGS_SIZES)
     } else if label == TERMPREFS {
         Some(&TERMPREFS_SIZES)
     } else if label.starts_with("files-") {
@@ -153,11 +155,12 @@ fn own_windows(app: &AppHandle) -> Vec<WebviewWindow> {
 /// Whether a window other than `except` is still open: on screen, or
 /// minimized to the Dock. A minimized Console or Files window is one the
 /// user means to come back to, so it keeps the app in the Dock (an
-/// accessory app's minimized windows vanish from it) and closing the main
+/// accessory app's minimized windows vanish from it) and closing the Host Settings
 /// window beside it is not closing the last one.
 fn any_open(app: &AppHandle, except: Option<&str>) -> bool {
     own_windows(app).iter().any(|w| {
-        Some(w.label()) != except
+        w.label() != TRAY
+            && Some(w.label()) != except
             && (w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false))
     })
 }
@@ -338,7 +341,11 @@ fn present(app: &AppHandle, w: &WebviewWindow) {
         );
         return;
     }
-    apply_activation_policy(app, true);
+    // The menu bar item's panel is no window of the Dock's: the app
+    // stays what it was.
+    if label != TRAY {
+        apply_activation_policy(app, true);
+    }
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();
@@ -620,6 +627,27 @@ fn build_unpainted(
     let mut b = b
         .visible(shown)
         .initialization_script(format!("window.__SHELLDER_LANG = {lang};"));
+    // An isolated copy's pages keep what they store apart from the user's
+    // app (`config::page_store`): a data store of WebKit's by name on
+    // macOS 14 and later, the one of the binary's name before that, and
+    // a directory in the state directory on Linux. Each call is nothing
+    // on the other platform.
+    let conf = config::get();
+    if conf.state_dir_overridden {
+        let store = config::page_store(&conf.state_dir);
+        b = b
+            .data_store_identifier(store)
+            .data_directory(conf.state_dir.join("pages"));
+        // The name is the store's directory under WebKit's
+        // `WebsiteDataStore`, for whoever clears a test's away.
+        static SAID: Once = Once::new();
+        SAID.call_once(|| {
+            log::info(format!(
+                "the pages' storage is this state directory's own ({})",
+                config::uuid(&store)
+            ))
+        });
+    }
     // A test hook (AGENTS.md, "Isolation hooks"): with SHELLDER_PROBE set
     // to a URL, every page loads `probe.js` from there once it is drawn,
     // so that a script can read the real web view (computed styles, what
@@ -685,16 +713,264 @@ fn show_window<'a>(
     present(app, &w);
 }
 
+/// The Host Settings window: the hosts of the ssh config, each with its page of
+/// connection, credentials and configuration. No longer what the app
+/// opens with (`show_home`): a Console's host menu and the menu bar
+/// menu's host submenus open it.
 pub fn show_main(app: &AppHandle) {
-    show_window(app, MAIN, "cannot open the main window", || {
-        sized(builder(app, MAIN, "index.html", "Shellder"), &MAIN_SIZES).center()
+    show_window(app, MAIN, "cannot open the Host Settings window", || {
+        sized(
+            builder(app, MAIN, "index.html", "Host Settings"),
+            &MAIN_SIZES,
+        )
+        .center()
     });
+}
+
+/// The Host Settings window with `host` selected. Its page may not be there yet
+/// to hear `select-host` (the window is built when first asked for), so
+/// the host is also kept for the page to ask for when it starts
+/// (`take_host_to_show`).
+pub fn show_host(app: &AppHandle, host: &str) {
+    *HOST_TO_SHOW.lock().unwrap_or_else(|e| e.into_inner()) = Some(host.to_string());
+    show_main(app);
+    let _ = app.emit_to(MAIN, "select-host", host);
+}
+
+static HOST_TO_SHOW: Mutex<Option<String>> = Mutex::new(None);
+
+/// The host the Host Settings window was opened for, once.
+pub fn take_host_to_show() -> Option<String> {
+    HOST_TO_SHOW
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+}
+
+/// The Console that had the keyboard last, by label, and the host it
+/// showed then: the window `show_home` brings up, and the host it opens
+/// a Console on when none is left.
+static HOME: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// When the menu bar item's panel was last put away because the
+/// keyboard left it: the click on the item that took the keyboard is
+/// not also the click that opens it again.
+static TRAY_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
+const TRAY_SAME_CLICK: Duration = Duration::from_millis(300);
+/// The application in front (its pid) when the panel came over it, ours
+/// not being active then: made active again when the panel is put away
+/// with the keyboard, as for the quick terminal (`hide_quick`).
+static TRAY_OVER: Mutex<Option<i32>> = Mutex::new(None);
+
+/// The menu bar item's panel, the page `traypanel.html`: shown under
+/// the item (`under`, the middle of its lower edge in physical pixels;
+/// at the pointer without, which is the menu's item on a panel that
+/// reports no click), put away when it is there. No Dock tile comes
+/// with it, and it goes with the keyboard.
+pub fn toggle_tray_panel(app: &AppHandle, under: Option<(f64, f64)>) {
+    let open = app.get_webview_window(TRAY);
+    if open
+        .as_ref()
+        .is_some_and(|w| w.is_visible().unwrap_or(false))
+    {
+        hide_tray_panel(app, true);
+        return;
+    }
+    let same_click = TRAY_HIDDEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|t| t.elapsed() < TRAY_SAME_CLICK);
+    if same_click {
+        return;
+    }
+    let w = match open {
+        Some(w) => w,
+        None => {
+            let b = WebviewWindowBuilder::new(app, TRAY, WebviewUrl::App("traypanel.html".into()))
+                .title("Shellder")
+                .decorations(false)
+                .resizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .visible_on_all_workspaces(true)
+                .inner_size(TRAY_PANEL.0, TRAY_PANEL.1);
+            match build(b) {
+                Ok(w) => w,
+                Err(e) => {
+                    log::error(format!("cannot open the menu bar item's panel: {e}"));
+                    return;
+                }
+            }
+        }
+    };
+    let at = under.or_else(|| app.cursor_position().ok().map(|p| (p.x, p.y)));
+    if let Some((x, y)) = at {
+        place_tray_panel(app, &w, x, y);
+    }
+    *TRAY_OVER.lock().unwrap_or_else(|e| e.into_inner()) =
+        if app_active() { None } else { app_in_front() };
+    present(app, &w);
+}
+
+/// Under the point, centred on it, and inside its screen: a panel at
+/// the screen's foot has the window above the point.
+fn place_tray_panel(app: &AppHandle, w: &WebviewWindow, x: f64, y: f64) {
+    let Some(screen) = app
+        .monitor_from_point(x, y)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())
+    else {
+        return;
+    };
+    let size = w
+        .outer_size()
+        .map(|s| (f64::from(s.width), f64::from(s.height)))
+        .unwrap_or((
+            TRAY_PANEL.0 * screen.scale_factor(),
+            TRAY_PANEL.1 * screen.scale_factor(),
+        ));
+    let (left, top) = tray_panel_at(
+        (x, y),
+        size,
+        (
+            f64::from(screen.position().x),
+            f64::from(screen.position().y),
+            f64::from(screen.size().width),
+            f64::from(screen.size().height),
+        ),
+        4.0 * screen.scale_factor(),
+    );
+    let _ = w.set_position(tauri::PhysicalPosition::new(left, top));
+}
+
+/// Where a panel of `size` goes for the point `at` on the screen
+/// `(x, y, width, height)`: centred under it with `gap` between, kept
+/// `gap` inside the screen's sides, and above the point when it would
+/// run off the screen's foot.
+fn tray_panel_at(
+    at: (f64, f64),
+    size: (f64, f64),
+    screen: (f64, f64, f64, f64),
+    gap: f64,
+) -> (i32, i32) {
+    let (sx, sy, sw, sh) = screen;
+    let left = (at.0 - size.0 / 2.0)
+        .min(sx + sw - size.0 - gap)
+        .max(sx + gap);
+    let mut top = at.1 + gap;
+    if top + size.1 > sy + sh {
+        top = (at.1 - gap - size.1).max(sy);
+    }
+    (left.round() as i32, top.round() as i32)
+}
+
+/// The panel as tall as its page needs (`height`, in points), no taller
+/// than [`TRAY_PANEL_TALLEST`].
+pub fn fit_tray_panel(app: &AppHandle, height: f64) {
+    if let Some(w) = app.get_webview_window(TRAY) {
+        let h = height.clamp(80.0, TRAY_PANEL_TALLEST);
+        let _ = w.set_size(tauri::LogicalSize::new(TRAY_PANEL.0, h));
+    }
+}
+
+/// The panel away. `by_key` when it goes while it has the keyboard (Esc,
+/// the item clicked again, a row chosen): the application it came over
+/// is made active first, or AppKit would bring a Console forward over
+/// it. Without, the keyboard has left it already.
+pub fn hide_tray_panel(app: &AppHandle, by_key: bool) {
+    let Some(w) = app.get_webview_window(TRAY) else {
+        return;
+    };
+    unwant(TRAY);
+    if !w.is_visible().unwrap_or(false) {
+        return;
+    }
+    let over = TRAY_OVER.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if by_key {
+        if let Some(pid) = over {
+            activate_app(pid);
+        }
+    } else {
+        *TRAY_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+    let _ = w.hide();
+}
+
+/// A Console window got the keyboard, or the one that has it was
+/// switched to another host: it is the app's home from now on, and its
+/// host is kept in the prefs for the next launch.
+fn home_is(label: &str) {
+    if !label.starts_with("console-") {
+        return;
+    }
+    let Some(host) = showing(|m| m.get(label).cloned()) else {
+        return;
+    };
+    let mut home = HOME.lock().unwrap_or_else(|e| e.into_inner());
+    let known = home.as_ref().is_some_and(|(_, h)| *h == host);
+    *home = Some((label.to_string(), host.clone()));
+    drop(home);
+    if !known {
+        // A file written: off the thread the window's events come on.
+        std::thread::spawn(move || {
+            if prefs::load().home_host.as_deref() != Some(host.as_str()) {
+                if let Err(e) = prefs::update(|p| p.home_host = Some(host)) {
+                    log::warn(format!("cannot keep the Console's host: {e}"));
+                }
+            }
+        });
+    }
+}
+
+/// The host a first Console opens on: the one kept from the last run
+/// while the ssh config still has it, this machine otherwise.
+fn home_host(kept: Option<String>, hosts: &[String]) -> String {
+    match kept {
+        Some(h) if ssh::is_local(&h) || hosts.contains(&h) => h,
+        _ => ssh::LOCAL.to_string(),
+    }
+}
+
+/// The Console window that is the app's home: the one that had the
+/// keyboard last, or any other while that one is gone.
+fn home_window(app: &AppHandle) -> Option<WebviewWindow> {
+    let last = HOME
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|(l, _)| l.clone());
+    last.and_then(|l| app.get_webview_window(&l)).or_else(|| {
+        let mut all: Vec<_> = own_windows(app)
+            .into_iter()
+            .filter(|w| w.label().starts_with("console-"))
+            .collect();
+        all.sort_by(|a, b| a.label().cmp(b.label()));
+        all.into_iter().next()
+    })
+}
+
+/// What the app opens with (a launch, the Dock tile, the menu bar icon,
+/// *Open Shellder*): a Console. The one that had the keyboard last when
+/// there is one, else a new one on the host of the last run's, this
+/// machine the first time. The hosts' switches are in its host menu; the
+/// Host Settings window is opened from there.
+pub fn show_home(app: &AppHandle) {
+    if let Some(w) = home_window(app) {
+        present(app, &w);
+        return;
+    }
+    let hosts: Vec<String> = app
+        .try_state::<Arc<Model>>()
+        .map(|m| m.snapshot().hosts.into_iter().map(|h| h.alias).collect())
+        .unwrap_or_default();
+    show_console(app, &home_host(prefs::load().home_host, &hosts));
 }
 
 /// A click on the Dock tile, or the bundle launched again: a window on
 /// screen needs nothing; a window minimized to the Dock (a Console, say)
-/// comes back out, not the main window beside it; only an app with no
-/// window open gets its main window.
+/// comes back out, no other beside it; only an app with no window open
+/// gets its home, a Console.
 pub fn reopen(app: &AppHandle) {
     let open = own_windows(app);
     if open.iter().any(|w| w.is_visible().unwrap_or(false)) {
@@ -704,14 +980,16 @@ pub fn reopen(app: &AppHandle) {
         present(app, w);
         return;
     }
-    show_main(app);
+    show_home(app);
 }
 
-/// The menu bar icon: bring the window up, or put it away when it is
+/// The menu bar icon: bring the Console up, or put it away when it is
 /// already in front. Away means what closing it means (background or
-/// quit, per Settings), except that a click never quits: it hides.
-pub fn toggle_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(MAIN) {
+/// quit, per Settings), except that a click never quits and closes no
+/// tab: the window is hidden, its terminals going on, and the next
+/// click brings it back.
+pub fn toggle_home(app: &AppHandle) {
+    if let Some(w) = home_window(app) {
         if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
             let _ = w.hide();
             if !any_open(app, None) {
@@ -720,34 +998,38 @@ pub fn toggle_main(app: &AppHandle) {
             return;
         }
     }
-    show_main(app);
+    show_home(app);
 }
 
-pub fn show_settings(app: &AppHandle) {
-    show_window(app, SETTINGS, "cannot open the settings window", || {
+/// The Settings window, one for the app: its own settings (General,
+/// Connections) and the Console's (the terminals' look and manners, the
+/// quick terminal, the theme files, the keys), a page each. With `page`
+/// it comes up on that page, on the one it showed last without. The
+/// window's page may not exist yet to hear `settings-page` (the window is
+/// built when first asked for), so the page is also kept for it to ask
+/// for when it starts (`take_settings_page`).
+pub fn show_settings(app: &AppHandle, page: Option<&str>) {
+    *SETTINGS_PAGE.lock().unwrap_or_else(|e| e.into_inner()) = page.map(str::to_string);
+    if let Some(page) = page {
+        let _ = app.emit_to(TERMPREFS, "settings-page", page);
+    }
+    show_window(app, TERMPREFS, "cannot open the settings window", || {
         sized(
-            builder(app, SETTINGS, "settings.html", "Shellder Settings"),
-            &SETTINGS_SIZES,
+            builder(app, TERMPREFS, "consoleprefs.html", "Shellder Settings"),
+            &TERMPREFS_SIZES,
         )
         .center()
     });
 }
 
-/// The Console's settings window: the terminals' look and manners, the
-/// quick terminal, the theme files, the keys.
-pub fn show_console_settings(app: &AppHandle) {
-    show_window(
-        app,
-        TERMPREFS,
-        "cannot open the Console settings window",
-        || {
-            sized(
-                builder(app, TERMPREFS, "consoleprefs.html", "Console Settings"),
-                &TERMPREFS_SIZES,
-            )
-            .center()
-        },
-    );
+static SETTINGS_PAGE: Mutex<Option<String>> = Mutex::new(None);
+
+/// The page the Settings window was last opened for, once.
+pub fn take_settings_page() -> Option<String> {
+    SETTINGS_PAGE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
 }
 
 /// The Files window of one host: its tree next to this machine's.
@@ -1130,8 +1412,9 @@ fn place(w: &WebviewWindow, r: Rect) {
 /// The quick terminal (the key in Settings, from any application): a
 /// window with nothing but a shell on `host` (the Console page in its
 /// quick mode: no bar, no column, no tab row), without decorations,
-/// over every other window, as wide as the screen the pointer is on and
-/// a third of its height, dropped in from its top edge; the key again,
+/// over every other window, as long as an edge of the screen the pointer
+/// is on and a third of the screen deep, slid in from that edge (the
+/// top, or the one chosen in Settings: `Edge`); the key again,
 /// Esc at the prompt or the keyboard going elsewhere take it away, and
 /// the shell lives on, hidden, for the next time. Built once; a change
 /// of host in Settings replaces it.
@@ -1161,8 +1444,10 @@ pub fn toggle_quick_terminal(app: &AppHandle, host: &str) {
     // view goes into the window), and an app made active has AppKit
     // key the window of its that had the keyboard last, a Console, and
     // bring it forward: over the application the quick terminal was
-    // called up over. So the window is built shown and key, just above
-    // the screen's top edge where nothing of it is seen, and that
+    // called up over. So the window is built shown and key, just past
+    // the screen's edge where nothing of it is seen (or where it will
+    // lie, when another screen is past that edge: unpainted, it shows
+    // nothing there either until its page has drawn), and that
     // activation finds it the key window and moves nothing else. The
     // application in front is noted before that, for `hide_quick` to
     // give the keyboard back to.
@@ -1182,10 +1467,7 @@ pub fn toggle_quick_terminal(app: &AppHandle, host: &str) {
     if let Some(p) = &place {
         b = b
             .inner_size(p.width as f64 / p.scale, p.height as f64 / p.scale)
-            .position(
-                p.x as f64 / p.scale,
-                (p.top - p.height as i32) as f64 / p.scale,
-            );
+            .position(p.away.0 as f64 / p.scale, p.away.1 as f64 / p.scale);
     }
     match build_unpainted(glass(b), place.is_some()) {
         Ok(w) => {
@@ -1198,13 +1480,145 @@ pub fn toggle_quick_terminal(app: &AppHandle, host: &str) {
     }
 }
 
+/// The screen edge the quick terminal comes in from and lies along
+/// (`quick_edge` in the prefs: the top without).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    pub fn of(name: Option<&str>) -> Edge {
+        match name {
+            Some("bottom") => Edge::Bottom,
+            Some("left") => Edge::Left,
+            Some("right") => Edge::Right,
+            _ => Edge::Top,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Edge::Top => "top",
+            Edge::Bottom => "bottom",
+            Edge::Left => "left",
+            Edge::Right => "right",
+        }
+    }
+
+    /// Along the screen's width (the top and the bottom) or its height.
+    fn level(self) -> bool {
+        matches!(self, Edge::Top | Edge::Bottom)
+    }
+}
+
+/// A rectangle of the desktop, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Area {
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+}
+
+impl Area {
+    fn of(position: &tauri::PhysicalPosition<i32>, size: &tauri::PhysicalSize<u32>) -> Area {
+        Area {
+            x: position.x,
+            y: position.y,
+            w: size.width,
+            h: size.height,
+        }
+    }
+
+    fn meets(&self, o: &Area) -> bool {
+        self.x < o.x + o.w as i32
+            && o.x < self.x + self.w as i32
+            && self.y < o.y + o.h as i32
+            && o.y < self.y + self.h as i32
+    }
+}
+
+/// The quick terminal's size from its two shares: `along` its edge and
+/// `deep` out of it, of the room `work` (the prefs' `quick_width` and
+/// `quick_height`, which are the window's width and height along the
+/// top or the bottom, and the other way round along a side: a third of
+/// the screen deep and the whole edge long, whichever edge).
+fn quick_size(edge: Edge, work: Area, along: f64, deep: f64) -> (u32, u32) {
+    let along = along.clamp(0.2, 1.0);
+    let deep = deep.clamp(0.1, 1.0);
+    if edge.level() {
+        (
+            (work.w as f64 * along) as u32,
+            (work.h as f64 * deep) as u32,
+        )
+    } else {
+        (
+            (work.w as f64 * deep) as u32,
+            (work.h as f64 * along) as u32,
+        )
+    }
+}
+
+/// Where a quick terminal of that size lies: against its edge of the
+/// room `work` (the screen without the menu bar and the Dock), centred
+/// along it.
+fn quick_rest(edge: Edge, work: Area, (w, h): (u32, u32)) -> (i32, i32) {
+    let mid_x = work.x + (work.w.saturating_sub(w) / 2) as i32;
+    let mid_y = work.y + (work.h.saturating_sub(h) / 2) as i32;
+    match edge {
+        Edge::Top => (mid_x, work.y),
+        Edge::Bottom => (mid_x, work.y + work.h as i32 - h as i32),
+        Edge::Left => (work.x, mid_y),
+        Edge::Right => (work.x + work.w as i32 - w as i32, mid_y),
+    }
+}
+
+/// Where it waits before it slides in, nothing of it seen: above the
+/// room's top, under the menu bar, which is drawn over it; past the
+/// whole screen's edge on the other sides, the Dock not being as long
+/// as its edge. With another screen there it would be seen on that one,
+/// and slide across it: then it waits where it lies, and comes without
+/// a slide.
+fn quick_away(
+    edge: Edge,
+    work: Area,
+    screen: Area,
+    (w, h): (u32, u32),
+    others: &[Area],
+) -> (i32, i32) {
+    let (x, y) = quick_rest(edge, work, (w, h));
+    let away = match edge {
+        Edge::Top => (x, work.y - h as i32),
+        Edge::Bottom => (x, screen.y + screen.h as i32),
+        Edge::Left => (screen.x - w as i32, y),
+        Edge::Right => (screen.x + screen.w as i32, y),
+    };
+    let there = Area {
+        x: away.0,
+        y: away.1,
+        w,
+        h,
+    };
+    if others.iter().any(|o| there.meets(o)) {
+        (x, y)
+    } else {
+        away
+    }
+}
+
 /// Where the quick terminal goes: on the screen the pointer is on, along
-/// its top edge and centred, the size it was last dragged to (as shares
-/// of the screen, so another screen gets the same look). In the screen's
-/// pixels, with its scale for a builder's points.
+/// the edge chosen (the top without) and centred, the size it was last
+/// dragged to (as shares of the screen, so another screen gets the same
+/// look); `away` is where it slides in from. In the screen's pixels,
+/// with its scale for a builder's points.
 struct QuickPlace {
     x: i32,
-    top: i32,
+    y: i32,
+    away: (i32, i32),
     width: u32,
     height: u32,
     scale: f64,
@@ -1217,22 +1631,36 @@ fn quick_place(app: &AppHandle) -> Option<QuickPlace> {
         .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten())?;
     let area = m.work_area();
+    let work = Area::of(&area.position, &area.size);
+    let screen = Area::of(m.position(), m.size());
+    let others: Vec<Area> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|o| Area::of(o.position(), o.size()))
+        .filter(|o| *o != screen)
+        .collect();
     let p = prefs::load();
-    let wf = p.quick_width.unwrap_or(QUICK_WIDTH).clamp(0.2, 1.0);
-    let hf = p.quick_height.unwrap_or(QUICK_HEIGHT).clamp(0.1, 1.0);
-    let width = (area.size.width as f64 * wf) as u32;
-    let height = (area.size.height as f64 * hf) as u32;
+    let edge = Edge::of(p.quick_edge.as_deref());
+    let size = quick_size(
+        edge,
+        work,
+        p.quick_width.unwrap_or(QUICK_WIDTH),
+        p.quick_height.unwrap_or(QUICK_HEIGHT),
+    );
+    let (x, y) = quick_rest(edge, work, size);
     Some(QuickPlace {
-        x: area.position.x + (area.size.width.saturating_sub(width) / 2) as i32,
-        top: area.position.y,
-        width,
-        height,
+        x,
+        y,
+        away: quick_away(edge, work, screen, size, &others),
+        width: size.0,
+        height: size.1,
         scale: m.scale_factor(),
     })
 }
 
-/// The quick terminal where `quick_place` puts it: placed just above the
-/// screen's edge, shown, and slid down over a moment (`slide_quick`, once
+/// The quick terminal where `quick_place` puts it: placed just past the
+/// screen's edge, shown, and slid in over a moment (`slide_quick`, once
 /// its page has drawn itself when the window is new).
 fn drop_quick(app: &AppHandle, w: &WebviewWindow) {
     // Coming over another application: that one has the keyboard back
@@ -1251,20 +1679,20 @@ fn drop_quick(app: &AppHandle, w: &WebviewWindow) {
     // sends arrives later, and is not the user's drag.
     QUICK_PLACING.store(true, std::sync::atomic::Ordering::SeqCst);
     let _ = w.set_size(tauri::PhysicalSize::new(p.width, p.height));
-    let _ = w.set_position(tauri::PhysicalPosition::new(p.x, p.top - p.height as i32));
-    *QUICK_SLIDE.lock().unwrap_or_else(|e| e.into_inner()) = Some((p.x, p.top, p.height));
+    let _ = w.set_position(tauri::PhysicalPosition::new(p.away.0, p.away.1));
+    *QUICK_SLIDE.lock().unwrap_or_else(|e| e.into_inner()) = Some((p.away, (p.x, p.y)));
     present(app, w);
 }
 
 /// The slide `drop_quick` left for `present` to run as the window comes
-/// on screen: its x, the screen's top and its height.
-static QUICK_SLIDE: Mutex<Option<(i32, i32, u32)>> = Mutex::new(None);
+/// on screen: from where it waits to where it lies.
+type Slide = ((i32, i32), (i32, i32));
+static QUICK_SLIDE: Mutex<Option<Slide>> = Mutex::new(None);
 
-/// The slide: a few steps down over about a tenth of a second, from above
-/// the screen's edge to along it.
+/// The slide: a few steps over about a tenth of a second, from past the
+/// screen's edge to along it.
 fn slide_quick(app: &AppHandle) {
-    let Some((x, top, height)) = QUICK_SLIDE.lock().unwrap_or_else(|e| e.into_inner()).take()
-    else {
+    let Some((from, to)) = QUICK_SLIDE.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         return;
     };
     let app = app.clone();
@@ -1273,7 +1701,8 @@ fn slide_quick(app: &AppHandle) {
         for i in 1..=STEPS {
             std::thread::sleep(std::time::Duration::from_millis(14));
             let a = app.clone();
-            let y = top - (height as i32 * (STEPS - i)) / STEPS;
+            let x = to.0 - ((to.0 - from.0) * (STEPS - i)) / STEPS;
+            let y = to.1 - ((to.1 - from.1) * (STEPS - i)) / STEPS;
             let _ = app.run_on_main_thread(move || {
                 if let Some(w) = a.get_webview_window(QUICK) {
                     let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
@@ -1293,9 +1722,10 @@ static QUICK_PLACING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// that changes nothing writes nothing.
 static QUICK_SAVED: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 
-/// The user dragged the quick terminal's edge: it stays centred along
-/// the top of its screen (both sides move at once), and its size is
-/// remembered as shares of the screen, once the drag has rested.
+/// The user dragged the quick terminal's edge: it stays against its
+/// edge of the screen and centred along it (both sides move at once),
+/// and its size is remembered as shares of the screen, once the drag has
+/// rested.
 fn quick_resized(window: &tauri::Window, size: tauri::PhysicalSize<u32>) {
     if QUICK_PLACING.load(std::sync::atomic::Ordering::SeqCst)
         || !window.is_visible().unwrap_or(false)
@@ -1305,13 +1735,26 @@ fn quick_resized(window: &tauri::Window, size: tauri::PhysicalSize<u32>) {
     let Ok(Some(m)) = window.current_monitor() else {
         return;
     };
-    let area = *m.work_area();
-    let x = area.position.x + (area.size.width.saturating_sub(size.width) / 2) as i32;
-    let _ = window.set_position(tauri::PhysicalPosition::new(x, area.position.y));
-    let wf =
-        ((size.width as f64 / area.size.width as f64).clamp(0.2, 1.0) * 1000.0).round() / 1000.0;
-    let hf =
-        ((size.height as f64 / area.size.height as f64).clamp(0.1, 1.0) * 1000.0).round() / 1000.0;
+    let area = m.work_area();
+    let work = Area::of(&area.position, &area.size);
+    let edge = Edge::of(prefs::load().quick_edge.as_deref());
+    let (x, y) = quick_rest(edge, work, (size.width, size.height));
+    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    let share = |part: u32, whole: u32, least: f64| {
+        ((part as f64 / whole.max(1) as f64).clamp(least, 1.0) * 1000.0).round() / 1000.0
+    };
+    // Along the edge, then out of it (`quick_size`).
+    let (wf, hf) = if edge.level() {
+        (
+            share(size.width, work.w, 0.2),
+            share(size.height, work.h, 0.1),
+        )
+    } else {
+        (
+            share(size.height, work.h, 0.2),
+            share(size.width, work.w, 0.1),
+        )
+    };
     {
         let mut saved = QUICK_SAVED.lock().unwrap_or_else(|e| e.into_inner());
         if saved.is_none() {
@@ -1402,7 +1845,7 @@ const QUICK_LET_GO: Duration = Duration::from_millis(300);
 /// The quick terminal away (its shell kept). Going with the keyboard
 /// (Esc, the key, ⌘W), the active app is ours: a window of an active
 /// app put away has AppKit give the keyboard to another of its windows
-/// and bring that one forward, the main window over the application the
+/// and bring that one forward, the Host Settings window over the application the
 /// quick terminal came over. So that application is made active first,
 /// and the window put away once ours has let go.
 pub fn hide_quick(app: &AppHandle) {
@@ -1524,6 +1967,9 @@ pub fn switch_console(app: &AppHandle, label: &str, host: &str) {
         return;
     }
     showing(|m| m.insert(label.to_string(), host.to_string()));
+    if w.is_focused().unwrap_or(false) {
+        home_is(label);
+    }
     let _ = w.set_title(console_title(host));
     // The page switches in place: its tabs stay, each on the host it
     // runs on (`term_open` takes the host), the column reads the new one.
@@ -1567,7 +2013,7 @@ fn urlencode(s: &str) -> String {
 }
 
 /// The floating prompt window: shown while a question waits, put away when
-/// none does. It works before the main window exists and while it is closed.
+/// none does. It works before the Host Settings window exists and while it is closed.
 /// The prompt window, for the question at the head of the queue, or
 /// hidden when there is none. Its title says who asks: ssh, logging in,
 /// or the host, for an action of the Console (`PromptView::about`).
@@ -1649,6 +2095,7 @@ pub fn on_window_event(model: &Arc<Model>, window: &tauri::Window, event: &Windo
             forget(&label);
             if label.starts_with("console-") || label == QUICK {
                 terminals::close_window(&label);
+                activity::forget(window.app_handle(), &label);
             }
             if label != MAIN {
                 last_gone(model, window.app_handle(), None);
@@ -1666,7 +2113,14 @@ pub fn on_window_event(model: &Arc<Model>, window: &tauri::Window, event: &Windo
         WindowEvent::Focused(false) if window.label() == QUICK => {
             quick_unfocused(window.app_handle())
         }
-        WindowEvent::Focused(true) if window.label() != QUICK && window.label() != PROMPT => {
+        // So does the menu bar item's panel.
+        WindowEvent::Focused(false) if window.label() == TRAY => {
+            hide_tray_panel(window.app_handle(), false)
+        }
+        WindowEvent::Focused(true)
+            if window.label() != QUICK && window.label() != PROMPT && window.label() != TRAY =>
+        {
+            home_is(window.label());
             quick_keeps_keyboard(window.app_handle())
         }
         // The page follows the appearance by itself; the window behind it
@@ -1684,8 +2138,13 @@ pub fn on_window_event(model: &Arc<Model>, window: &tauri::Window, event: &Windo
             api.prevent_close();
             return;
         }
+        if label == TRAY {
+            api.prevent_close();
+            hide_tray_panel(app, true);
+            return;
+        }
         if label == MAIN {
-            // The main window is kept (hidden) so its state survives.
+            // The Host Settings window is kept (hidden) so its state survives.
             api.prevent_close();
             let _ = window.hide();
             last_gone(model, app, Some(&label));
@@ -1720,6 +2179,46 @@ pub fn quit(model: &Arc<Model>, app: &AppHandle) {
         model.shutdown();
         app.exit(0);
     });
+}
+
+#[cfg(test)]
+mod tray_panel_tests {
+    use super::tray_panel_at;
+
+    const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 1440.0, 900.0);
+
+    #[test]
+    fn the_panel_hangs_under_the_item_and_stays_on_its_screen() {
+        // Centred under the point, a gap below it.
+        assert_eq!(
+            tray_panel_at((700.0, 24.0), (360.0, 300.0), SCREEN, 4.0),
+            (520, 28)
+        );
+        // An item near the right edge: the panel is kept inside.
+        assert_eq!(
+            tray_panel_at((1400.0, 24.0), (360.0, 300.0), SCREEN, 4.0),
+            (1076, 28)
+        );
+        assert_eq!(
+            tray_panel_at((10.0, 24.0), (360.0, 300.0), SCREEN, 4.0),
+            (4, 28)
+        );
+        // A panel at the screen's foot: the window is above the point.
+        assert_eq!(
+            tray_panel_at((700.0, 880.0), (360.0, 300.0), SCREEN, 4.0),
+            (520, 576)
+        );
+        // A screen that does not begin at the origin.
+        assert_eq!(
+            tray_panel_at(
+                (1500.0, 24.0),
+                (360.0, 300.0),
+                (1440.0, 0.0, 1920.0, 1080.0),
+                4.0
+            ),
+            (1444, 28)
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1763,6 +2262,110 @@ mod timer_tests {
         });
         std::thread::sleep(Duration::from_millis(800));
         assert_eq!(ran.load(Ordering::SeqCst), 10);
+    }
+}
+
+#[cfg(test)]
+mod quick_tests {
+    use super::{quick_away, quick_rest, quick_size, Area, Edge};
+
+    // A screen of 2000 by 1200 at (100, 50), a menu bar of 50 on top and
+    // a Dock of 100 at the bottom.
+    const SCREEN: Area = Area {
+        x: 100,
+        y: 50,
+        w: 2000,
+        h: 1200,
+    };
+    const WORK: Area = Area {
+        x: 100,
+        y: 100,
+        w: 2000,
+        h: 1050,
+    };
+
+    #[test]
+    fn the_top_is_the_edge_unless_another_is_named() {
+        assert_eq!(Edge::of(None), Edge::Top);
+        assert_eq!(Edge::of(Some("sideways")), Edge::Top);
+        for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            assert_eq!(Edge::of(Some(e.name())), e);
+        }
+    }
+
+    #[test]
+    fn the_shares_are_along_the_edge_and_out_of_it() {
+        // The whole edge and a third of the screen, whichever edge.
+        assert_eq!(quick_size(Edge::Top, WORK, 1.0, 0.4), (2000, 420));
+        assert_eq!(quick_size(Edge::Bottom, WORK, 0.5, 0.4), (1000, 420));
+        assert_eq!(quick_size(Edge::Left, WORK, 1.0, 0.4), (800, 1050));
+        assert_eq!(quick_size(Edge::Right, WORK, 0.5, 0.4), (800, 525));
+        // Never smaller than a fifth of the edge and a tenth of the
+        // screen, never larger than the room.
+        assert_eq!(quick_size(Edge::Top, WORK, 0.0, 0.0), (400, 105));
+        assert_eq!(quick_size(Edge::Left, WORK, 7.0, 7.0), (2000, 1050));
+    }
+
+    #[test]
+    fn it_lies_against_its_edge_centred_along_it() {
+        let size = (1000, 400);
+        assert_eq!(quick_rest(Edge::Top, WORK, size), (600, 100));
+        assert_eq!(quick_rest(Edge::Bottom, WORK, size), (600, 750));
+        assert_eq!(quick_rest(Edge::Left, WORK, size), (100, 425));
+        assert_eq!(quick_rest(Edge::Right, WORK, size), (1100, 425));
+    }
+
+    #[test]
+    fn it_waits_where_nothing_of_it_is_seen() {
+        let size = (1000, 400);
+        // Above the room's top, as before there were other edges: under
+        // the menu bar.
+        assert_eq!(quick_away(Edge::Top, WORK, SCREEN, size, &[]), (600, -300));
+        // Past the screen's own edge elsewhere, the Dock's strip too.
+        assert_eq!(
+            quick_away(Edge::Bottom, WORK, SCREEN, size, &[]),
+            (600, 1250)
+        );
+        assert_eq!(quick_away(Edge::Left, WORK, SCREEN, size, &[]), (-900, 425));
+        assert_eq!(
+            quick_away(Edge::Right, WORK, SCREEN, size, &[]),
+            (2100, 425)
+        );
+    }
+
+    #[test]
+    fn with_another_screen_past_the_edge_it_waits_where_it_lies() {
+        let size = (1000, 400);
+        let right = Area {
+            x: 2100,
+            y: 50,
+            w: 1920,
+            h: 1080,
+        };
+        assert_eq!(
+            quick_away(Edge::Right, WORK, SCREEN, size, &[right]),
+            quick_rest(Edge::Right, WORK, size)
+        );
+        // That screen is nothing to the other edges.
+        assert_eq!(
+            quick_away(Edge::Left, WORK, SCREEN, size, &[right]),
+            (-900, 425)
+        );
+        assert_eq!(
+            quick_away(Edge::Top, WORK, SCREEN, size, &[right]),
+            (600, -300)
+        );
+        // One that only touches the place it waits at is not in the way.
+        let below_left = Area {
+            x: -1900,
+            y: 1250,
+            w: 2000,
+            h: 1000,
+        };
+        assert_eq!(
+            quick_away(Edge::Left, WORK, SCREEN, size, &[below_left]),
+            (-900, 425)
+        );
     }
 }
 
@@ -1813,5 +2416,27 @@ mod snap_tests {
         assert_eq!(next_screen(&main, &[main], 1), None);
         assert_eq!(next_screen(&main, &[main, left], -1), Some(left));
         assert_eq!(next_screen(&main, &[main, left], 1), Some(left));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_console_opens_on_the_host_of_the_last_run() {
+        let hosts = vec!["web".to_string(), "db".to_string()];
+        assert_eq!(home_host(Some("db".into()), &hosts), "db");
+        // This machine is no host of the ssh config and needs none.
+        assert_eq!(home_host(Some(ssh::LOCAL.into()), &hosts), ssh::LOCAL);
+        assert_eq!(home_host(Some(ssh::LOCAL.into()), &[]), ssh::LOCAL);
+    }
+
+    #[test]
+    fn a_host_gone_from_the_config_is_this_machine() {
+        let hosts = vec!["web".to_string()];
+        assert_eq!(home_host(Some("db".into()), &hosts), ssh::LOCAL);
+        assert_eq!(home_host(None, &hosts), ssh::LOCAL);
+        assert_eq!(home_host(None, &[]), ssh::LOCAL);
     }
 }

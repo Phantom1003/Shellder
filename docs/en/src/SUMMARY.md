@@ -7,9 +7,9 @@
 - [Principles](principles.md)
 - [Terms](terms.md)
 
-# The main window
+# The Host Settings window
 
-- [The main window](main-window.md)
+- [The Host Settings window](host-settings.md)
 - [The switch and the lock](switch-and-lock.md)
 - [Jump hosts](jump-hosts.md)
 - [Without a socket](without-a-socket.md)
@@ -26,7 +26,7 @@
 - [Tabs and groups](console-tabs.md)
 - [The terminals](console-terminals.md)
 - [The host wheel, immersive mode and the quick terminal](console-window.md)
-- [Console settings](console-settings.md)
+- [Terminal settings](console-settings.md)
 - [Keys](keys.md)
 
 # The Files window

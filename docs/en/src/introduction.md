@@ -10,14 +10,14 @@ When a master has to be established again, Shellder answers the questions
 itself from your keychain, TOTP codes included, and asks you only what it
 cannot answer, such as an unknown host key.
 
-![The main window: the host list with a switch and a lock per host, and the selected host's page](../images/en/main-window.png)
+![The Host Settings window: the host list with a switch and a lock per host, and the selected host's page](../images/en/host-settings.png)
 
 ## Where to go from here
 
 * [Principles](principles.md): what Shellder does and does not touch.
 * [Terms](terms.md): the name of every part of the windows. The other
   pages use these names and no others.
-* [The main window](main-window.md), with [the switch and the
+* [The Host Settings window](host-settings.md), with [the switch and the
   lock](switch-and-lock.md): the hosts and their connections.
 * [The Console](console.md): a host's readings, files, sessions and
   terminals in one window.

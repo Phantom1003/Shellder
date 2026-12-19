@@ -3938,6 +3938,7 @@ dependencies = [
  "keyring",
  "libc",
  "objc2",
+ "png 0.17.16",
  "regex",
  "security-framework-sys",
  "serde",

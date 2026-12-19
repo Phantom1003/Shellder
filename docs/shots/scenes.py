@@ -145,10 +145,10 @@ SPLIT = """
 """
 
 MAIN = {
-    "name": "main-window",
+    "name": "host-settings",
     "page": "index.html",
     "size": (900, 820),
-    "alt": ("The main window", "主窗口"),
+    "alt": ("The Host Settings window", "主机设置窗口"),
     "setup": """
         click($('.host-row[data-alias="gpu-box"]'));
         await sleep(300);
@@ -165,27 +165,26 @@ MAIN = {
         ("connection card", "$('#detail .card')", "tl"),
         ("status line", "$('#detail .status-text')", "mr"),
         ("connection buttons", "$('#detail .controls')", "bl"),
-        ("Tools card", "titled('#detail', 0)", "tl"),
-        ("Credentials card", "titled('#detail', 1)", "tl"),
-        ("Configuration card", "titled('#detail', 2)", "tl"),
+        ("Credentials card", "titled('#detail', 0)", "tl"),
+        ("Configuration card", "titled('#detail', 1)", "tl"),
         ("log panel", "$('#log-area')", "tl"),
     ],
 }
 
 SETTINGS = {
     "name": "settings",
-    "page": "settings.html",
-    "label": "settings",
-    "size": (560, 1180),
-    "alt": ("The Settings window", "设置窗口"),
+    "page": "consoleprefs.html",
+    "label": "termprefs",
+    "size": (620, 730),
+    "alt": ("The Settings window, its General page", "设置窗口的通用页"),
+    "setup": "await sleep(500); press($('#pages button[data-page=general]')); await sleep(600);",
     "parts": [
-        ("startup", "titled('#form', 0)", "tl", own("Startup", "Start at login, and silently.", "启动", "登录时启动，以及是否静默启动。")),
-        ("background", "titled('#form', 1)", "tl", own("Background", "Keep running with no window, and the menu bar icon.", "后台", "没有窗口时继续运行，以及菜单栏图标。")),
-        ("appearance", "titled('#form', 2)", "tl", own("Appearance", "The interface's language.", "外观", "界面语言。")),
-        ("keychain", "titled('#form', 3)", "tl", own("Keychain", "Whether the vault can be read.", "钥匙串", "保险库是否可以读取。")),
-        ("reconnect", "titled('#form', 4)", "tl", own("Reconnect", "The default reconnect rule, and the hosts with a rule of their own.", "重连", "默认重连规则，以及有自定义规则的主机。")),
-        ("files", "titled('#form', 5)", "tl", own("Files", "Where the ssh config, the log and the state directory are.", "文件", "ssh 配置、日志和状态目录的位置。")),
-        ("update", "titled('#form', 6)", "tl", own("Software update", "The version, and the updates.", "软件更新", "当前版本与更新。")),
+        ("pages", "$('#pages')", "bl", own("page bar", "Picks one of the seven pages.", "页栏", "在七个页之间切换。")),
+        ("startup", "titled('#form .stack', 0)", "tl", own("Startup", "Start at login, and silently.", "启动", "登录时启动，以及是否静默启动。")),
+        ("background", "titled('#form .stack', 1)", "tl", own("Background", "Keep running with no window, and the menu bar icon.", "后台", "没有窗口时继续运行，以及菜单栏图标。")),
+        ("appearance", "titled('#form .stack', 2)", "tl", own("Appearance", "The interface's language.", "外观", "界面语言。")),
+        ("update", "titled('#form .stack', 3)", "tl", own("Software update", "The version, and the updates.", "软件更新", "当前版本与更新。")),
+        ("files", "titled('#form .stack', 4)", "tl", own("Files", "Where the ssh config, the log and the state directory are.", "文件", "ssh 配置、日志和状态目录的位置。")),
     ],
 }
 
@@ -218,9 +217,9 @@ CONSOLE = {
     "parts": [
         ("top bar", "$('#topbar')", "tc"),
         ("host menu", "$('.hostpick')", "br"),
-        ("settings button", "$('.keysbtn')", "bl"),
+        ("settings button", "$('.keysbtn')", "br"),
         ("panel switcher", "$('#tabs')", "ml"),
-        ("panel button", "$$('#tabs .tab')[1]", "mr"),
+        ("panel button", "$$('#tabs .tab')[2]", "mr"),
         ("side bar", "$('.side')", "bl"),
         ("Status panel", "$('#side-body')", "br"),
         ("card", "$$('#side-body .card')[1]", "tl"),
@@ -257,13 +256,64 @@ STATUS = {
     ],
 }
 
+def tab_of(window, tab, state, title, host, place, message=None, ago=0, progress=None, watched=False):
+    return {"window": window, "tab": tab, "state": state, "title": title, "host": host, "place": place, "message": message,
+            "since": int((NOW - ago) * 1000) if ago else 0, "progress": progress, "watched": watched}
+
+
+# The Activity panel: this window's one tab and the tabs of two windows
+# that are not there. What a row says under its title is the program's
+# own word, in whatever language the program speaks.
+ACTIVITY = {
+    "name": "console-activity",
+    **CONSOLE_PAGE,
+    "size": (1240, 560),
+    "crop": SIDE,
+    "alt": ("The Activity panel", "活动面板"),
+    "activity": [
+        tab_of("console-web-1", 1, "waiting", "sudo apt upgrade", "web-1", "~", "[sudo] password for alice:", ago=300),
+        tab_of("console-web-1", 2, "failed", "make test", "web-1", "~/api", "2 tests failed", ago=70),
+        tab_of("console-web-1", 3, "idle", "vim nginx.conf", "web-1", "/etc/nginx"),
+        tab_of("console-db-staging", 2, "lost", "alice@db-staging: ~", "db-staging", None, ago=1500),
+        tab_of("console-db-staging", 1, "working", "pg_restore -d shop shop.dump", "db-staging", "/srv/backup", ago=760, progress=62),
+        tab_of("console-gpu-box-2", 1, "working", "python train.py --epochs 40", "gpu-box", "~/project", ago=5400, progress=31, watched=True),
+        tab_of("console-gpu-box", 1, "idle", "alice@gpu-box: ~/project", "gpu-box", "~/project"),
+    ],
+    "setup": "await sleep(500); press($$('#tabs .tab')[0]); await sleep(700);",
+    "parts": [
+        ("panel button", "$('#tabs .tab.active')", "mr"),
+        ("Activity panel", "$('#side-body')", "br"),
+        ("section", "$('.apanel .asect')", "tr", own("section", "The tabs you watch first, then the tabs in one state each: waiting, running, ended, idle.", "分区", "先是关注的标签页，然后每种状态一个分区：等待中、运行中、已结束、空闲。")),
+        ("activity row", "$('.apanel .arow')", "bl", own("activity row", "One tab: what runs in it, where, what it waits for or how it ended, and for how long.", "活动行", "一个标签页：里面在运行什么、在哪里、在等什么或怎么结束的、已经多久。")),
+        ("this tab", "$('.apanel .arow.at')", "bl", own("the tab shown", "The row of the tab that is up in this window is highlighted.", "当前标签页", "这个窗口里正显示的那个标签页，它的活动行高亮。")),
+    ],
+}
+
+# The menu bar item's panel: the tabs of every window that have something
+# to say, and the hosts that are switched on.
+TRAY_PANEL = {
+    "name": "tray-panel",
+    "page": "traypanel.html",
+    "label": "tray",
+    "size": (360, 560),
+    "alt": ("The menu bar panel", "菜单栏面板"),
+    "activity": ACTIVITY["activity"],
+    "setup": "await sleep(600);",
+    "parts": [
+        ("section", "$('.tpanel .asect')", "tr", own("section", "The tabs in one state each: waiting, running, ended, connection lost.", "分区", "每种状态一个分区：等待中、运行中、已结束、已断开。")),
+        ("activity row", "$('.tpanel .arow')", "bl", own("activity row", "One tab; a click brings it up in its window.", "活动行", "一个标签页；点一下就在它的窗口里显示出来。")),
+        ("hosts", "$('.tpanel .arow.hrow')", "bl", own("host row", "A host that is switched on: its state and its Connect switch. A click opens its Console.", "主机行", "已打开的主机：状态和连接开关。点一下打开它的控制台。")),
+        ("rest", "$('.tpanel .tfoot .rest')", "tl", own("the rest", "How many shells are detached and how many tabs are at rest.", "其余", "有多少已分离的 shell、多少空闲的标签页。")),
+    ],
+}
+
 SESSIONS = {
     "name": "console-sessions",
     **CONSOLE_PAGE,
     "size": (1240, 620),
     "crop": SIDE,
     "alt": ("The Sessions panel", "会话面板"),
-    "setup": "await sleep(500); press($$('#tabs .tab')[2]); await sleep(700);",
+    "setup": "await sleep(500); press($$('#tabs .tab')[3]); await sleep(700);",
     "parts": [
         ("panel button", "$('#tabs .tab.active')", "mr"),
         ("section", "$('#side-body .sect')", "tl"),
@@ -299,7 +349,7 @@ FILES_PANEL = {
     "size": (1240, 700),
     "alt": ("The Files panel, and a file in a preview tab", "文件面板，以及预览标签页里的一个文件"),    "setup": """
         await sleep(500);
-        press($$('#tabs .tab')[1]);
+        press($$('#tabs .tab')[2]);
         await sleep(900);
         click($('.filesbox tr[data-path$="README.md"]'));
         await sleep(1500);
@@ -347,7 +397,7 @@ TABS = {
     "terminals": [{"match": "tmux", "text": f"{PROMPT}htop\r\n"}],
     "setup": """
         await sleep(500);
-        press($$('#tabs .tab')[2]);
+        press($$('#tabs .tab')[3]);
         await sleep(700);
         twice($$('#side-body .session')[0]);
         await sleep(600);
@@ -441,10 +491,10 @@ CONSOLE_SETTINGS = {
     "page": "consoleprefs.html",
     "label": "termprefs",
     "size": (780, 660),
-    "alt": ("The Console settings window, its Theme page", "控制台设置窗口的主题页"),
-    "setup": "await sleep(500); press($$('#pages button')[3]); await sleep(900);",
+    "alt": ("The Settings window, its Theme page", "设置窗口的主题页"),
+    "setup": "await sleep(500); press($('#pages button[data-page=themes]')); await sleep(900);",
     "parts": [
-        ("pages", "$('#pages')", "bl", own("page bar", "Picks one of the five pages.", "页栏", "在五个页之间切换。")),
+        ("pages", "$('#pages')", "bl", own("page bar", "Picks one of the seven pages.", "页栏", "在七个页之间切换。")),
         ("page", "$('#pages button.active')", "br"),
         ("side", "$('.tl .seg')", "bl", own("light or dark", "Which terminals the palette is being chosen for.", "浅色或深色", "正在为哪一种终端选择配色。")),
         ("palette", "$('.tl-item.active')", "ml"),
@@ -455,7 +505,7 @@ CONSOLE_SETTINGS = {
 }
 
 # The README's and the front page's two pictures, each a window of the
-# size it has in use: the main window on a host that is up, and that
+# size it has in use: the Host Settings window on a host that is up, and that
 # host's Console with the Status panel beside a shell. With the 40 points
 # frame.swift puts round each, the two have the same shape, 7 to 5: the
 # front page lays one over the other.
@@ -480,4 +530,4 @@ FRONT_CONSOLE = {
     "parts": [],
 }
 
-SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, STATUS, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]
+SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, STATUS, ACTIVITY, TRAY_PANEL, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]

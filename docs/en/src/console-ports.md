@@ -64,5 +64,3 @@ In the [Console of this machine](console.md) the panel has one section, *On this
 ## Where the rows are kept
 
 What you set up is kept on this machine, per host.
-
-The forwards and the direct connections are also listed in the Tools card of the [main window](main-window.md), under the Console and Files buttons: the same rows, so that a port is a click away without the Console. The + on the Tools card's title adds a forward (*New forward…*) or a direct connection (*Direct connection…*).

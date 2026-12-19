@@ -7,7 +7,7 @@
 // and comes back in the state, which every Console window applies to its
 // terminals. Settings draws its cards with the rows and switches here
 // and sends its settings the same way; the rule that spares a field
-// being typed in is its page's and the main window's host page's too.
+// being typed in is its page's and the Host Settings window's host page's too.
 import { invoke, t, el, icon, LOCAL, toast, dialog, menuAt, append, clear, currentState } from './shellder.js';
 import { THEMES, resolveTheme, editThemeText, themeText, setThemeFiles, withAlpha } from './themes.js';
 import { describe, fromShortcut, keyOf } from './keys.js';
@@ -46,7 +46,7 @@ export function sparingFields(box, draw, held = () => false) {
 
 /// A card of rows. A row is its cells, with `tip` for what a hover of it
 /// explains and `sub` when it belongs to the row above (its label
-/// indented), the way the main window draws a host's reconnect rule.
+/// indented), the way the Host Settings window draws a host's reconnect rule.
 export function section(title, rows) {
   return el('div', el('div.card-title', title), el('div.card', rows.filter(Boolean).map(r => el('div.crow', { class: r.sub ? 'sub' : '', title: r.tip }, r))));
 }
@@ -233,6 +233,26 @@ export function lookSection(s) {
   ]);
 }
 
+/// What a tab out of sight is told of, a row for each kind of news: a
+/// notification, one without the sound, or none; and how long a command
+/// has run for its end to be news. A page of an older state has no
+/// `notify`: every kind is on then.
+function notifyRows(ts) {
+  const how = [['on', t('Notify')], ['quiet', t('Notify without the sound')], ['off', t('Do not notify')]];
+  const kinds = [
+    ['input', t('A command waits for input'), t('A command that stopped at a question (a password, a [y/N]), or a program that says it waits for you.')],
+    ['failed', t('A command failed'), t('A command that ended with an exit status other than 0, however short it was.')],
+    ['finished', t('A command finished'), t('A command that ended well after running long: as long as the row below says.')],
+    ['bell', t('The bell rings'), t('The bell in a window that is not in front.')],
+    ['program', t('A program sends its own'), t('A notification a program in the terminal sends itself (OSC 9, 777 or 99).')],
+  ];
+  const set = (ts.notify || {});
+  const rows = kinds.map(([kind, label, tip]) => choice(label, `terminal.notify.${kind}`, set[kind] || 'on', how, { sub: true, tip }));
+  rows.splice(3, 0, field(t('A command is long after'), 'terminal.longCommand', ts.longCommand ?? 10, { number: true, min: 1, max: 3600, step: 1, width: 70, unit: t('seconds'), sub: true,
+    tip: t('How long a command has run for its end to be told, and to be listed in the Activity list when it ended in a tab you were not looking at.') }));
+  return rows;
+}
+
 /// The terminals' manners: the clipboard, the questions asked, the
 /// notifications, the shell integration and the renderer.
 export function mannersSection(s) {
@@ -248,7 +268,9 @@ export function mannersSection(s) {
     ts.notifications ? soundRow('terminal.noticeSound', ts.noticeSound, t('None'), { sub: true, tip: st.platform === 'macos'
       ? t('What a notification sounds like. One of the system\'s sounds is played by macOS with the notification, and kept quiet with it in a Focus; a file of your own is played by Shellder itself.')
       : t('What a notification sounds like, played by Shellder itself.') }) : null,
+    ...(ts.notifications ? notifyRows(ts) : []),
     toggle(t('Shell integration'), 'terminal.shellIntegration', ts.shellIntegration, false, { tip: t('A shell opened from the Console (bash, zsh or fish) marks its prompts and reports its directory. The Console can then jump between prompts (⌘↑, ⌘↓), open a new tab in the same directory, name the tab after it, tell when a command is done and ask before closing a tab with one running. Shells of tmux and screen sessions started earlier are not covered.') }),
+    toggle(t('Keep shells in tmux'), 'terminal.keepShells', ts.keepShells, false, { tip: t('A new shell tab runs in a tmux session of its own on the host (tmux 3.2 or later). It stays when the connection drops or Shellder quits, and the tab comes back with what it showed.') }),
     toggle(t('Draw with WebGL'), 'terminal.webgl', ts.webgl, false, { tip: t('Faster with much output. The letters are less crisp.') }),
   ]);
 }
@@ -283,10 +305,11 @@ function stopRecording() {
   recording = null;
 }
 
-/// The key that drops the quick terminal from the top of the screen in
-/// any application, recorded on a click: the next keys pressed (a
+/// The key that brings the quick terminal in from an edge of the screen
+/// in any application, recorded on a click: the next keys pressed (a
 /// modifier with them), Esc leaves it, ⌫ takes it off; why the app could
-/// not have it, when it could not; and whose host its shell is on.
+/// not have it, when it could not; whose host its shell is on; and the
+/// edge it comes from.
 export function quickTerminalSection(s) {
   const st = s.settings;
   const label = () => st.quickConsoleKey ? describe(fromShortcut(st.quickConsoleKey)) : t('None');
@@ -302,9 +325,12 @@ export function quickTerminalSection(s) {
   const hosts = [[LOCAL, t('Local')], ...(s.hosts || []).map(h => [h.alias, h.alias])];
   return section(t('Quick terminal'), [
     row([el('span.k', t('Key')), el('span.v', btn, st.quickConsoleKey ? el('button.borderless', { title: t('Take this key off'), onclick: () => setSetting('quickConsoleKey', null) }, icon('close')) : null)],
-      { tip: t('The key works in any application. A shell on the host drops from the top of the pointer\'s screen, over all other windows, and goes away with the key again, with Esc at its prompt or when the keyboard moves elsewhere. The key needs a modifier, and one taken by the system or another application cannot be had.') }),
+      { tip: t('The key works in any application. A shell on the host comes in from an edge of the pointer\'s screen, over all other windows, and goes away with the key again, with Esc at its prompt or when the keyboard moves elsewhere. The key needs a modifier, and one taken by the system or another application cannot be had.') }),
     st.quickKeyError ? row([el('span.k.orange.wraps', icon('warning'), ' ', t('The app could not have this key: {why}', { why: st.quickKeyError }))], { sub: true }) : null,
     choice(t('Host'), 'quickConsoleHost', st.quickConsoleHost || LOCAL, hosts, { sub: true }),
+    choice(t('Comes from'), 'quickEdge', st.quickEdge || 'top',
+      [['top', t('The top of the screen')], ['bottom', t('The bottom of the screen')], ['left', t('The left side of the screen')], ['right', t('The right side of the screen')]],
+      { sub: true, tip: t('The edge of the screen the quick terminal slides in from and lies along. It is as long as that edge and a third of the screen deep until an edge of it is dragged.') }),
   ]);
 }
 

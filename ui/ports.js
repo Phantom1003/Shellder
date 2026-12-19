@@ -1,10 +1,8 @@
 // The ports of a host: the forwards the user set up (kept on this
 // machine, per host; a port left null is picked when the forward is
 // made, `got` is what it came to) and the host's own ports worth a row
-// (null: those with a VNC server). The Console's Ports tab and the main
-// window's Tools card both draw them from here; the Console passes what
-// its readings say listens on the host, the main window has no reading
-// and shows what was set up.
+// (null: those with a VNC server). The Console's Ports tab draws them
+// from here and passes what its readings say listens on the host.
 import { invoke, t, el, icon, toast, menu, dialog, currentState, LOCAL, hostName } from './shellder.js';
 
 export function createPorts(host, { listeners = () => [], vncServers = () => [], onChange = () => {} } = {}) {
@@ -18,17 +16,16 @@ export function createPorts(host, { listeners = () => [], vncServers = () => [],
   function shownPorts() { try { const v = localStorage.getItem(showKey); return v === null ? null : JSON.parse(v); } catch { return null; } }
   function saveShownPorts(list) { try { localStorage.setItem(showKey, JSON.stringify(list)); } catch {} }
   // The direct connections: ports of the host opened at its own address,
-  // no tunnel, made in the main window's Tools card or the Console's
-  // Ports tab and listed in both. A list of their own, apart from the
-  // host's ports the Console lists, whose default comes from its readings.
+  // no tunnel. A list of their own, apart from the host's ports the
+  // Console lists, whose default comes from its readings.
   const directKey = `console-direct-${host}`;
   function directPorts() { try { return JSON.parse(localStorage.getItem(directKey) || '[]'); } catch { return []; } }
   function saveDirectPorts(list) { try { localStorage.setItem(directKey, JSON.stringify(list)); } catch {} }
 
   let activeForwards = [];  // what the master has up, as last asked
 
-  // The lists are shared by every window (the main window's Tools card,
-  // the host's Console): one changed in another window is drawn here too.
+  // The lists are shared by every Console window: one changed in another
+  // window is drawn here too.
   const onStorage = e => { if (e.key === fwdKey || e.key === showKey || e.key === directKey) onChange(); };
   window.addEventListener('storage', onStorage);
   /// The page is done with this host's ports (the Console switched hosts).
@@ -266,17 +263,6 @@ export function createPorts(host, { listeners = () => [], vncServers = () => [],
     });
   }
 
-  /// What the main window's Tools card lists under its buttons, no
-  /// labels: the forwards, then the direct connections.
-  function cardRows() { return [...savedForwards().map(forwardRow), ...directPorts().map(directRow)]; }
-
-  /// The + of the Tools card: a forward, or a direct connection.
-  function newMenu(anchor) {
-    menu(anchor, [
-      { icon: 'arrowright', title: t('New forward…'), run: () => forwardDialog() },
-      { icon: 'globe', title: t('Direct connection…'), run: () => directDialog() }]);
-  }
-
   /// The rows: a label and the forwards, a label and the direct
   /// connections, a label and the host's ports, each label with its +.
   function rows() {
@@ -303,5 +289,5 @@ export function createPorts(host, { listeners = () => [], vncServers = () => [],
     return out;
   }
 
-  return { refresh, rows, cardRows, newMenu, dispose };
+  return { refresh, rows, dispose };
 }

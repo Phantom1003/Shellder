@@ -6,7 +6,6 @@ The Files window is a window per host with two panes side by side. Each pane sho
 
 ## Opening the window
 
-- the *Files* button on the Tools card of the host page ([The main window](main-window.md));
 - *Files* in the host's submenu of the menu bar menu;
 - the last button of the file toolbar in the Console's Files panel, or *Open in the Files window* in its context menu, which also send the window's pane on the host to the folder the panel shows ([The Files panel and previews](console-files.md)).
 

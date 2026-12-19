@@ -2,7 +2,7 @@
 // frame (app/, with shim.js in front) at the size the app gives it,
 // laid over one another as on a screen. A window comes forward when it
 // is clicked or opened again, from the buttons over the desk or from
-// another window as in the app (the main window's Console button). The
+// another window as in the app (the Host Settings window's Console button). The
 // desk is drawn 1200 points wide and scaled down where the page is
 // narrower. Under the windows is a wallpaper, which a Console shows
 // through once its opacity is turned down in its settings, blurred as
@@ -15,11 +15,10 @@
   const MAC = /^Mac/.test(navigator.platform);
   const W = 1200, H = 760, BAR = MAC ? 0 : 30;
   const KINDS = {
-    main: { page: 'index.html', w: 900, h: 620, x: 150, y: 70, title: 'Shellder' },
+    main: { page: 'index.html', w: 900, h: 620, x: 150, y: 70, title: 'Host Settings' },
     console: { page: 'console.html', w: 1160, h: 720, x: 20, y: 20, title: 'Console' },
     files: { page: 'files.html', w: 1000, h: 620, x: 110, y: 96, title: 'Files' },
-    settings: { page: 'settings.html', w: 560, h: 600, x: 320, y: 84, title: 'Settings' },
-    termprefs: { page: 'consoleprefs.html', w: 780, h: 660, x: 210, y: 50, title: 'Console Settings' },
+    settings: { page: 'consoleprefs.html', w: 780, h: 660, x: 210, y: 50, title: 'Settings' },
   };
   const lang = () => document.documentElement.dataset.lang === 'zh' ? 'zh' : 'en';
   const open = new Map();   // label -> {label, kind, host, el, frame}
@@ -100,6 +99,9 @@
     open: (which, host) => openWindow(which, host),
     close,
     title: (label, text) => { const w = open.get(label); if (w && text) w.name.textContent = text; },
+    // A window brought forward for a tab of its own (the Activity list's
+    // row of another window): what the app's `bring_up` does.
+    front: label => { const w = open.get(label); if (w) raise(w, true); return !!w; },
     // The terminals' opacity and blur, at the start and when a setting
     // changed: what the app's windows are given by `apply_terminal_effects`.
     effects: terminal => {
@@ -138,8 +140,8 @@
   };
   const clickOn = (d, e) => { for (const kind of ['mousedown', 'mouseup', 'click']) e.dispatchEvent(new d.defaultView.MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, detail: 1 })); };
   const steps = {
-    files: async d => { await panel(d, 1); const row = d.querySelector('.filesbox tr[data-path$="README.md"]'); if (row) clickOn(d, row); },
-    sessions: async d => { await panel(d, 2); const s = d.querySelector('#side-body .session'); if (s) s.click(); },
+    files: async d => { await panel(d, 2); const row = d.querySelector('.filesbox tr[data-path$="README.md"]'); if (row) clickOn(d, row); },
+    sessions: async d => { await panel(d, 3); const s = d.querySelector('#side-body .session'); if (s) s.click(); },
     split: async d => { d.querySelector('.splitbtn').click(); await sleep(250); const item = d.querySelector('.menu .item'); if (item) item.click(); },
     wheel: async d => { d.defaultView.dispatchEvent(new d.defaultView.KeyboardEvent('keydown', { key: 'Meta', metaKey: true, shiftKey: true, bubbles: true })); },
   };

@@ -27,7 +27,7 @@ Words that mean the same in every window.
 | **card** | 卡片 | A rounded box with a title that groups rows about one thing. | card |
 | **row** | 行 | One line of a card, a list or a table. |  |
 | **section** | 分区 | A titled part of a settings page or of a panel, its title the *section title*. | section, part, head, label |
-| **panel** | 面板 | A region of a window that shows one thing and can be put away: the main window's log panel, the Console side bar's panels. | tab, panel; 面板 also for tmux panes |
+| **panel** | 面板 | A region of a window that shows one thing and can be put away: the Host Settings window's log panel, the Console side bar's panels. | tab, panel; 面板 also for tmux panes |
 | **pane** | 窗格 | One of several equal views side by side: the Files window's two panes, a tmux pane. | pane; 栏, 面板 |
 | **copy** | 复制 | A file or folder carried from one machine to another, and the act. Also what ⌘C does. One word in Chinese: 复制. | copy, transfer; 拷贝, 拷, 复制, 传输 |
 | **duplicate** | 创建副本 | A second copy of a thing beside the first (a palette). | Duplicate; 复制 |
@@ -37,36 +37,36 @@ Words that mean the same in every window.
 | **keyboard focus** | 键盘焦点 | Where typing goes. English prose may say *the keyboard*. | the keyboard; 焦点, 键盘, 键盘焦点 |
 | **key** | 快捷键 | A key combination that runs an action. | key, keys; 快捷键, 按键, 键, 组合键 |
 
-## The main window
+## The Host Settings window
 
 The host list on the left, the selected host's page on the right, the log panel underneath.
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **main window** | 主窗口 | The window with the host list. |  |
+| **Host Settings window** | 主机设置窗口 | The window with the host list and each host's page, titled *Host Settings*; opened from a Console's host menu, the app itself opening with a Console. | main window; 主窗口; the window's label is `main` in the code |
 | **host list** | 主机列表 | The left column: every host of the ssh config, one row each. | host list, the list; `sidebar` in the code |
 | **host row** | 主机行 | A host in the host list: its status dot, its name, its Connect switch, and the Console button while the pointer is on it. | the host's row, list entry |
 | **status dot** | 状态点 | The coloured dot that says how the host's connection is: grey off, yellow trying, green up, blue up and locked, cyan a master that is not Shellder's, red failed. | the dot |
 | **Connect switch** | 连接开关 | A host's switch: on is one attempt to connect, off closes the master. | the switch, Connect switch |
 | **lock** | 锁 | What keeps a host connected: a locked host is reconnected after a drop. The *Lock button* (锁定按钮) on the host page sets and clears it. | the lock, lock button |
-| **list toolbar** | 列表工具栏 | The buttons under the host list: reload and edit the ssh config, Settings, the update, the log panel. | the main window's bottom bar; `sidebar-bar` |
-| **host page** | 主机页 | The right side of the main window: everything about the selected host, in cards. | the host's page, host page, per-host details; `detail` in the code |
+| **list toolbar** | 列表工具栏 | The buttons under the host list: reload and edit the ssh config, Settings, the update, the log panel. | the Host Settings window's bottom bar; `sidebar-bar` |
+| **host page** | 主机页 | The right side of the Host Settings window: everything about the selected host, in cards. | the host's page, host page, per-host details; `detail` in the code |
 | **connection card** | 连接卡片 | The host page's first card: the host's name, its status line, the connection buttons, the keep-alive mode and the reconnect rule. | header card, its state |
 | **status line** | 状态行 | The line under the host's name that spells the state out (*Connected*, *Dropped — retrying in 5s*). |  |
 | **connection buttons** | 连接按钮 | Lock, Connect, Disconnect, Reconnect, Retry now, Take over, Close socket, whichever apply. | the master's controls |
 | **keep-alive mode** | 保活方式 | What the master runs on the host so that the server keeps it: nothing (`-N`), an idle shell, or `cat`. | Keep-alive, keep-alive mode, the Keep-alive tool |
 | **reconnect rule** | 重连规则 | How a locked host is brought back: the waits between tries and when to give up. The *default rule* (默认规则) is in Settings; a host may have *a rule of its own* (自定义规则). | Reconnect policy, Custom reconnect rule, Own rules; 重连策略, 重连规则 |
-| **Tools card** | 工具卡片 | The Console and Files buttons, and under them the host's forwards and direct connections. | Tools card |
 | **Credentials card** | 凭据卡片 | The credentials stored for the host, a *credential row* each. | the credentials |
 | **Configuration card** | 配置卡片 | What `ssh -G` says the host's configuration comes to. | Effective configuration (not named in the manual) |
-| **log panel** | 日志面板 | The log under the main window's two columns, opened and closed with ⌘L. | log panel |
+| **log panel** | 日志面板 | The log under the Host Settings window's two columns, opened and closed with ⌘L. | log panel |
 | **menu bar icon** | 菜单栏图标 | Shellder's icon in the menu bar; its *menu bar menu* (菜单栏菜单) has a *host submenu* (主机子菜单) per host. | menu bar item, menu bar icon, tray |
+| **menu bar panel** | 菜单栏面板 | The small window a click on the menu bar icon opens under it: the tabs with something to say and the hosts. | tray panel, sessions window |
 
 ## Settings and the prompt window
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **Settings window** | 设置窗口 | The app's settings. The Console has a window of its own for the terminals', the *Console settings window*. | Settings (used for both) |
+| **Settings window** | 设置窗口 | The app's one settings window, in pages: its own (General, Connections) and the terminals' (Terminal, Manners, Quick terminal, Theme, Keys). | Settings, Console settings, the Console settings window |
 | **prompt head** | 提示标题 | The top of the prompt window: what is asked for and by which host or action. |  |
 | **question text** | 提问原文 | The asker's own words, shown as written. | the host's own words |
 | **answer field** | 回答框 | Where the answer is typed. |  |
@@ -101,8 +101,11 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 |---|---|---|---|
 | **Console** | 控制台 | A host's window of readings and terminals. | Console; 监控台, Console |
 | **top bar** | 顶栏 | The bar across the top of the window; its blank drags the window. | the bar, the top bar |
-| **host menu** | 主机菜单 | The host's name in the top bar: a menu that switches the window to another host or to this machine. | the host's name, a menu; `hostpick` |
-| **settings button** | 设置按钮 | The gear at the top bar's right, which opens the Console settings window. | the gear, the keyboard button; `keysbtn` |
+| **host menu** | 主机菜单 | The host's name in the top bar: a menu of this machine and the hosts, a row each with its status dot, lock and Connect switch, that switches the window to another host. | the host's name, a menu; `hostpick` |
+| **command palette** | 命令面板 | The search field with a list under it that ⌘⇧P opens in a Console: the window's tabs, the panels, the hosts and every action, found by typing. |  |
+| **Activity panel** | 活动面板 | The first panel of the side bar, which belongs to no host: every terminal tab of every Console window, the watched ones (their ready bell on) first, then the ones that wait for you, are running, ended while not looked at or are idle, each an *activity row* (活动行) that brings its tab up. |  |
+| **Activity list** | 活动列表 | The activity rows of the Activity panel without the idle ones, in a menu that ⌘. opens in the quick terminal, which has no side bar. |  |
+| **settings button** | 设置按钮 | The gear at the top bar's right, which opens the Settings window. | the gear, the keyboard button; `keysbtn` |
 | **side bar** | 侧栏 | The left region, which shows one panel and can be folded away. | the column; 左栏, 侧栏, 左侧栏 |
 | **panel switcher** | 面板切换条 | The strip of icons down the window's left edge. | a strip of icons, the column's tabs; `tabstrip` |
 | **panel button** | 面板按钮 | An icon of the panel switcher: it shows its panel, and the shown panel's button folds the side bar. | tab; `.tabstrip .tab` |
@@ -183,6 +186,7 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 | **terminal menu** | 终端菜单 | The context menu of a terminal. |  |
 | **path link** | 路径链接 | A path in a terminal's text: ⌘-click shows the file in the Files panel, ⌥⌘-click in a preview tab. | Paths are links too |
 | **shell integration** | Shell 集成 | The lines a shell started by the Console is given, which mark its prompts and report its directory. | shell integration |
+| **kept shell** | 保持的 shell | A shell tab's shell run in a tmux session of Shellder's own on its host, so that it outlives the tab's connection and the tab comes back with what it showed; one that no tab shows is *detached* (已分离). | persistent shell, session shell; 持久 shell |
 | **prompt mark** | 提示符标记 | Where the shell integration says a prompt, a command or its output begins; what ⌘↑ and ⌘↓ jump between. | the marks |
 
 ## Features of the Console window
@@ -193,7 +197,7 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 | **wheel list** | 轮盘列表 | The list under the host wheel's bottom slice, when the host list has more hosts than the wheel has slices: a search field, the hosts without a slice, then the pinned hosts. | the list of the rest, more |
 | **pinned host** | 钉住的主机 | A host given a slice of its own on the host wheel, with the pin on its row of the wheel list. | pin; 固定 |
 | **immersive mode** | 沉浸模式 | The terminals alone: no top bar, side bar or tab bars (⌘⇧I). | immersive mode |
-| **quick terminal** | 快捷终端 | The terminal a key of its own drops from the top of the screen, in any application. | quick terminal |
+| **quick terminal** | 快捷终端 | The terminal a key of its own brings in from an edge of the screen (the top, unless another is chosen), in any application. | quick terminal |
 | **reopen** | 恢复关闭的标签页 | Bring the tab closed last back (⌘⇧T). |  |
 
 ## The preview tab
@@ -206,11 +210,11 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 | **two-page view** | 双页视图 | A PDF's pages two by two. | the book button, two by two |
 | **follow** | 跟随 | A preview on screen reads its file again when the file changes. | followed |
 
-## The Console settings window
+## The pages of the Settings window
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **page** | 页 | One of the window's five parts, picked from the *page bar* (页栏) at its top: Terminal, Manners, Quick terminal, Theme, Keys. | pages |
+| **page** | 页 | One of the window's seven parts, picked from the *page bar* (页栏) at its top: General, Connections, Terminal, Manners, Quick terminal, Theme, Keys. | pages |
 | **palette** | 配色 | A set of terminal colours: a *built-in palette* (内置配色) or a *theme file* (主题文件). *Theme* names the page only. | theme, palette, colours |
 | **swatch** | 色样 | The small picture of a palette's colours beside its name. | swatch |
 | **sample terminal** | 示例终端 | The terminal on the Theme page drawn in the chosen palette. | a sample terminal |

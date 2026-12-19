@@ -1,6 +1,6 @@
-# Console settings
+# Terminal settings
 
-The terminals have a settings window of their own, the Console settings window, apart from the app's [Settings window](settings.md). The settings button (the gear at the top bar's right) opens it, and so does ⌘, in a Console. Its settings are the app's: they are the same in every Console window, and a change reaches the terminals open now. The page bar at the window's top picks one of five pages: *Terminal*, *Manners*, *Quick terminal*, *Theme* and *Keys*. The window opens on the page shown last.
+The terminals' settings are five pages of the [Settings window](settings.md), after the app's own two: *Terminal*, *Manners*, *Quick terminal*, *Theme* and *Keys*, picked from the page bar at the window's top. The settings button (the gear at the top bar's right) opens the window, and so does ⌘,. The settings are the app's: they are the same in every Console window, and a change reaches the terminals open now. The window opens on the page shown last.
 
 {{#include figures/console-settings.html}}
 
@@ -42,7 +42,10 @@ How the terminals behave.
 | *Sound* (under *Bell*) | Which sound the terminal bell plays: the system's alert, another of the system's sounds, or a file of your own; ▶ plays it. Shown when the bell makes a sound | the system's alert |
 | *Notifications* | Whether what happens in a tab nobody is watching is told as a notification | on |
 | *Sound* (under *Notifications*) | The sound a notification comes with, picked the same way | *None* |
+| *A command waits for input*, *A command failed*, *A command finished*, *The bell rings*, *A program sends its own* (under *Notifications*) | How each kind of event is told: *Notify*, *Notify without the sound* or *Do not notify* | *Notify* |
+| *A command is long after* (under *Notifications*) | How many seconds a command has run for its end to be told, and to be listed as ended in the Activity panel when it ended in a tab nobody was looking at | 10 |
 | *Shell integration* | Whether a shell started from the Console gets the shell integration | on |
+| *Keep shells in tmux* | Whether a new shell tab is a [kept shell](console-terminals.md#kept-shells) | off |
 | *Draw with WebGL* | The terminals drawn with WebGL instead of the DOM renderer | off |
 
 The paste question, the terminal bell, the notifications and the shell integration are described in [The terminals](console-terminals.md).
@@ -51,12 +54,13 @@ The paste question, the terminal bell, the notifications and the shell integrati
 
 ## Quick terminal
 
-The key and the host of the [quick terminal](console-window.md).
+The key, the host and the edge of the [quick terminal](console-window.md).
 
 | Row | What it sets |
 | --- | --- |
-| *Key* | The key that drops the quick terminal from the top of the screen, in every application. Click the field, then press the keys, a modifier among them. ⌫, or the × beside the field, takes the key off |
+| *Key* | The key that brings the quick terminal in from its edge of the screen, in every application. Click the field, then press the keys, a modifier among them. ⌫, or the × beside the field, takes the key off |
 | *Host* | The host the quick terminal's shell is on, or this machine (*Local*) |
+| *Comes from* | The edge of the screen the quick terminal slides in from and lies along: the top (as it comes), the bottom, the left side or the right side |
 
 A key the app could not have (the system or another application holds it) is said under the *Key* row, with the reason.
 

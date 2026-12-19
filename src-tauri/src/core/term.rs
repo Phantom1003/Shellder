@@ -26,6 +26,8 @@ use super::prompt::{Origin, PromptHandler};
 use super::pty::Pty;
 use super::{shellint, ssh};
 
+pub mod kept;
+
 /// What a terminal runs: a command (a `tmux attach`, a `docker exec`), or
 /// the account's shell, in `dir` when given, with the shell integration
 /// when asked for.
@@ -42,8 +44,11 @@ pub struct Terminal {
     pub host: String,
     pub pid: u32,
     /// Our side of the screen pty: what is written here is typed, what is
-    /// read is drawn.
-    screen: Arc<OwnedFd>,
+    /// read is drawn. None for a kept shell, which has `control`.
+    screen: Option<Arc<OwnedFd>>,
+    /// A kept shell's client (`kept`): no screen, tmux's control mode
+    /// on pipes.
+    control: Option<Arc<Mutex<kept::Control>>>,
     /// The controlling terminal's slave side, held for the process's
     /// lifetime (see `pty`); none for a shell on this machine, whose
     /// controlling terminal is the screen.
@@ -308,7 +313,8 @@ impl Terminal {
         Ok(Terminal {
             host: host.to_string(),
             pid,
-            screen,
+            screen: Some(screen),
+            control: None,
             _asking: asking,
             gone,
         })
@@ -316,17 +322,30 @@ impl Terminal {
 
     /// Keys typed in the window.
     pub fn write(&self, bytes: &[u8]) -> std::io::Result<()> {
-        let mut f = std::fs::File::from(self.screen.try_clone()?);
+        if let Some(control) = &self.control {
+            return kept::write(control, bytes);
+        }
+        let Some(screen) = &self.screen else {
+            return Ok(());
+        };
+        let mut f = std::fs::File::from(screen.try_clone()?);
         f.write_all(bytes)
     }
 
     pub fn resize(&self, cols: u16, rows: u16) {
+        if let Some(control) = &self.control {
+            kept::resize(control, cols, rows);
+            return;
+        }
+        let Some(screen) = &self.screen else {
+            return;
+        };
         let size = winsize(cols, rows);
         unsafe {
             // The screen first, so that when the SIGWINCH from the
             // controlling terminal arrives ssh already reads the new size.
             // A shell on this machine has the screen for both.
-            libc::ioctl(self.screen.as_raw_fd(), libc::TIOCSWINSZ, &size);
+            libc::ioctl(screen.as_raw_fd(), libc::TIOCSWINSZ, &size);
             if let Some(asking) = &self._asking {
                 libc::ioctl(asking.as_raw_fd(), libc::TIOCSWINSZ, &size);
             }
@@ -337,9 +356,26 @@ impl Terminal {
         !*self.gone.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A kept shell: its session on the host, which `close` leaves.
+    pub fn is_kept(&self) -> bool {
+        self.control.is_some()
+    }
+
+    /// The tab is closed for good: a kept shell's session is ended (the
+    /// client then exits by itself), any other terminal hung up on.
+    pub fn end(&self) {
+        match &self.control {
+            Some(control) if kept::end(control) => {}
+            _ => self.close(),
+        }
+    }
+
     /// Hang up: what closing the window means. ssh exits, the reader
-    /// thread reaps it and reports.
+    /// thread reaps it and reports. A kept shell's session stays.
     pub fn close(&self) {
+        if let Some(control) = &self.control {
+            kept::hang_up(control);
+        }
         let gone = self.gone.lock().unwrap_or_else(|e| e.into_inner());
         if !*gone {
             unsafe { libc::kill(self.pid as i32, libc::SIGHUP) };

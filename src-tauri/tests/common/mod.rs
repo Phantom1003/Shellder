@@ -72,7 +72,7 @@ impl Sshd {
             format!(
                 "Port {port}\nListenAddress 127.0.0.1\nHostKey {d}/hostkey\nAuthorizedKeysFile {d}/authorized_keys\n\
                  PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nStrictModes no\nPidFile none\n\
-                 LogLevel ERROR\nAllowUsers {user}\nSubsystem sftp internal-sftp\n"
+                 LogLevel ERROR\nAllowUsers {user}\nSubsystem sftp internal-sftp\nAcceptEnv XDG_CACHE_HOME\n"
             ),
         )
         .unwrap();

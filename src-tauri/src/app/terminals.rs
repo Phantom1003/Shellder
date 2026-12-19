@@ -161,7 +161,8 @@ struct Exit {
 }
 
 /// Start `ssh host command` (the account's shell without one, in `dir`
-/// when given, with the shell integration when Settings say so) for the
+/// when given, with the shell integration when Settings say so; with
+/// `keep` that shell is the kept shell of that name, `term::kept`) for the
 /// window `label`, whose page has measured the terminal. Its output arrives as
 /// `term-data` events (base64, so the bytes come through as they are) and
 /// its end as one `term-exit`, both carrying the id this returns.
@@ -173,16 +174,15 @@ pub fn open(
     host: &str,
     command: Option<&str>,
     dir: Option<&str>,
+    keep: Option<&str>,
     cols: u16,
     rows: u16,
 ) -> Result<u64, String> {
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    let integration = crate::core::prefs::load().shell_integration();
     let launch = match command {
         Some(c) => Launch::Command(c),
-        None => Launch::Shell {
-            dir,
-            integration: crate::core::prefs::load().shell_integration(),
-        },
+        None => Launch::Shell { dir, integration },
     };
     let out = app.clone();
     let out_label = label.to_string();
@@ -192,30 +192,37 @@ pub fn open(
     let flow = Arc::new(Flow::new(!away(|a| a.contains(label))));
     let pace = flow.clone();
     let slow_host = host.to_string();
-    let t = Terminal::open(
-        host,
-        launch,
-        cols,
-        rows,
-        handler,
-        move |bytes| {
-            // On the reader's thread: waiting here is not reading the pty.
-            if !pace.send(bytes.len(), PATIENCE) {
-                log::warn(format!(
+    let on_output = move |bytes: &[u8]| {
+        // On the reader's thread: waiting here is not reading the pty.
+        if !pace.send(bytes.len(), PATIENCE) {
+            log::warn(format!(
                     "{slow_host}: the page has not taken the terminal's output for {} s, going on without it",
                     PATIENCE.as_secs()
                 ));
-            }
-            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-            let _ = out.emit_to(out_label.as_str(), "term-data", Data { id, data });
-        },
-        move |code| {
-            let _ = exit.emit_to(exit_label.as_str(), "term-exit", Exit { id, code });
-            with(|m| {
-                m.remove(&id);
-            });
-        },
-    )?;
+        }
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        let _ = out.emit_to(out_label.as_str(), "term-data", Data { id, data });
+    };
+    let on_exit = move |code| {
+        let _ = exit.emit_to(exit_label.as_str(), "term-exit", Exit { id, code });
+        with(|m| {
+            m.remove(&id);
+        });
+    };
+    let t = match (keep, command) {
+        (Some(name), None) => Terminal::open_kept(
+            host,
+            name,
+            dir,
+            integration,
+            cols,
+            rows,
+            handler,
+            on_output,
+            on_exit,
+        ),
+        _ => Terminal::open(host, launch, cols, rows, handler, on_output, on_exit),
+    }?;
     let term = Arc::new(t);
     let keys = writer(id, Arc::downgrade(&term));
     with(|m| {
@@ -330,11 +337,30 @@ pub fn resize(id: u64, cols: u16, rows: u16) {
 }
 
 /// The page closed the tab: hang up (a tmux client detaches, the session
-/// lives on).
-pub fn close(id: u64) {
+/// lives on). A kept shell is ended with its tab unless the page says
+/// to `leave` it on its host, to come back to.
+pub fn close(id: u64, leave: bool) {
     if let Some(tab) = with(|m| m.remove(&id)) {
-        log::info(format!("{}: console terminal closed", tab.term.host));
-        tab.term.close();
+        if leave || !tab.term.is_kept() {
+            log::info(format!("{}: console terminal closed", tab.term.host));
+            tab.term.close();
+            return;
+        }
+        log::info(format!(
+            "{}: console terminal closed, its kept shell ended",
+            tab.term.host
+        ));
+        tab.term.end();
+        // Told to go, not gone: one that does not (the connection hangs)
+        // is hung up on after a moment, or nothing would ever reap it.
+        let term = tab.term.clone();
+        std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while term.is_running() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            term.close();
+        });
     }
 }
 

@@ -57,7 +57,7 @@
     <div class="deskbar">
       <div class="windows">
         <span lang="en">Windows</span><span lang="zh">窗口</span>
-        <button type="button" data-open="main"><span lang="en">Main window</span><span lang="zh">主窗口</span></button>
+        <button type="button" data-open="main"><span lang="en">Host Settings</span><span lang="zh">主机设置</span></button>
         <button type="button" data-open="console"><span lang="en">Console</span><span lang="zh">控制台</span></button>
         <button type="button" data-open="files"><span lang="en">Files</span><span lang="zh">文件</span></button>
       </div>
@@ -98,12 +98,12 @@
         <button type="button" class="show" data-do="wheel"><span lang="en">Show me</span><span lang="zh">演示</span></button>
       </li>
       <li>
-        <span lang="en">The gear at the top right of the Console opens its settings. On the <em>Terminal</em> page, turn <em>Opacity</em> down and the desk shows through the window; <em>Background blur</em> under it blurs what shows.</span>
-        <span lang="zh">控制台右上角的齿轮打开它的设置。在“终端”页把“不透明度”调低，窗口后面的桌面就透出来；下面的“背景模糊”把透出来的东西模糊掉。</span>
+        <span lang="en">The gear at the top right of the Console opens Settings. On the <em>Terminal</em> page, turn <em>Opacity</em> down and the desk shows through the window; <em>Background blur</em> under it blurs what shows.</span>
+        <span lang="zh">控制台右上角的齿轮打开设置窗口。在“终端”页把“不透明度”调低，窗口后面的桌面就透出来；下面的“背景模糊”把透出来的东西模糊掉。</span>
       </li>
       <li>
-        <span lang="en">Click <em>Main window</em> above and flip the switches of the hosts. We set up <code>db-staging</code> to fail because this shows how Shellder keeps retrying locked hosts.</span>
-        <span lang="zh">点上面的“主窗口”，拨动主机的开关。我们把 <code>db-staging</code> 设成总是连接失败，因为这样能看到 Shellder 怎样反复重连上了锁的主机。</span>
+        <span lang="en">Click <em>Host Settings</em> above and flip the switches of the hosts. We set up <code>db-staging</code> to fail because this shows how Shellder keeps retrying locked hosts.</span>
+        <span lang="zh">点上面的“主机设置”，拨动主机的开关。我们把 <code>db-staging</code> 设成总是连接失败，因为这样能看到 Shellder 怎样反复重连上了锁的主机。</span>
       </li>
       <li>
         <span lang="en">The shell of the demo knows several commands, which <code>help</code> lists. Shellder refreshes the readings on the left at 5-second intervals.</span>
@@ -115,9 +115,9 @@
   <section class="notes">
     <div>
       <h2><span lang="en">Connection</span><span lang="zh">连接</span></h2>
-      <p lang="en">Shellder keeps <code>ssh -M</code> master connections open in the background because what the windows start (terminals, file listings, port forwards) can then reuse the open connection and skip the login. In the main window, the switches connect the hosts. When you also lock a host, Shellder reconnects that host after drops. You choose the waits between attempts and the moment at which Shellder gives up. To log in, Shellder answers the questions of ssh with the secrets that you store in your keychain (passwords, key passphrases, TOTP secrets). These secrets share the "shellder vault" item of the keychain. When ssh meets an unknown host key, Shellder shows you the fingerprint so that you can accept or refuse the key.</p>
+      <p lang="en">Shellder keeps <code>ssh -M</code> master connections open in the background because what the windows start (terminals, file listings, port forwards) can then reuse the open connection and skip the login. In the Host Settings window, the switches connect the hosts. When you also lock a host, Shellder reconnects that host after drops. You choose the waits between attempts and the moment at which Shellder gives up. To log in, Shellder answers the questions of ssh with the secrets that you store in your keychain (passwords, key passphrases, TOTP secrets). These secrets share the "shellder vault" item of the keychain. When ssh meets an unknown host key, Shellder shows you the fingerprint so that you can accept or refuse the key.</p>
       <p lang="en">When the entry of a host sets <code>ControlPath</code>, the commands that you run in other programs (<code>ssh</code>, <code>scp</code>, <code>rsync</code>, VS Code Remote) also reuse the master connection and skip the login. Shellder reads <code>~/.ssh/config</code> (<code>Include</code> and <code>ProxyJump</code> included) and leaves the file unchanged.</p>
-      <p lang="zh">Shellder 在后台保持 <code>ssh -M</code> 主连接，因为窗口里新开的东西（终端、文件列表、端口转发）都能复用这条已经连好的连接，跳过登录。在主窗口里，开关负责连上主机。再给主机上锁，Shellder 就在断线后自动重连这台主机。两次重试之间等多久、什么时候放弃，都由你来定。登录时 ssh 的提问，Shellder 用你存在钥匙串里的凭据（密码、密钥口令、TOTP 密钥）来回答。这些凭据共用钥匙串里的“shellder vault”条目。遇到未知的主机密钥，Shellder 把指纹显示给你，由你决定接受还是拒绝。</p>
+      <p lang="zh">Shellder 在后台保持 <code>ssh -M</code> 主连接，因为窗口里新开的东西（终端、文件列表、端口转发）都能复用这条已经连好的连接，跳过登录。在主机设置窗口里，开关负责连上主机。再给主机上锁，Shellder 就在断线后自动重连这台主机。两次重试之间等多久、什么时候放弃，都由你来定。登录时 ssh 的提问，Shellder 用你存在钥匙串里的凭据（密码、密钥口令、TOTP 密钥）来回答。这些凭据共用钥匙串里的“shellder vault”条目。遇到未知的主机密钥，Shellder 把指纹显示给你，由你决定接受还是拒绝。</p>
       <p lang="zh">主机条目设了 <code>ControlPath</code> 时，你在别的程序里运行的命令（<code>ssh</code>、<code>scp</code>、<code>rsync</code>、VS Code Remote）也复用这条主连接，跳过登录。Shellder 读取 <code>~/.ssh/config</code>（包括 <code>Include</code> 和 <code>ProxyJump</code>），文件本身保持原样。</p>
       <p class="more">
         <a lang="en" href="en/switch-and-lock.html">The switch and the lock</a><a lang="zh" href="zh/switch-and-lock.html">开关与锁</a>

@@ -100,14 +100,16 @@ pub fn show(
     tab: Option<u64>,
     title: &str,
     body: &str,
+    quiet: bool,
 ) -> Result<(), String> {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     // Its sound: one of the system's by name, the notification centre's
-    // to play; a file of the user's own, played here.
+    // to play; a file of the user's own, played here. None for a kind
+    // of news that is told quietly (`terminal.notify.*`).
     let file = prefs::load()
         .terminal
         .notice_sound
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty() && !quiet);
     let named = file.as_deref().and_then(sound::system_name);
     #[cfg(target_os = "macos")]
     {

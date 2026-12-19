@@ -2,7 +2,7 @@
 // of hosts that do not exist (src-tauri/tests/doc_data.rs): not by hand.
 window.__SHELLDER_DEMO = {
  "state": {
-  "version": "2.5.15",
+  "version": "2.5.17",
   "hosts": [
    {
     "alias": "bastion",
@@ -147,7 +147,7 @@ window.__SHELLDER_DEMO = {
      "kind": "up",
      "pid": 4242
     },
-    "since": 1795589444,
+    "since": 1797527313,
     "lastError": null,
     "quickFailures": 0,
     "idleMode": "none",
@@ -164,7 +164,7 @@ window.__SHELLDER_DEMO = {
      "kind": "up",
      "pid": 4242
     },
-    "since": 1795589544,
+    "since": 1797527413,
     "lastError": null,
     "quickFailures": 0,
     "idleMode": "none",
@@ -179,7 +179,7 @@ window.__SHELLDER_DEMO = {
      "kind": "up",
      "pid": 4242
     },
-    "since": 1795664844,
+    "since": 1797602713,
     "lastError": null,
     "quickFailures": 0,
     "idleMode": "none",
@@ -276,11 +276,20 @@ window.__SHELLDER_DEMO = {
     "bellSound": "",
     "notifications": true,
     "noticeSound": "",
+    "notify": {
+     "input": "on",
+     "failed": "on",
+     "finished": "on",
+     "bell": "on",
+     "program": "on"
+    },
+    "longCommand": 10,
     "shellIntegration": true,
     "webgl": false
    },
    "quickConsoleKey": null,
    "quickConsoleHost": null,
+   "quickEdge": "top",
    "reconnect": {
     "growth": "doubling",
     "first": 5,
@@ -684,5 +693,5 @@ window.__SHELLDER_DEMO = {
    "remote": 8888
   }
  ],
- "now": 1795683044
+ "now": 1797620913
 };

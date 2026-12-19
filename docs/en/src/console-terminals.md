@@ -1,6 +1,6 @@
 # The terminals
 
-A terminal tab is xterm.js on the screen pty of an `ssh -t host …`, or of your login shell when the tab is on this machine. The width of emoji and East Asian characters is the one Unicode 11 gives them. The letters are drawn by the web view itself unless *Draw with WebGL* is switched on in the [Console settings](console-settings.md), in which case the terminal is drawn with WebGL where the view gives a context. This page covers what a terminal does beyond showing a shell: the clipboard, links, the find strip, the two bells, notifications, the password offer and the shell integration. Tabs, groups and splits are in [Tabs and groups](console-tabs.md).
+A terminal tab is xterm.js on the screen pty of an `ssh -t host …`, or of your login shell when the tab is on this machine (a [kept shell](#kept-shells) has no pty of its own: it is a tmux session's client). The width of emoji and East Asian characters is the one Unicode 11 gives them. The letters are drawn by the web view itself unless *Draw with WebGL* is switched on in the [Settings window](console-settings.md), in which case the terminal is drawn with WebGL where the view gives a context. This page covers what a terminal does beyond showing a shell: the clipboard, links, the find strip, the two bells, notifications, the password offer and the shell integration. Tabs, groups and splits are in [Tabs and groups](console-tabs.md).
 
 {{#include figures/console-terminals.html}}
 
@@ -11,13 +11,13 @@ What a program on the host writes to the clipboard (OSC 52: tmux with `set-clipb
 | Key | Does |
 | --- | --- |
 | ⌘C | copies the selection; without one it is the interrupt, as the key goes to the shell |
-| ⌘V | pastes |
+| ⌘V | pastes; a picture on the clipboard is pasted as the path of a file, see [Pasting a picture](#pasting-a-picture) |
 | ⌘A | selects all |
 | ⌘K | clears the terminal |
 | ⌘+, ⌘−, ⌘ and the wheel | the letters bigger or smaller |
 | ⌘0 | the letters back to 13 points |
 
-The letter size applies to every terminal of the window and to the ones opened after it, and it is kept for the next window. With *Copy on select* switched on in the Console settings, a selection is copied as it is made.
+The letter size applies to every terminal of the window and to the ones opened after it, and it is kept for the next window. With *Copy on select* switched on in the Settings window, a selection is copied as it is made.
 
 A held key repeats in the terminals: the app switches macOS's accent popup (press and hold) off for itself, as terminal applications do.
 
@@ -79,7 +79,7 @@ In the quick terminal, which has no side bar, the last item is the one that swit
 
 ## The terminal bell
 
-The terminal bell is the bell a program rings (BEL). In a terminal on screen it does what *Bell* in the Console settings says:
+The terminal bell is the bell a program rings (BEL). In a terminal on screen it does what *Bell* in the Settings window says:
 
 | *Bell* | Does |
 | --- | --- |
@@ -128,8 +128,8 @@ What happens in a tab nobody is watching (the tab is not shown, or its window is
 | Event | Notes |
 | --- | --- |
 | A command failed | needs the shell integration |
-| A command took more than ten seconds | told when it ends; needs the shell integration |
-| A command waits on a question | its output rested a few seconds on a line such as `[y/N]`, `Password:` or one ending in `?` |
+| A command ran long | told when it ends; needs the shell integration. Long is ten seconds, or what *A command is long after* in the Settings window says |
+| A command waits on a question | its output rested a few seconds on a line such as `[y/N]`, `Password:` or one ending in `?`; or the program says so itself (OSC 7501, see [The Activity panel](console-tabs.md#the-activity-panel)), as it can say that it is done or failed |
 | The terminal bell | told as a notification when the window is not in front |
 | A program's own notification | OSC 9 (iTerm2's), OSC 777 (Ghostty's and rxvt's), OSC 99 (kitty's) |
 
@@ -139,7 +139,8 @@ OSC 1337 `RequestAttention=yes` (iTerm2's) has the Dock ask for attention until 
 
 How notifications behave:
 
-- They are the *Notifications* switch in the Console settings. The ready bell's notification comes even with the switch off.
+- They are the *Notifications* switch in the Settings window. The ready bell's notification comes even with the switch off.
+- Under the switch each kind of event has a row of its own: *Notify*, *Notify without the sound* or *Do not notify*. A kind switched off is still marked on its tab and listed in the Activity panel.
 - A notification shows as a banner also while Shellder is in front (its tab is out of sight then).
 - A click on a notification brings its window up and the tab in it.
 - The notifications of a tab leave the notification centre once the tab has been looked at.
@@ -171,17 +172,26 @@ A program in a tmux pane is heard only through tmux.
 - A tmux the Console starts switches `allow-passthrough` on for its server when it is off; an `all` of yours is left as it is.
 - A tmux you start yourself in a shell tab needs `set -g allow-passthrough on` in its `tmux.conf`.
 
+## Pasting a picture
+
+A terminal takes text, so a picture on the clipboard (a screenshot, an image copied in another application) is pasted as a file's path. ⌘V, or *Paste* in the terminal's menu, with a picture and no text on the clipboard:
+
+1. Shellder writes the picture to a PNG file where the terminal's programs can read it. For a terminal on a host that is `~/.cache/shellder/paste` on the host (`$XDG_CACHE_HOME/shellder/paste` where that is set), and the file is copied there through the host's connection, or by a copy that logs in on its own when no master is up. For a terminal on this machine it is the `paste` folder of Shellder's state directory.
+2. The file's path is pasted into the terminal, a space after it.
+
+A program that takes pictures by their path, a coding agent for one, reads the picture from there. The folder is readable by you alone, and the pictures older than a week are deleted from it when the next one is pasted. A copy that takes a moment says so in a toast; one that fails says why and pastes nothing.
+
 ## The paste question
 
 Several lines pasted into a shell that is not reading a bracketed paste would run as they land, every line but the last. So the paste question, a strip over the terminal, asks first: ⌘↩ or *Paste* pastes, Esc does not.
 
-A shell of today, or an editor, reads a bracketed paste and is not asked for. The question is the *Ask before pasting several lines* switch in the Console settings.
+A shell of today, or an editor, reads a bracketed paste and is not asked for. The question is the *Ask before pasting several lines* switch in the Settings window.
 
 ## The password offer
 
 When the shell in a tab asks for a password itself (`sudo`, `su`) and a password is stored for the host, the password offer appears in the terminal's top right corner. It names the account whose password it is (`alice@work`).
 
-**When it appears.** The cursor's line ends in a password prompt, the cursor waits after it, and the output has been still for a moment. A password stored while the prompt waits (in the main window's Credentials card, or with `shellder add-secret`) is offered then.
+**When it appears.** The cursor's line ends in a password prompt, the cursor waits after it, and the output has been still for a moment. A password stored while the prompt waits (in the Host Settings window's Credentials card, or with `shellder add-secret`) is offered then.
 
 **What it does.** A click on *Type*, or ⌘↩, types the stored password with a Return. This happens on the app's side: the page never sees the password. Nothing is typed without the click or the key.
 
@@ -193,11 +203,29 @@ When the shell in a tab asks for a password itself (`sudo`, `su`) and a password
 - A tab on this machine, which has no password stored, is offered none.
 - A prompt carrying a `user@host` (a login from the shell to another host) or asking for a passphrase gets no offer: the stored password is this host's.
 
-Credentials are stored on the host page of the [main window](main-window.md); the questions ssh itself asks are answered in the [prompt window](prompt-window.md), not here.
+Credentials are stored on the host page of the [Host Settings window](host-settings.md); the questions ssh itself asks are answered in the [prompt window](prompt-window.md), not here.
+
+## Kept shells
+
+With *Keep shells in tmux* on in the Settings window (off by default), a new shell tab is a kept shell: its shell runs in a tmux session on the host, and the tab shows that session. The shell then outlives the tab's connection.
+
+- The connection drops, Shellder quits or the window is closed: the shell goes on running on the host. The tab that connects again (Return in it, *Connect again* in the Activity panel, the window opened again) is the same shell, drawn what it showed, the lines scrolled away included.
+- The tab is closed: the shell ends with it, as any shell tab's does.
+- *Detach* in the tab's menu closes the tab and leaves the shell on the host. It is then listed under *Detached* in the [Activity panel](console-tabs.md#the-activity-panel), where a click brings it back in a tab and *End* in its row's menu ends it. A kept shell whose tab is closed while its connection is lost is listed there too, since it could not be told to end.
+
+The sessions are on a tmux server of Shellder's own (`tmux -L shellder`, started without your `.tmux.conf`): your own tmux sessions are not touched, and the kept shells are not among them in `tmux ls` or in the Sessions panel. You see nothing of tmux in the tab: no status line, no prefix key. The tab is the session's client in tmux's control mode, which hands over what the shell wrote as it wrote it, so links, the shell integration's marks and a program's notifications arrive without the passthrough a tmux session needs.
+
+What to know:
+
+- The host needs tmux 3.2 or later. Without one the tab opens as a plain shell, and no kept shell is asked of that host again until Shellder restarts.
+- A tab that comes back shows the text the shell had written with its colours. The prompt marks of commands run before are not there again, so `⌘↑` has nothing to jump to above the point of coming back.
+- A flood of output the window does not keep up with for five seconds is skipped ahead: the tab is drawn again from what the shell's screen holds, as tmux itself skips on a slow terminal.
+- A program that asks the terminal for its colours (to choose a light or dark theme) is answered by tmux, which says black.
+- The quick terminal's shells are never kept.
 
 ## Shell integration
 
-A shell started from the Console (a new tab, *Shell here*) gets a few lines of Shellder's in its startup, for bash, zsh and fish. A tmux or screen session is not covered: its shell was started before. Any other shell starts as it is. The shell integration is the *Shell integration* switch in the Console settings.
+A shell started from the Console (a new tab, *Shell here*) gets a few lines of Shellder's in its startup, for bash, zsh and fish. A tmux or screen session is not covered: its shell was started before. Any other shell starts as it is. The shell integration is the *Shell integration* switch in the Settings window.
 
 ### What it marks
 

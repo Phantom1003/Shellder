@@ -1,6 +1,6 @@
 // What a terminal costs in the app's own window: loaded into every page
-// of a probe build by SHELLDER_PROBE (Tests/gui-bench.sh), it has the
-// main window open this machine's Console and there opens tabs that
+// of a probe build by SHELLDER_PROBE (Tests/gui-bench.sh), it opens tabs
+// in this machine's Console, the window the app comes up with, that
 // `cat` a file each, so that the bytes take the real way: the pty,
 // term.rs's reader, a `term-data` event for every piece, console.js's
 // `termData`, xterm.js and its renderer, in a window the window server
@@ -33,10 +33,6 @@
   window.addEventListener('error', e => errors.push(String(e.message || e.error || e)));
   window.addEventListener('unhandledrejection', e => errors.push(String(e.reason && e.reason.message || e.reason)));
 
-  if (label === 'main') {
-    await invoke('open_window', { which: 'console', host: 'this machine' });
-    return;
-  }
   if (!label.startsWith('console-')) return;
 
   async function until(what, ms, test) {

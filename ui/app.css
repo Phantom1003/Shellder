@@ -142,9 +142,6 @@ button.borderless:active { background: var(--bg-chip-pressed); }
 button.chip { width: 28px; height: 24px; padding: 0; justify-content: center; }
 button.chip.active { color: var(--accent); background: var(--accent-soft); }
 /* The tools board's buttons: the windows of a host. */
-button.square { width: 40px; height: 40px; padding: 0; justify-content: center; background: var(--bg-card); border: 1px solid var(--border); border-radius: 9px; }
-button.square .icon { width: 18px; height: 18px; }
-button.square:disabled { opacity: 0.4; }
 .toolbar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; background: var(--bg-bar); border-top: 1px solid var(--border); }
 .toolbar button { background: none; padding: 2px 4px; }
 .toolbar button:active { background: var(--bg-chip-pressed); }
@@ -197,7 +194,6 @@ label.row { gap: 6px; }
 .kv > .v { flex: 1; text-align: right; color: var(--secondary); white-space: pre-wrap; word-break: break-all; }
 /* a row that is a sub-item of the one above: its label indented */
 .kv.sub > .k { padding-left: 22px; }
-.board { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* dialogs */
 .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; z-index: 50; }
@@ -238,7 +234,7 @@ label.row { gap: 6px; }
 .toasts .pile.above .card { transform: translateY(calc(var(--i) * -4px)) scale(calc(1 - var(--i) * 0.05)); }
 @keyframes card-in { from { transform: translateY(0) scale(1); opacity: 0; } }
 
-/* main window layout */
+/* Host Settings window layout */
 .main { display: flex; flex-direction: column; height: 100%; }
 .split { display: flex; flex: 1; min-height: 0; }
 .sidebar { position: relative; --fade: var(--bg-sidebar); width: 280px; min-width: 240px; max-width: 420px; background: var(--bg-sidebar); display: flex; flex-direction: column; border-right: 1px solid var(--border); }
@@ -252,8 +248,7 @@ html.mac .sidebar .list { padding-top: 36px; }
 /* Every row carries its Console chip; it fades on the rows not under the
    cursor or selected so the list does not read as a column of buttons. */
 /* The Console button on a row: there while the pointer is on the row, or
-   the keyboard; the Tools card has it for everyone to see. Its place is
-   kept, so the row does not move. */
+   the keyboard. Its place is kept, so the row does not move. */
 .host-row .chip.console { background: none; color: var(--secondary); visibility: hidden; }
 .host-row:hover .chip.console, .host-row .chip.console:focus-visible { visibility: visible; }
 .host-row .chip.console:hover { background: var(--bg-chip); }
@@ -515,9 +510,61 @@ html.mac .console .topbar { padding-left: 78px; }
 .console .keysbtn { background: none; padding: 3px 5px; flex: none; color: var(--secondary); }
 .console .keysbtn:hover { color: var(--text); background: var(--bg-chip); }
 .console .keysbtn .icon { width: 16px; height: 16px; }
+/* The Activity button: a dot at its picture's corner while a tab waits,
+   in any window, ringed in the bar's colour so that it stands off the
+   picture's line; and its list, a popup of rows, each a tab. */
+.menu.activity { width: 380px; max-width: calc(100vw - 16px); padding: 6px; outline: none; }
+.menu.activity .ahead { display: flex; flex-flow: row nowrap; align-items: center; padding: 2px 6px 0; }
+.menu.activity .ahead h3 { margin: 0; }
+.menu.activity .list { max-height: 70vh; overflow-y: auto; }
+.alist .asect { display: flex; flex-flow: row nowrap; gap: 6px; font-size: 11px; color: var(--secondary); padding: 8px 6px 2px; }
+.alist .asect .n { opacity: 0.7; }
+.alist .anone { padding: 14px 6px; color: var(--secondary); font-size: 12px; }
+.alist .arow { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: default; }
+.alist .arow:hover, .alist .arow.at { background: var(--bg-chip); }
+.alist .arow > .icon { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--secondary); }
+.alist .arow.waiting > .icon { color: var(--orange); }
+.alist .arow.working > .icon { color: var(--accent); animation: activity-spin 1.2s linear infinite; }
+.alist .arow.failed > .icon { color: var(--red); }
+.alist .arow.done > .icon { color: var(--green); }
+.alist .arow.lost > .icon, .alist .arow.lost .msg { color: var(--red); }
+.alist .arow .what { flex: 1 1 auto; min-width: 0; }
+.alist .arow .title { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alist .arow .where, .alist .arow .msg { font-size: 11.5px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alist .arow.waiting .msg { color: var(--orange); }
+.alist .arow.failed .msg { color: var(--red); }
+.alist .arow .bar { height: 3px; border-radius: 2px; background: var(--bg-chip-pressed); margin: 5px 0 2px; overflow: hidden; }
+.alist .arow .bar > div { height: 100%; background: var(--accent); }
+.alist .arow .age { flex: none; font-size: 11px; color: var(--secondary); white-space: nowrap; margin-top: 1px; }
+.menu.activity .afoot { display: flex; flex-flow: row nowrap; gap: 14px; padding: 6px 6px 2px; margin-top: 4px; border-top: 1px solid var(--border); font-size: 11px; color: var(--secondary); }
+.menu.activity .afoot span { display: flex; flex-flow: row nowrap; align-items: center; gap: 5px; white-space: nowrap; }
+.menu.activity .afoot kbd { font-family: inherit; font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--bg-chip); border: 1px solid var(--border); }
+.alist .arow.idle .title { color: var(--secondary); }
+.alist .arow.idle.at .title { color: var(--text); }
+/* The Activity panel: the same rows in the Console's column. */
+.console .side .apanel { padding: 2px 6px 10px; }
+.console .side .apanel .arow.kbd { box-shadow: inset 0 0 0 2px var(--accent); }
+.console .tabstrip .tab { position: relative; }
+.console .tabstrip .tab .dot { display: none; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 1.5px var(--bg); }
+.console .tabstrip .tab.waiting .dot { display: block; }
+.console .tabstrip .tab.active .dot { box-shadow: 0 0 0 1.5px var(--bg-chip); }
+.console .tabstrip .apart { flex: none; width: 18px; height: 1px; background: var(--border); margin: 2px 0; }
+@keyframes activity-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .alist .arow.working > .icon { animation: none; } }
 .menu.keys { min-width: 460px; max-width: 560px; padding: 8px 6px; }
 /* The Console settings window is pages, picked from the bar above the
    form; a page's card has no title of its own, the bar names it. */
+/* The menu bar item's panel: a window of rows, as tall as they are. */
+body.traypanel { overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+.tpanel { display: flex; flex-flow: column nowrap; height: 100%; }
+.tpanel .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 6px 6px; }
+.tpanel .arow.hrow { align-items: center; }
+.tpanel .arow.hrow .dot { flex: none; margin: 0 4px 0 3px; }
+.tpanel .arow.hrow .title { font-family: inherit; }
+.tpanel .arow.hrow .where.bad { color: var(--red); }
+.tpanel .tfoot { flex: none; display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--secondary); }
+.tpanel .tfoot .rest { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpanel .tfoot button.link { background: none; padding: 2px 4px; color: var(--accent); font-size: 11.5px; }
 body.consoleprefs { display: flex; flex-direction: column; height: 100%; }
 .consoleprefs .pages { display: flex; gap: 2px; padding: 14px 20px 0; flex: none; }
 html.mac .consoleprefs .pages { padding-top: 40px; }
@@ -526,6 +573,8 @@ html.mac .consoleprefs .pages { padding-top: 40px; }
 .consoleprefs .pages button.active { background: var(--bg-chip); color: var(--text); }
 .consoleprefs .form, html.mac .consoleprefs .form { flex: 1; min-height: 0; padding-top: 10px; }
 .consoleprefs .form > div > .card-title { display: none; }
+/* A page of several sections (the app's own), each under its title. */
+.consoleprefs .form > .stack { display: flex; flex-flow: column nowrap; gap: 18px; }
 /* The same list inside the Console settings window's card. */
 .consoleprefs .keyscard { padding: 6px 8px 8px; }
 /* The Theme page: the palettes on the left, a swatch each, the one
@@ -649,8 +698,49 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 @keyframes jumpframe { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 /* A column tab's head: the name and a + for what it can start. */
 .console .side .sect.tabhead { padding: 8px 8px 4px 12px; font-size: 12px; min-height: 28px; }
+/* The host menu: this machine, a row per host of the ssh config (its
+   dot, its state in words, the lock, the way to its page, its switch),
+   then the Host Settings window and the ssh config. The rows hold controls with
+   colours of their own, so the pointer greys a row and does not paint
+   it in the accent as a plain menu's item. */
+.menu.hosts { min-width: 320px; max-width: min(440px, calc(100vw - 16px)); }
 .menu.hosts .item .label { flex: 1; }
 .menu.hosts .item .icon { width: 13px; height: 13px; }
+.menu.hosts .item:hover { background: var(--bg-chip); color: inherit; }
+.menu.hosts .rows { max-height: 60vh; overflow-y: auto; }
+/* The switch keeps clear of the list's bar, which takes a press in the
+   edge's last pixels. */
+.menu.hosts .rows.scrolls .hostrow { padding-right: 16px; }
+.menu.hosts .hostrow { flex-flow: row nowrap; gap: 8px; padding: 5px 8px 5px 10px; }
+.menu.hosts .hostrow .text { flex: 1 1 auto; min-width: 0; }
+.menu.hosts .hostrow .name { display: flex; flex-flow: row nowrap; align-items: center; gap: 5px; font-weight: 500; white-space: nowrap; }
+.menu.hosts .hostrow .name span { overflow: hidden; text-overflow: ellipsis; }
+.menu.hosts .hostrow .name .icon { flex: none; color: var(--secondary); }
+.menu.hosts .hostrow .sub { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu.hosts .hostrow .sub.bad { color: var(--red); }
+.menu.hosts .hostrow .rowbtn { background: none; padding: 3px; flex: none; color: var(--secondary); border-radius: 5px; line-height: 0; }
+.menu.hosts .hostrow .rowbtn:hover { background: var(--bg-chip-pressed); color: var(--text); }
+.menu.hosts .hostrow .rowbtn.settings, .menu.hosts .hostrow .rowbtn.lock:not(.on) { visibility: hidden; }
+.menu.hosts .hostrow:hover .rowbtn, .menu.hosts .hostrow .rowbtn:focus-visible { visibility: visible; }
+.menu.hosts .hostrow .rowbtn.lock.on { color: var(--accent); }
+/* Beside the host's name in the bar: a host in trouble the menu has not shown yet. */
+/* The command palette (console.js `togglePalette`): a field and the
+   rows that match, in the window's middle. */
+.menu.palette { max-width: calc(100vw - 24px); padding: 6px; }
+.menu.palette .pfield { display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; padding: 4px 6px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.menu.palette .pfield > .icon { width: 15px; height: 15px; flex: none; color: var(--secondary); }
+.menu.palette .pfield input { flex: 1 1 auto; min-width: 0; border: none; background: none; outline: none; box-shadow: none; font-size: 14px; padding: 2px 0; }
+.menu.palette .list { max-height: min(60vh, 420px); overflow-y: auto; }
+.menu.palette .none { padding: 14px 6px; color: var(--secondary); font-size: 12px; }
+.menu.palette .prow { display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: default; font-size: 13px; }
+.menu.palette .prow.at { background: var(--bg-chip); }
+.menu.palette .prow > .icon { width: 14px; height: 14px; flex: none; color: var(--secondary); }
+.menu.palette .prow .title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu.palette .prow .sub { flex: none; color: var(--secondary); font-size: 11.5px; }
+.menu.palette .prow .spacer { flex: 1 1 8px; }
+.menu.palette .prow .keyhint, .menu.palette .prow .kind { flex: none; color: var(--secondary); font-size: 11.5px; white-space: nowrap; }
+.menu.hosts .item .keyhint { margin-left: auto; padding-left: 16px; color: var(--secondary); font-size: 11.5px; }
+.console .hosttrouble { width: 7px; height: 7px; flex: none; }
 .console-split { position: absolute; top: 34px; left: 0; right: 0; bottom: 0; display: flex; }
 /* The strip: an icon per tab of the column, always there. */
 .console .tabstrip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; flex: none; border-right: 1px solid var(--border); background: var(--bg); }
@@ -662,13 +752,9 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 .console .side { position: relative; width: 340px; flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--bg-sidebar); }
 .console .side.collapsed { display: none; }
 .console .side .scroll { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; min-height: 0; }
-.side .note, .portrows .note { padding: 8px 12px; color: var(--secondary); font-size: 11px; }
+.side .note { padding: 8px 12px; color: var(--secondary); font-size: 11px; }
 .sect { display: flex; align-items: center; gap: 4px; padding: 6px 8px 3px 12px; font-size: 11px; font-weight: 600; color: var(--secondary); }
 .sect + .session { border-top: 1px solid var(--border); }
-/* The Tools card's port rows: the Console's rows, in the card. */
-.card > .crow.portrows { padding: 0; }
-.portrows .session { background: none; }
-.portrows .session:last-child { border-bottom: none; }
 .console .dialog select { width: 100%; }
 .console .side .scroll.fill { display: flex; flex-direction: column; overflow: hidden; }
 .console .filesbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
