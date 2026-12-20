@@ -136,6 +136,7 @@ pub fn run(background: bool, login_item: bool) {
             commands::console_forwards,
             commands::console_rename,
             commands::console_kill,
+            commands::console_scroll,
             commands::git_status,
             commands::git_diff,
             commands::git_log,

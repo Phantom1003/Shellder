@@ -85,11 +85,18 @@ body.phone, body.phone * { cursor: auto; }
 .phone.in-term #terms { display: block; }
 .phone #terms > .xbox { position: absolute; inset: 0 4px; display: none; }
 .phone #terms > .xbox.up { display: block; }
-.phone .termview { background: #161616; color: #ddd; }
+.phone .termview { background: #161616; color: #ddd; overflow: hidden; }
 .phone .termview .bar .tap { color: #ddd; }
 .phone .termview .bar .name small { color: #888; }
 .phone .termview .fill { flex: 1; min-height: 0; position: relative; }
 .phone .termview .fill > .xbox { position: absolute; inset: 2px 6px 0; }
+/* The history's scroll bar is the page's (`.sbar`, phone.js `barShow`):
+   xterm.js's is a grey box too thin to hold. A pill at the right edge,
+   shown while scrolling, grows wider under the finger that holds it. */
+.phone .xbox .xterm-scrollable-element > .scrollbar { display: none !important; }
+.phone .termview .sbar { position: absolute; top: 0; right: 2px; width: 5px; border-radius: 3px; background: rgba(255,255,255,0.42); opacity: 0; pointer-events: none; transition: opacity .3s, width .15s, border-radius .15s, background-color .15s; z-index: 2; }
+.phone .termview .sbar.on { opacity: 1; transition: opacity .1s, width .15s, border-radius .15s, background-color .15s; }
+.phone .termview .sbar.held { width: 10px; border-radius: 5px; background: rgba(255,255,255,0.7); }
 .phone .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; padding: 6px 6px calc(6px + var(--keys-bottom, var(--bottom))); flex: none; background: #1f1f1f; }
 .phone .keys button { justify-content: center; background: #333335; color: #e5e5e5; border: none; border-radius: 6px; padding: 9px 0; font: 13px var(--mono); }
 .phone .keys button:active, .phone .keys button.held { background: #3a6aa8; }
@@ -126,13 +133,21 @@ body.phone, body.phone * { cursor: auto; }
 
 /* A sheet from the bottom over the page: a question, a menu. */
 .phone .veil { position: fixed; inset: 0 0 auto 0; height: var(--vh); background: rgba(0,0,0,0.4); z-index: 50; display: flex; flex-direction: column; justify-content: flex-end; }
-.phone .sheet { background: var(--bg); border-radius: 16px 16px 0 0; padding: 10px 16px calc(var(--bottom) + 16px); max-height: 85%; overflow-y: auto; }
-.phone .sheet .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--border); margin: 0 auto 14px; }
-.phone .sheet h3 { font-size: 17px; font-weight: 600; }
-.phone .sheet .said { font: 12px/1.45 var(--mono); color: var(--secondary); white-space: pre-wrap; word-break: break-all; margin: 8px 0 12px; max-height: 180px; overflow-y: auto; user-select: text; -webkit-user-select: text; }
-.phone .sheet input[type=password], .phone .sheet input[type=text] { width: 100%; font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-field); color: var(--text); outline: none; }
-.phone .sheet .two { display: flex; gap: 10px; margin-top: 14px; }
-.phone .sheet .two button { flex: 1; justify-content: center; padding: 12px; font-size: 15px; border-radius: 12px; }
-.phone .sheet label.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary); margin-top: 10px; }
-.phone .sheet .choices .row { padding: 14px 16px; }
+.phone .drawer { background: var(--bg); border-radius: 16px 16px 0 0; padding: 10px 16px calc(var(--bottom) + 16px); max-height: 85%; overflow-y: auto; }
+.phone .drawer .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--border); margin: 0 auto 14px; }
+.phone .drawer h3 { font-size: 17px; font-weight: 600; }
+.phone .drawer .said { font: 12px/1.45 var(--mono); color: var(--secondary); white-space: pre-wrap; word-break: break-all; margin: 8px 0 12px; max-height: 180px; overflow-y: auto; user-select: text; -webkit-user-select: text; }
+.phone .drawer input[type=password], .phone .drawer input[type=text] { width: 100%; font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-field); color: var(--text); outline: none; }
+.phone .drawer .two { display: flex; gap: 10px; margin-top: 14px; }
+.phone .drawer .two button { flex: 1; justify-content: center; padding: 12px; font-size: 15px; border-radius: 12px; }
+.phone .drawer label.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary); margin-top: 10px; }
+.phone .drawer .choices .row { padding: 14px 16px; }
 .phone .toast { left: 50%; transform: translateX(-50%); }
+/* The preview's bar (preview.js) on a phone: the file and its host are
+   the view's title, so neither its picture nor its path is shown again;
+   what still does not fit scrolls sideways. */
+.phone .preview .top { height: 40px; gap: 0; padding: 0 6px; font-size: 12px; overflow-x: auto; }
+.phone .preview .top > .icon:first-child, .phone .preview .top .path { display: none; }
+.phone .preview .top .caption { margin-right: 4px; }
+.phone .preview .top button { padding: 5px; }
+.phone .preview .top button .icon { width: 20px; height: 20px; }

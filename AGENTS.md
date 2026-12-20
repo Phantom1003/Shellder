@@ -45,27 +45,46 @@ iOS app builds and runs in the simulator (below, *iOS*); Android has not
 been compiled yet (it needs the NDK). A phone has a page of its own
 instead of the Console, `ui/phone.html` (`platform::phone_ui`: iOS and
 Android, or `SHELLDER_PHONE=1` on the desktop), one window labelled
-`phone`, a stack of views on a tab bar: *Sessions* (every terminal tab
+`phone`, a stack of views on a tab bar, its words those of
+`docs/terms.py` as the Console's are: *Activity* (every terminal tab
 by what it is doing, as the Activity panel groups them, and the kept
-shells no tab shows), *Hosts* (the lock is *Keep connected*), a host's
-page (Status, Files with the preview, Ports, Sessions, and *New
-terminal*) and *Settings* (the SSH keys, kept shells, the font size).
-A terminal is the whole screen with a bar of keys over the keyboard
-(esc, tab, ctrl and alt held for the next key, arrows that repeat).
-The keyboard a tap on the terminal brings is the page's own, English,
-under that bar (`keyboard`: letters, 123, #+=, a key typing when
-pressed); its globe is the phone's own keyboard, for another language,
-and the bar's last key comes back to the page's or puts it away
-(`kbd`, `setKbd`). The terminal's textarea keeps the focus with
-`inputmode` none, which WebKit shows no keyboard for, and `text` for
-the phone's: WebKit brings its keyboard up or away when the focused
-field's `inputmode` changes, while a field a script blurs and focuses
-again gets none. A touch on a key cancels its `touchstart`
+shells no tab shows), *Hosts* (with the lock), a host's page (Status,
+which is readings and nothing else, Files with the preview, Ports,
+Sessions, the host's tabs and kept shells and then its tmux and screen
+sessions, and *New session*) and *Settings* (the SSH keys, kept
+shells, the font size). A kept shell is said nowhere to be one: it is
+how a shell tab runs. A terminal is the whole screen with a bar of
+keys over the keyboard (esc, tab, ctrl and alt held for the next key,
+arrows that repeat). The keyboard a tap on the terminal brings is the
+page's own, English, under that bar (`keyboard`: letters, 123, #+=, a
+key typing when pressed); its globe is the phone's own keyboard, for
+another language, and the bar's last key comes back to the page's or
+puts it away (`kbd`, `setKbd`). The terminal's textarea keeps the
+focus with `inputmode` none, which WebKit shows no keyboard for, and
+`text` for the phone's: WebKit brings its keyboard up or away when the
+focused field's `inputmode` changes, while a field a script blurs and
+focuses again gets none. A touch on a key cancels its `touchstart`
 (`holdFocus`), or the click after it took the focus off the terminal;
 what is drawn in a key takes no pointer, since a press that draws it
 anew left that touch with a target off the page. A key of a keyboard
-attached takes the page's away (`hard`). A swipe on its title bar goes
-to the next tab and a pinch sets the font size. ssh's questions come as a sheet from the bottom, out of
+attached takes the page's away (`hard`). A sideways swipe anywhere
+on it but the keys
+(`swipeTabs`, the screen following the finger) goes to the next or
+the previous tab, one up or down scrolls (`scrollBy`, going on for a
+while when let go moving: xterm.js 6 scrolls nothing by touch) and a
+pinch sets the font size. What scrolls is the history on the normal
+screen (a kept shell's is all of its pane's, from the capture), a
+full-screen program as the mouse's wheel would, a notch to three
+lines, and a host's tmux session opened from its Sessions with tmux's
+mouse off through its copy mode on the host (`console_scroll`, `-e`,
+one command at a time), the wheel being arrow keys to its shell.
+The history's scroll bar is the page's (`.sbar`, `barShow`; xterm's,
+a grey box too thin for a finger, is hidden): shown while it scrolls
+and a moment after, a finger put within 36 points of the right edge
+meanwhile holds it (`barHold`, no click after it).
+ssh's questions come as a sheet from the bottom (`.drawer`: the
+preview's PDF is a `.sheet`, and a phone rule of that name once made it
+a box of its own that scrolled and drew no page), out of
 `state.prompt` (no prompt window: `present_prompt` does nothing there).
 A host added or edited there is written into the ssh config file itself
 (`core::hostedit`: the block whose `Host` line names that host alone,

@@ -1,5 +1,5 @@
 // The phone's page: one window, one view at a time. Three roots under a
-// tab bar (the sessions, the hosts, the settings) and views pushed over
+// tab bar (the activity, the hosts, the settings) and views pushed over
 // them with a back button: a terminal full screen, a host's page with
 // its status, files, ports and sessions, a host's form, the keys. A
 // question ssh asks (`state.prompt`) comes up as a sheet from the bottom
@@ -23,8 +23,8 @@ const KEEP_NAME = /^s[0-9a-z]{8}$/;
 // MARK: views
 
 /// The views on screen, the root first: `{kind, …}`. A root is
-/// 'sessions', 'hosts' or 'settings'; the others are pushed over it.
-let stack = [{ kind: 'sessions' }];
+/// 'activity', 'hosts' or 'settings'; the others are pushed over it.
+let stack = [{ kind: 'activity' }];
 let leaving = null;  // what the view on screen lets go of when it goes
 const top = () => stack[stack.length - 1];
 
@@ -47,7 +47,7 @@ const titled = (title, sub) => el('div.name', el('b', title), sub ? el('small', 
 
 function tabbar(on) {
   const b = (kind, label, name) => el('button', { class: kind === on ? 'on' : '', onclick: () => root(kind) }, icon(name), t(label));
-  return el('div.tabbar', b('sessions', 'Sessions', 'terminal'), b('hosts', 'Hosts', 'server'), b('settings', 'Settings', 'gear'));
+  return el('div.tabbar', b('activity', 'Activity', 'terminal'), b('hosts', 'Hosts', 'server'), b('settings', 'Settings', 'gear'));
 }
 
 /// A field whose text goes as typed: no capital at the start, no word put
@@ -69,7 +69,8 @@ const dot = cls => el('span.dot', { class: cls || '' });
 function sheet(build, { sticky = false, onCancel = null } = {}) {
   const veil = el('div.veil');
   const close = () => veil.remove();
-  const box = el('div.sheet', el('div.grab'));
+  // `drawer`, not `sheet`: a PDF in the preview is a `.sheet` of pages.
+  const box = el('div.drawer', el('div.grab'));
   box.append(...[build(close)].flat());
   veil.append(box);
   veil.addEventListener('click', e => { if (e.target === veil && !sticky) { close(); if (onCancel) onCancel(); } });
@@ -190,6 +191,8 @@ function openTab(host, { keep = undefined, command = null, title = '' } = {}) {
   const quiet = () => !!x.keep;
   for (const id of [{ final: 'c' }, { prefix: '>', final: 'c' }, { final: 'n' }, { prefix: '?', final: 'n' }, { prefix: '>', final: 'q' }]) x.term.parser.registerCsiHandler(id, quiet);
   x.term.onTitleChange(s => { x.title = s; saveOpen(); });
+  // Output that moves the history moves the bar while it shows.
+  x.term.onScroll(() => barShow(x, true));
   x.term.onData(d => keys(x, d));
   x.term.onBinary(d => keys(x, d));
   tabs.push(x);
@@ -353,11 +356,11 @@ function redrawSoon() {
   redrawTimer = setTimeout(() => {
     redrawTimer = null;
     const v = top();
-    if (v.kind === 'sessions' || (v.kind === 'host' && v.seg === 'sessions')) draw();
+    if (v.kind === 'activity' || (v.kind === 'host' && v.seg === 'sessions')) draw();
     if (v.kind === 'term') termHead();
   }, 300);
 }
-setInterval(() => { if (top().kind === 'sessions') redrawSoon(); }, 2000);
+setInterval(() => { if (top().kind === 'activity') redrawSoon(); }, 2000);
 
 function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -374,12 +377,11 @@ function tabRow(x, now) {
   else if (st === 'working') sub.push(t('Running'));
   else if (st === 'lost') sub.push(t('Connection lost'));
   else if (st === 'ended') sub.push(x.exit === 0 ? t('Ended') : `${t('Ended')} · ${x.exit}`);
-  else if (x.keep) sub.push('tmux');
   return row({ onclick: () => showTerm(x) }, dot(st), main(what, sub.join(' · ')), el('span.end', icon('chevron')));
 }
 
 function detachedRow(d) {
-  return row({ onclick: () => attach(d) }, dot(), main(d.title || t('Shell'), `${hostName(d.host)} · tmux · ${ago(Date.now() - (d.at || Date.now()))}`), el('span.end', icon('chevron')));
+  return row({ onclick: () => attach(d) }, dot(), main(d.title || t('Shell'), `${hostName(d.host)} · ${ago(Date.now() - (d.at || Date.now()))}`), el('span.end', icon('chevron')));
 }
 
 const GROUPS = [['waiting', 'Waiting'], ['working', 'Running'], ['idle', 'Idle'], ['lost', 'Connection lost'], ['ended', 'Ended']];
@@ -396,22 +398,22 @@ function sessionsList(filter = () => true) {
   return out;
 }
 
-// MARK: the sessions view
+// MARK: the activity view
 
-function sessionsView() {
+function activityView() {
   const list = sessionsList();
   return el('div.view',
-    bar(el('h1', t('Sessions')), el('button.tap', { 'aria-label': t('New terminal'), onclick: pickHost }, icon('plus'))),
-    el('div.scroll', list.length ? list : el('div.empty', icon('terminal'), t('No sessions'))),
-    tabbar('sessions'));
+    bar(el('h1', t('Activity')), el('button.tap', { 'aria-label': t('New session'), onclick: pickHost }, icon('plus'))),
+    el('div.scroll', list.length ? list : el('div.empty', icon('terminal'), t('No activity'))),
+    tabbar('activity'));
 }
 
-/// The + of the sessions: a terminal on a host chosen from a sheet.
+/// The + of the activity: a terminal on a host chosen from a sheet.
 function pickHost() {
   const s = currentState();
   const hosts = (s ? s.hosts : []).map(h => h.alias);
   if (!hosts.length) { root('hosts'); return; }
-  sheet(close => el('div.menu', el('div.list', hosts.map(h => {
+  sheet(close => el('div.choices', el('div.list', hosts.map(h => {
     const st = s.statuses[h];
     return row({ onclick: () => { close(); showTerm(openTab(h)); } }, dot(hostColor(st, s.locked.includes(h))), main(h, sub(s, h)));
   }))));
@@ -429,7 +431,7 @@ function termView(v) {
   const head = bar(backButton(), d, name, el('button.tap', { 'aria-label': t('More'), onclick: () => termMenu(x) }, icon('list')));
   const pages = el('div.pages');
   termHead = () => {
-    clear(name).append(el('b', x.title || hostName(x.host)), el('small', x.title ? hostName(x.host) : (x.keep ? 'tmux' : '')));
+    clear(name).append(...[el('b', x.title || hostName(x.host)), x.title ? el('small', hostName(x.host)) : null].filter(Boolean));
     d.className = 'dot ' + (x.lost || x.ended ? 'red' : x.id !== null ? 'green' : 'yellow');
     clear(pages).append(...tabs.map(y => el('span', { class: y === x ? 'on' : '' })));
     pages.classList.toggle('hidden', tabs.length < 2);
@@ -438,17 +440,22 @@ function termView(v) {
   const fill = el('div.fill');
   fill.append(x.box);
   x.box.classList.add('up');
-  // Swiped sideways on the bar: the next tab or the one before.
-  let from = null;
-  head.addEventListener('touchstart', e => { from = e.touches[0].clientX; }, { passive: true });
-  head.addEventListener('touchend', e => {
-    if (from === null) return;
-    const dx = e.changedTouches[0].clientX - from;
-    from = null;
-    if (Math.abs(dx) < 60 || tabs.length < 2) return;
-    const i = tabs.indexOf(x), j = (i + (dx < 0 ? 1 : -1) + tabs.length) % tabs.length;
-    showTerm(tabs[j], true);
-  });
+  // Come to by a swipe: slid in from the side it came from.
+  if (slideIn) {
+    const from = slideIn;
+    slideIn = 0;
+    fill.style.transform = `translateX(${from * 100}%)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fill.style.transition = 'transform .22s ease-out';
+      fill.style.transform = '';
+      fill.addEventListener('transitionend', () => { fill.style.transition = ''; }, { once: true });
+    }));
+  }
+  x.sbar = el('div.sbar');
+  fill.append(x.sbar);
+  const view = el('div.view.termview', head, fill, pages, keyBar(x), keyboard(x));
+  x.view = view;
+  swipeTabs(view, fill, x);
   // A pinch makes the letters bigger or smaller, for every tab.
   let pinch = null;
   fill.addEventListener('gesturestart', e => { e.preventDefault(); pinch = fontSize; });
@@ -459,11 +466,12 @@ function termView(v) {
     if (size !== fontSize) setFont(size);
   });
   fill.addEventListener('gestureend', () => { pinch = null; });
-  const view = el('div.view.termview', head, fill, pages, keyBar(x), keyboard(x));
-  x.view = view;
   leaving = () => {
     x.box.classList.remove('up'); holder.append(x.box); termHead = () => {};
-    letGo(x, false);
+    clearTimeout(x.sbarTimer);
+    x.sbar = null;
+    // Gone to the next tab by a swipe, the keyboard goes with it.
+    letGo(x, !!slideIn);
   };
   kbdShown(x);
   if (kbd !== 'none') requestAnimationFrame(() => setKbd(x, kbd));
@@ -473,6 +481,224 @@ function termView(v) {
   const prev = leaving;
   leaving = () => { ro.disconnect(); prev(); };
   return view;
+}
+
+/// A finger's way up or down a terminal, `px` (down, into what came
+/// before, when more than nothing), as lines: the history when the
+/// screen is the normal one; a full-screen program's own scrolling
+/// otherwise, as the mouse's wheel (`wheel`); and a tmux session's window
+/// through its copy mode where that tmux has the mouse off (`tmuxScroll`),
+/// since the wheel would be arrow keys to the shell in it.
+function scrollBy(x, px) {
+  const screen = x.term.element && x.term.element.querySelector('.xterm-screen');
+  const cell = screen && x.term.rows ? screen.clientHeight / x.term.rows : 16;
+  const how = x.term.buffer.active.type === 'normal' ? 'history'
+    : x.tmux && x.term.modes.mouseTrackingMode === 'none' ? 'tmux' : 'wheel';
+  // A notch of the wheel is three lines to most programs, tmux's too.
+  const step = how === 'wheel' ? cell * 3 : cell;
+  x.scrollRest = (x.scrollRest || 0) + px;
+  const n = Math.trunc(x.scrollRest / step);
+  if (!n) return;
+  x.scrollRest -= n * step;
+  if (how === 'history') { x.term.scrollLines(-n); barShow(x); }
+  else if (how === 'tmux') tmuxScroll(x, n);
+  else wheel(x, screen, n);
+}
+
+/// The bar over a terminal's right edge that says where in the history
+/// the screen is (xterm.js's own is hidden): shown while it scrolls and
+/// for a moment after, and held by a finger put on that edge meanwhile.
+const BAR_PAD = 4, BAR_MIN = 44, BAR_REACH = 36;
+function barBox(x) {
+  const b = x.sbar, buf = x.term.buffer.active;
+  if (!b || buf.type !== 'normal' || buf.baseY <= 0) return null;
+  const track = b.parentNode.clientHeight - 2 * BAR_PAD;
+  const h = Math.min(track, Math.max(BAR_MIN, track * x.term.rows / buf.length));
+  return { track, h, top: BAR_PAD + (track - h) * buf.viewportY / buf.baseY, base: buf.baseY };
+}
+
+function barShow(x, placeOnly = false) {
+  const b = x.sbar, box = barBox(x);
+  if (!b || (placeOnly && !b.classList.contains('on'))) return;
+  if (box) {
+    b.style.height = `${box.h}px`;
+    b.style.transform = `translateY(${box.top}px)`;
+  }
+  if (placeOnly) return;
+  clearTimeout(x.sbarTimer);
+  if (!box) { b.classList.remove('on'); return; }
+  b.classList.add('on');
+  if (!b.classList.contains('held')) x.sbarTimer = setTimeout(() => b.classList.remove('on'), 1500);
+}
+
+/// A finger put down at `y` on the terminal's right edge while the bar
+/// shows: on the bar it takes it where it holds it, beside it the bar
+/// comes under the finger. Returns what moves it, or null.
+function barHold(x, px, y) {
+  const b = x.sbar, box = barBox(x);
+  if (!b || !box || !b.classList.contains('on')) return null;
+  const r = b.parentNode.getBoundingClientRect();
+  if (px < r.right - BAR_REACH) return null;
+  const at = y - r.top;
+  const offset = at >= box.top - 10 && at <= box.top + box.h + 10 ? at - box.top : box.h / 2;
+  b.classList.add('held');
+  const move = y => {
+    const now = barBox(x);
+    if (!now) return;
+    const k = Math.max(0, Math.min(1, (y - r.top - offset - BAR_PAD) / Math.max(1, now.track - now.h)));
+    x.term.scrollToLine(Math.round(k * now.base));
+    barShow(x);
+  };
+  move(y);
+  return { move, end: () => { b.classList.remove('held'); barShow(x); } };
+}
+
+/// The wheel turned `lines` notches (up when more than nothing) where
+/// the finger is: xterm.js tells the program as it would a mouse's.
+function wheel(x, screen, lines) {
+  if (!screen) return;
+  const r = screen.getBoundingClientRect();
+  const at = x.touchAt || { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  for (let i = 0; i < Math.abs(lines); i++) {
+    screen.dispatchEvent(new WheelEvent('wheel', {
+      deltaY: lines > 0 ? -1 : 1, deltaMode: WheelEvent.DOM_DELTA_LINE,
+      clientX: at.x, clientY: at.y, bubbles: true, cancelable: true,
+    }));
+  }
+}
+
+/// A tmux session's window scrolled on its host, one command at a time,
+/// the lines that come meanwhile sent together after it.
+function tmuxScroll(x, lines) {
+  x.tmuxLines = (x.tmuxLines || 0) + lines;
+  if (x.tmuxBusy) return;
+  const n = x.tmuxLines;
+  x.tmuxLines = 0;
+  x.tmuxBusy = true;
+  invoke('console_scroll', { host: x.host, id: x.tmux, lines: n }).catch(() => {}).finally(() => {
+    x.tmuxBusy = false;
+    if (x.tmuxLines) tmuxScroll(x, 0);
+  });
+}
+
+/// The scroll going on after the finger left at `speed` (pixels a
+/// millisecond), slowing down until it stops or a finger comes again.
+function fling(x, speed) {
+  stopFling(x);
+  if (Math.abs(speed) < 0.3) return;
+  let v = Math.max(-6, Math.min(6, speed)), last = performance.now();
+  const step = now => {
+    const dt = now - last;
+    last = now;
+    scrollBy(x, v * dt);
+    v *= Math.pow(0.995, dt);
+    x.flinging = Math.abs(v) > 0.03 ? requestAnimationFrame(step) : null;
+  };
+  x.flinging = requestAnimationFrame(step);
+}
+
+function stopFling(x) {
+  if (x.flinging) cancelAnimationFrame(x.flinging);
+  x.flinging = null;
+}
+
+/// The side the next terminal view slides in from: 1 the right, -1 the
+/// left, 0 none.
+let slideIn = 0;
+
+/// A finger on a terminal (its bar or its screen, not the keys), heard
+/// before xterm.js hears it, once it has gone further one way than the
+/// other: drawn sideways it goes to the next tab or the one before, the
+/// screen following the finger and springing back when it went too short
+/// a way or there is no other tab; drawn up or down the screen it scrolls
+/// (`scrollBy`), and goes on scrolling for a while when let go moving.
+function swipeTabs(view, fill, x) {
+  let start = null, mode = null, lastY = 0, track = [], held = null;
+  const SURE = 12, FAR = 0.22;
+  const onKeys = e => e.target.closest && e.target.closest('.keys, .kbd');
+  const onScreen = e => e.target.closest && e.target.closest('.xbox, .sbar');
+  const letBar = () => { if (held) held.end(); held = null; };
+  view.addEventListener('touchstart', e => {
+    stopFling(x);
+    letBar();
+    if (e.touches.length !== 1 || onKeys(e)) { start = null; return; }
+    const p = e.touches[0];
+    start = { x: p.clientX, y: p.clientY, at: Date.now() };
+    mode = null;
+    // The scroll bar showing, a finger on the edge it is on holds it.
+    if (onScreen(e) && (held = barHold(x, p.clientX, p.clientY))) {
+      mode = 'bar';
+      e.stopPropagation();
+    }
+  }, { capture: true, passive: true });
+  view.addEventListener('touchmove', e => {
+    if (!start) return;
+    if (mode === 'bar') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.touches.length === 1) held.move(e.touches[0].clientY);
+      return;
+    }
+    if (e.touches.length !== 1) { if (mode === 'side') springBack(); start = null; return; }
+    const p = e.touches[0];
+    const dx = p.clientX - start.x, dy = p.clientY - start.y;
+    if (!mode) {
+      if (Math.abs(dy) > SURE && Math.abs(dy) >= Math.abs(dx)) {
+        if (!onScreen(e)) { start = null; return; }
+        mode = 'scroll';
+        lastY = start.y;
+        track = [];
+      } else if (Math.abs(dx) < SURE) return;
+      else mode = 'side';
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (mode === 'scroll') {
+      x.touchAt = { x: p.clientX, y: p.clientY };
+      scrollBy(x, p.clientY - lastY);
+      lastY = p.clientY;
+      const now = Date.now();
+      track.push({ y: p.clientY, at: now });
+      while (track.length > 2 && now - track[0].at > 100) track.shift();
+      return;
+    }
+    // With no other tab the screen moves a little and no further.
+    const move = tabs.length < 2 ? dx / 4 : dx;
+    fill.style.transition = '';
+    fill.style.transform = `translateX(${move}px)`;
+  }, { capture: true, passive: false });
+  const end = e => {
+    if (!start) return;
+    const was = start;
+    start = null;
+    if (!mode) return;
+    e.stopPropagation();
+    if (mode === 'bar') {
+      // No click after it: the keyboard stays as it was.
+      e.preventDefault();
+      letBar();
+      return;
+    }
+    if (mode === 'scroll') {
+      const a = track[0], b = track[track.length - 1];
+      if (a && b && b.at > a.at && Date.now() - b.at < 80) fling(x, (b.y - a.y) / (b.at - a.at));
+      return;
+    }
+    const dx = e.changedTouches[0].clientX - was.x;
+    const quick = Date.now() - was.at < 300 && Math.abs(dx) > 40;
+    if (tabs.length < 2 || !(Math.abs(dx) > fill.clientWidth * FAR || quick)) { springBack(); return; }
+    const dir = dx < 0 ? 1 : -1;
+    const i = tabs.indexOf(x), j = (i + dir + tabs.length) % tabs.length;
+    fill.style.transition = 'transform .15s ease-in';
+    fill.style.transform = `translateX(${-dir * 100}%)`;
+    setTimeout(() => { slideIn = dir; showTerm(tabs[j], true); }, 150);
+  };
+  view.addEventListener('touchend', end, { capture: true });
+  view.addEventListener('touchcancel', () => { if (start && mode === 'side') springBack(); letBar(); start = null; }, { capture: true });
+  function springBack() {
+    fill.style.transition = 'transform .2s ease-out';
+    fill.style.transform = '';
+  }
 }
 
 function setFont(size) {
@@ -716,7 +942,7 @@ function sub(s, h) {
 function hostRow(s, h) {
   const locked = s.locked.includes(h);
   const lock = el('button.tap', {
-    'aria-label': t('Keep connected'), style: locked ? '' : 'color:var(--secondary);opacity:.5',
+    'aria-label': locked ? t('Unlock') : t('Lock'), style: locked ? '' : 'color:var(--secondary);opacity:.5',
     onclick: e => { e.stopPropagation(); invoke('set_locked', { host: h, on: !locked }).catch(err => say(String(err), true)); },
   }, icon(locked ? 'lock' : 'unlock'));
   return row({ onclick: () => go({ kind: 'host', host: h, seg: 'status' }) }, dot(hostColor(s.statuses[h], locked)), main(h, sub(s, h)), lock);
@@ -751,13 +977,13 @@ function hostView(v) {
   const body = el('div.scroll');
   const page = el('div.view',
     bar(backButton(), dot(hostColor(st, locked)), titled(h, failed(st) ? st.lastError : stateLabel(st && st.state)),
-      el('button.tap', { 'aria-label': t('Keep connected'), onclick: () => invoke('set_locked', { host: h, on: !locked }) }, icon(locked ? 'lock' : 'unlock')),
+      el('button.tap', { 'aria-label': locked ? t('Unlock') : t('Lock'), onclick: () => invoke('set_locked', { host: h, on: !locked }) }, icon(locked ? 'lock' : 'unlock')),
       el('button.tap', { 'aria-label': t('More'), onclick: () => hostMenu(h) }, icon('list'))),
     el('div.seg', seg('status', 'Status'), seg('files', 'Files'), seg('ports', 'Ports'), seg('sessions', 'Sessions')),
     body);
   ({ status: statusPart, files: filesPart, ports: portsPart, sessions: sessionsPart })[v.seg](v, body);
   if (v.seg !== 'files') {
-    page.append(el('div.foot', el('button.primary.wide', { onclick: () => showTerm(openTab(h)) }, icon('plus'), t('New terminal'))));
+    page.append(el('div.foot', el('button.primary.wide', { onclick: () => showTerm(openTab(h)) }, icon('plus'), t('New session'))));
   }
   return page;
 }
@@ -800,15 +1026,10 @@ function statusPart(v, body) {
         el('div.meter', el('div', { class: share > 0.85 ? 'high' : '', style: `width:${Math.round(share * 100)}%` })),
         el('small', `${Math.round(share * 100)}% · ${t('{size} free', { size: fmtBytes(d.total - d.used) })}`)));
     }
-    const tm = snap.tmux || [];
-    if (tm.length) {
-      body.append(el('div.sec', 'tmux'), el('div.list', tm.map(ses => row({ onclick: () => showTerm(openTab(h, { command: `tmux attach -t ${quote(ses.name)}`, keep: null, title: ses.name })) },
-        icon('panel'), main(ses.name, ses.path), el('span.end', `${ses.windows.length}`)))));
-    }
   };
   const read = async () => {
     try {
-      const snap = await invoke('console_snapshot', { host: h, parts: ['cpu', 'memory', 'disks', 'sessions'] });
+      const snap = await invoke('console_snapshot', { host: h, parts: ['cpu', 'memory', 'disks'] });
       const old = readings.get(h);
       let cpu = null;
       if (old && old.snap && old.snap.cpuTicks && snap.cpuTicks) {
@@ -838,7 +1059,7 @@ function disks(all) {
     seen.add(d.filesystem);
     return true;
   });
-  return (out.length ? out : all.slice(0, 1)).slice(0, 4);
+  return out.slice(0, 4);
 }
 
 const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -922,9 +1143,34 @@ function addForward(h, done) {
   });
 }
 
+// The sessions of the host shown: its terminals here, as the activity
+// view lists them, and the tmux and screen sessions on the host, as the
+// Console's Sessions panel lists them, each opened in a terminal.
+const hostSessions = new Map();
+
 function sessionsPart(v, body) {
-  const list = sessionsList(h => h === v.host);
-  clear(body).append(...(list.length ? list : [el('div.empty', icon('terminal'), t('No sessions'))]));
+  const h = v.host;
+  const drawIt = () => {
+    const list = sessionsList(x => x === h);
+    const on = (hostSessions.get(h) || { rows: [] }).rows;
+    if (on.length) list.push(el('div.sec', t('On host')), el('div.list', on));
+    clear(body).append(...(list.length ? list : [el('div.empty', icon('terminal'), t('No sessions'))]));
+  };
+  const open = (command, title, tmux = null) => { const x = openTab(h, { command, keep: null, title }); x.tmux = tmux; showTerm(x); };
+  const windows = n => n === 1 ? t('1 window') : t('{n} windows', { n });
+  drawIt();
+  const had = hostSessions.get(h);
+  if (had && Date.now() - had.at < 10000) return;
+  hostSessions.set(h, { rows: had ? had.rows : [], at: Date.now() });
+  invoke('console_snapshot', { host: h, parts: ['sessions'] }).then(snap => {
+    hostSessions.set(h, { at: Date.now(), rows: [
+      ...(snap.tmux || []).map(s => row({ onclick: () => open(`tmux attach-session -t ${quote('=' + s.name)}`, s.name, s.name) },
+        dot(s.attached ? 'green' : ''), main(s.name, ['tmux', windows(s.windows.length), s.path].filter(Boolean).join(' · ')), el('span.end', icon('chevron')))),
+      ...(snap.screen || []).map(s => row({ onclick: () => open(`screen -x ${quote(s.id)}`, s.name) },
+        dot(s.attached ? 'green' : ''), main(s.name, ['screen', s.path].filter(Boolean).join(' · ')), el('span.end', icon('chevron')))),
+    ] });
+    if (top() === v && v.seg === 'sessions') drawIt();
+  }).catch(() => {});
 }
 
 // MARK: a host's form
@@ -1058,7 +1304,7 @@ function keyImportView() {
 }
 
 const VIEWS = {
-  sessions: sessionsView, hosts: hostsView, settings: settingsView,
+  activity: activityView, hosts: hostsView, settings: settingsView,
   term: termView, host: hostView, edit: editView, import: importView,
   preview: previewView, keys: keysView, keyimport: keyImportView,
 };
@@ -1108,7 +1354,7 @@ async function init() {
     const key = JSON.stringify([s.hosts, s.statuses, s.locked, s.resolved, s.settings && s.settings.terminal]);
     if (key === last) return;
     last = key;
-    if (['sessions', 'hosts', 'settings'].includes(v.kind) || (v.kind === 'host' && v.seg !== 'files')) drawSoon();
+    if (['activity', 'hosts', 'settings'].includes(v.kind) || (v.kind === 'host' && v.seg !== 'files')) drawSoon();
     else if (v.kind === 'term') termHead();
   });
   // A page drawn again under a finger loses the tap: what changes while

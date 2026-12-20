@@ -475,6 +475,35 @@ pub async fn console_rename(
     .map_err(|e| e.to_string())?
 }
 
+/// Scroll a tmux session's window by `lines` (up into its history when
+/// more than nothing): its copy mode, which leaves by itself once scrolled
+/// back to the bottom (`-e`). For a phone's finger on a session tab, where
+/// tmux has the mouse off and no key of its own can be guessed.
+#[tauri::command]
+pub async fn console_scroll(host: String, id: String, lines: i32) -> Result<(), String> {
+    use crate::core::remotefs::{quote, remote};
+    if lines == 0 {
+        return Ok(());
+    }
+    let target = quote(&format!("={id}:"));
+    let n = lines.unsigned_abs().min(10_000);
+    let command = if lines > 0 {
+        format!("tmux copy-mode -e -t {target} \\; send-keys -t {target} -X -N {n} scroll-up")
+    } else {
+        // Not in copy mode: nothing below to go to.
+        format!("tmux send-keys -t {target} -X -N {n} scroll-down 2>/dev/null; true")
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = remote::shell(&host, &command);
+        if out.status != 0 {
+            return Err(failure(out.text(), out.status));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// End a tmux or screen session, and everything in it.
 #[tauri::command]
 pub async fn console_kill(host: String, kind: String, id: String) -> Result<(), String> {
