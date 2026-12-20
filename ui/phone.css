@@ -94,6 +94,32 @@ body.phone, body.phone * { cursor: auto; }
 .phone .keys button { justify-content: center; background: #333335; color: #e5e5e5; border: none; border-radius: 6px; padding: 9px 0; font: 13px var(--mono); }
 .phone .keys button:active, .phone .keys button.held { background: #3a6aa8; }
 .phone .keys button .icon { width: 16px; height: 16px; }
+/* A key's own element takes the touch, not what is drawn in it, which a
+   press may draw anew (the keyboard key's icon, Shift's sign): a touch
+   whose target left the page is no longer the key's to stop. */
+.phone .keys button *, .phone .kbd .cap * { pointer-events: none; }
+/* The page's English keyboard under the key bar (phone.js, `keyboard`),
+   shown while it is the one typed with (.own); every key reaches to its
+   neighbours, the cap drawn inside, so no press falls between two. */
+.phone .termview.own .keys { padding-bottom: 6px; }
+.phone .kbd { display: none; flex: none; background: #1f1f1f; padding: 2px 3px calc(var(--bottom) + 2px); user-select: none; -webkit-user-select: none; touch-action: none; }
+.phone .termview.own .kbd { display: block; }
+.phone .kpage.hidden { display: none; }
+.phone .krow { display: flex; height: 46px; }
+.phone .kbd .k { flex: 1 1 0; min-width: 0; padding: 5px 3px; position: relative; display: flex; }
+.phone .kbd .k.first { padding-left: calc(5% + 3px); }
+.phone .kbd .k.last { padding-right: calc(5% + 3px); }
+.phone .kbd .cap { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #5b5b5e; color: #f4f4f4; font: 22px -apple-system, system-ui, sans-serif; box-shadow: 0 1px 0 rgba(0,0,0,0.5); }
+.phone .kbd .fn .cap { background: #3a3a3c; font-size: 15px; }
+.phone .kbd .space .cap { font-size: 15px; }
+.phone .kbd .shift.on .cap { background: #f4f4f4; color: #1f1f1f; }
+.phone .kbd .cap .icon { width: 20px; height: 20px; }
+.phone .kbd .k.down .cap { background: #8a8a8e; }
+.phone .kbd .fn.down .cap, .phone .kbd .space.down .cap { background: #5b5b5e; }
+/* The letter pressed, bigger, over the key, as the phone shows it. */
+.phone .kbd .ch.down::after { content: attr(data-show); position: absolute; left: 50%; bottom: calc(100% - 4px); transform: translateX(-50%); min-width: 44px; padding: 6px 8px 8px; border-radius: 8px; background: #6c6c70; color: #fff; font: 30px -apple-system, system-ui, sans-serif; text-align: center; pointer-events: none; z-index: 5; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+.phone .kbd .first.down::after { left: 66.67%; }
+.phone .kbd .last.down::after { left: 33.33%; }
 .phone .pages { display: flex; justify-content: center; gap: 6px; padding: 0 0 4px; flex: none; }
 .phone .pages span { width: 6px; height: 6px; border-radius: 50%; background: #555; }
 .phone .pages span.on { background: #ddd; }

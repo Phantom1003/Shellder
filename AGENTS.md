@@ -51,9 +51,21 @@ shells no tab shows), *Hosts* (the lock is *Keep connected*), a host's
 page (Status, Files with the preview, Ports, Sessions, and *New
 terminal*) and *Settings* (the SSH keys, kept shells, the font size).
 A terminal is the whole screen with a bar of keys over the keyboard
-(esc, tab, ctrl and alt held for the next key, arrows that repeat), a
-swipe on its title bar goes to the next tab and a pinch sets the font
-size. ssh's questions come as a sheet from the bottom, out of
+(esc, tab, ctrl and alt held for the next key, arrows that repeat).
+The keyboard a tap on the terminal brings is the page's own, English,
+under that bar (`keyboard`: letters, 123, #+=, a key typing when
+pressed); its globe is the phone's own keyboard, for another language,
+and the bar's last key comes back to the page's or puts it away
+(`kbd`, `setKbd`). The terminal's textarea keeps the focus with
+`inputmode` none, which WebKit shows no keyboard for, and `text` for
+the phone's: WebKit brings its keyboard up or away when the focused
+field's `inputmode` changes, while a field a script blurs and focuses
+again gets none. A touch on a key cancels its `touchstart`
+(`holdFocus`), or the click after it took the focus off the terminal;
+what is drawn in a key takes no pointer, since a press that draws it
+anew left that touch with a target off the page. A key of a keyboard
+attached takes the page's away (`hard`). A swipe on its title bar goes
+to the next tab and a pinch sets the font size. ssh's questions come as a sheet from the bottom, out of
 `state.prompt` (no prompt window: `present_prompt` does nothing there).
 A host added or edited there is written into the ssh config file itself
 (`core::hostedit`: the block whose `Host` line names that host alone,

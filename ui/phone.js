@@ -181,7 +181,10 @@ function openTab(host, { keep = undefined, command = null, title = '' } = {}) {
   // A terminal's keys go as typed: no capital at the start, no word
   // put right.
   const ta = x.term.textarea;
-  if (ta) asTyped(ta);
+  if (ta) {
+    asTyped(ta);
+    watchKeyboard(x, ta);
+  }
   // tmux answers a kept shell's program for its terminal; xterm would
   // answer the same question a second time, typed into the shell.
   const quiet = () => !!x.keep;
@@ -456,8 +459,14 @@ function termView(v) {
     if (size !== fontSize) setFont(size);
   });
   fill.addEventListener('gestureend', () => { pinch = null; });
-  const view = el('div.view.termview', head, fill, pages, keyBar(x));
-  leaving = () => { x.box.classList.remove('up'); holder.append(x.box); termHead = () => {}; };
+  const view = el('div.view.termview', head, fill, pages, keyBar(x), keyboard(x));
+  x.view = view;
+  leaving = () => {
+    x.box.classList.remove('up'); holder.append(x.box); termHead = () => {};
+    letGo(x, false);
+  };
+  kbdShown(x);
+  if (kbd !== 'none') requestAnimationFrame(() => setKbd(x, kbd));
   requestAnimationFrame(() => { fit(x); x.term.scrollToBottom(); });
   const ro = new ResizeObserver(() => fit(x));
   ro.observe(fill);
@@ -509,10 +518,182 @@ function keyBar(x) {
     K(icon('arrowleft'), k('\x1b[D'), { hold: true, name: '←' }), K(icon('arrowup'), k('\x1b[A'), { hold: true, name: '↑' }),
     K(icon('arrowdown'), k('\x1b[B'), { hold: true, name: '↓' }), K(icon('arrowright'), k('\x1b[C'), { hold: true, name: '→' }),
     K('-', k('-')), K('$', k('$')),
-    K(icon('keyboard'), () => { const ta = x.term.textarea; if (document.activeElement === ta) ta.blur(); else x.term.focus(); }, { name: t('Keyboard') }));
+    K(el('span.kb'), () => setKbd(x, kbd === 'own' ? 'none' : 'own')));
   x.keyBar = bar;
+  holdFocus(bar);
   armedShown(x);
   return bar;
+}
+
+// MARK: the keyboard
+
+/// Keys that leave the focus where it is: a touch on them makes no mouse
+/// events and no click, which would have the phone take the focus off
+/// the terminal (a key whose press changes the keys, Shift, did).
+function holdFocus(e) {
+  e.addEventListener('touchstart', ev => { if (!ev.target.closest('.click')) ev.preventDefault(); }, { passive: false });
+}
+
+/// What a terminal is typed with: 'own', the page's English keys under
+/// the key bar (`keyboard`), what a tap on the terminal brings; 'system',
+/// the phone's, for another language, from the globe there; 'hard', a
+/// keyboard attached to the phone, nothing on screen; 'none'. The
+/// terminal's textarea has the focus in all but the last, with
+/// `inputmode` none but for the phone's keyboard, so that the phone
+/// shows none of its own.
+let kbd = 'none';
+let switching = false;
+
+function watchKeyboard(x, ta) {
+  ta.setAttribute('inputmode', 'none');
+  ta.addEventListener('focus', () => { if (!switching && kbd === 'none') { kbd = 'own'; kbdShown(x); } });
+  ta.addEventListener('blur', () => { if (!switching && kbd !== 'none') { kbd = 'none'; kbdShown(x); } });
+  // A key of a keyboard attached: the page's keys go.
+  ta.addEventListener('keydown', e => { if (e.isTrusted && kbd === 'own') { kbd = 'hard'; kbdShown(x); } });
+}
+
+function setKbd(x, mode) {
+  const ta = x.term.textarea;
+  if (!ta) return;
+  kbd = mode;
+  switching = true;
+  // WebKit puts its keyboard up or away when the focused field's
+  // `inputmode` changes; a field blurred and focused again by a script
+  // gets none.
+  if (mode === 'none') ta.blur();
+  else {
+    ta.setAttribute('inputmode', mode === 'system' ? 'text' : 'none');
+    if (document.activeElement !== ta) ta.focus({ preventScroll: true });
+  }
+  switching = false;
+  kbdShown(x);
+}
+
+/// The view going: its textarea lets go of the focus; the keyboard is
+/// kept for the next view when `keep`.
+function letGo(x, keep) {
+  const ta = x.term.textarea;
+  switching = true;
+  if (ta && document.activeElement === ta) ta.blur();
+  switching = false;
+  if (!keep) kbd = 'none';
+  x.view = null;
+}
+
+function kbdShown(x) {
+  if (!x.view) return;
+  x.view.classList.toggle('own', kbd === 'own');
+  const b = x.keyBar && x.keyBar.querySelector('.kb');
+  if (b) {
+    clear(b).append(icon(kbd === 'own' ? 'chevrondown' : 'keyboard'));
+    b.parentElement.setAttribute('aria-label', kbd === 'own' ? t('Hide keyboard') : t('Keyboard'));
+  }
+  requestAnimationFrame(() => x.term.scrollToBottom());
+}
+
+const LETTERS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const SIGNS = ['1234567890', '-/:;()$&@"', ".,?!'"];
+const MORE = ['[]{}#%^*+=', '_\\|~<>`€£•', ".,?!'"];
+
+/// The page's keyboard, laid out as the phone's English one: letters,
+/// then digits and signs (123), then more signs (#+=). Shift is for the
+/// next letter, twice quickly for all of them. A key types when pressed,
+/// through the key bar's Ctrl and Alt; delete repeats when held.
+function keyboard(x) {
+  let shift = 'off', shiftAt = 0;
+  const box = el('div.kbd');
+  const letters = [];
+  const key = (label, run, { cls = '', name = '', hold = false, grow = 1, show = '', click = false } = {}) => {
+    const cap = el('span.cap', label);
+    const b = el('div.k', { class: cls, role: 'button' }, cap);
+    if (name) b.setAttribute('aria-label', name);
+    b.style.flexGrow = grow;
+    if (show) b.dataset.show = show;
+    let rep = null, wait = null;
+    const stop = () => {
+      clearTimeout(wait); clearInterval(rep); wait = rep = null;
+      setTimeout(() => b.classList.remove('down'), 60);
+    };
+    if (click) {
+      b.classList.add('click');
+      // Its mouse press would take the focus off the terminal first.
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => run(b));
+    }
+    b.addEventListener('pointerdown', e => {
+      if (!click) e.preventDefault();
+      b.classList.add('down');
+      if (click) return;
+      run(b);
+      if (hold) wait = setTimeout(() => { rep = setInterval(() => run(b), 70); }, 400);
+    });
+    for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, stop);
+    return b;
+  };
+  const type = d => keys(x, d);
+  const typed = c => key(c, () => type(c), { cls: 'ch', show: c });
+  const letter = c => {
+    const b = key(c, () => {
+      type(shift === 'off' ? c : c.toUpperCase());
+      if (shift === 'once') setShift('off');
+    }, { cls: 'ch', show: c });
+    b.dataset.c = c;
+    letters.push(b);
+    return b;
+  };
+  const shiftKey = key('⇧', () => {
+    const now = Date.now();
+    if (shift === 'once' && now - shiftAt < 350) setShift('lock');
+    else setShift(shift === 'off' ? 'once' : 'off');
+    shiftAt = now;
+  }, { cls: 'fn shift', name: t('Shift'), grow: 1.5 });
+  function setShift(to) {
+    shift = to;
+    shiftKey.classList.toggle('on', to !== 'off');
+    shiftKey.firstChild.textContent = to === 'lock' ? '⇪' : '⇧';
+    for (const b of letters) {
+      const c = to === 'off' ? b.dataset.c : b.dataset.c.toUpperCase();
+      b.firstChild.textContent = c;
+      b.dataset.show = c;
+    }
+  }
+  const del = grow => key('⌫', () => type('\x7f'), { cls: 'fn', name: t('Delete'), hold: true, grow });
+  const pages = {};
+  const page = (name, ...rows) => { pages[name] = el('div.kpage', ...rows.map(r => el('div.krow', ...r))); return pages[name]; };
+  const to = name => () => { for (const [n, p] of Object.entries(pages)) p.classList.toggle('hidden', n !== name); };
+  const bottom = pageKey => [
+    pageKey,
+    // On its click: the phone brings its keyboard up for a focus given
+    // by a click, not by a touch's start or end.
+    key(icon('globe'), () => setKbd(x, 'system'), { cls: 'fn', name: t('System keyboard'), grow: 1.25, click: true }),
+    key('space', () => type(' '), { cls: 'space', name: t('Space'), grow: 5 }),
+    key('return', () => type('\r'), { cls: 'fn', name: t('Return'), grow: 2.5 }),
+  ];
+  box.append(
+    page('abc',
+      [...LETTERS[0]].map(letter),
+      // The middle row half a key in at each end, the ends' keys reaching
+      // out to the edge (padding, which a flex row adds to their share),
+      // as on the phone's.
+      [...LETTERS[1]].map((c, i, all) => {
+        const b = letter(c);
+        if (i === 0) b.classList.add('first');
+        if (i === all.length - 1) b.classList.add('last');
+        return b;
+      }),
+      [shiftKey, ...[...LETTERS[2]].map(letter), del(1.5)],
+      bottom(key('123', to('123'), { cls: 'fn', grow: 1.25 }))),
+    page('123',
+      [...SIGNS[0]].map(typed), [...SIGNS[1]].map(typed),
+      [key('#+=', to('more'), { cls: 'fn', grow: 1.5 }), ...[...SIGNS[2]].map(c => { const b = typed(c); b.style.flexGrow = 1.4; return b; }), del(1.5)],
+      bottom(key('ABC', to('abc'), { cls: 'fn', grow: 1.25 }))),
+    page('more',
+      [...MORE[0]].map(typed), [...MORE[1]].map(typed),
+      [key('123', to('123'), { cls: 'fn', grow: 1.5 }), ...[...MORE[2]].map(c => { const b = typed(c); b.style.flexGrow = 1.4; return b; }), del(1.5)],
+      bottom(key('ABC', to('abc'), { cls: 'fn', grow: 1.25 }))));
+  to('abc')();
+  holdFocus(box);
+  return box;
 }
 
 function armedShown(x) {

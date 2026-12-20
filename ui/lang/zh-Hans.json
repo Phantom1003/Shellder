@@ -856,5 +856,10 @@
  "Stop": "停止",
  "Set elsewhere in the config": "在 config 别处设置",
  "{size} free": "{size} 可用",
- "Keyboard": "键盘"
+ "Keyboard": "键盘",
+ "Hide keyboard": "收起键盘",
+ "System keyboard": "系统键盘",
+ "Shift": "Shift",
+ "Space": "空格",
+ "Return": "回车"
 }
