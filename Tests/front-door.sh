@@ -2,8 +2,8 @@
 # What the app opens with, in the app itself: started with no window
 # state, no prefs and an ssh config of two hosts that are never
 # connected, it has to come up with this machine's Console and no main
-# window; the Console's host menu has to list the hosts, each with its
-# lock and its Connect switch; and the gear on a host's row has to open
+# window; the Console's Targets panel has to list the hosts, each with its
+# lock and its +; and Host Settings in a host row's menu has to open
 # the main window on that host's page, though the window is only built
 # then (`host_to_show`). And what its pages keep has to be its own, by
 # the state directory (`config::page_store`): no tab of another copy's
@@ -33,6 +33,8 @@ trap cleanup EXIT
 
 (cd src-tauri && cargo build)
 mkdir "$WORK/state"
+# A plain shell: a kept one would be left on the user's own tmux server.
+echo '{"terminal": {"keepShells": false}}' >"$WORK/state/prefs.json"
 # Never connected: nothing switches them on, and `ssh -G` reads no network.
 printf 'Host fd-web\n  HostName 127.0.0.1\n  Port 1\n\nHost fd-db\n  HostName 127.0.0.1\n  Port 1\n' >"$WORK/config"
 

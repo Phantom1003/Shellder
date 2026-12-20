@@ -1,9 +1,10 @@
 // What the app opens with, said by its own pages: loaded into every page
 // of a debug build by SHELLDER_PROBE (Tests/front-door.sh; `serve.py`
 // puts `window.__DOOR` in front of this file). The first page has to be
-// this machine's Console; its host menu has to have the two hosts of the
-// test's ssh config, each with a lock and a Connect switch; the gear on
-// fd-db's row opens the main window, whose page has to come up with
+// this machine's Console; its Targets panel has to have this machine and
+// the two hosts of the test's ssh config, each with a lock and a + and
+// no Connect switch; Host Settings in fd-db's row menu opens the Host
+// Settings window, whose page has to come up with
 // fd-db selected, and the menu bar item's panel, asked for from there,
 // lists nothing, counts the tab at rest and goes with Esc. The Console's tabs have to be this machine's: the
 // pages of a copy with a state directory of its own keep their storage
@@ -41,19 +42,19 @@
   try {
     await say(`page ${label}`);
     if (label.startsWith('console-')) {
-      const pick = await until('the host menu\'s button', 10000, () => $('.hostpick'));
-      await say(`the Console shows ${pick.querySelector('.label').textContent}`);
-      pick.click();
-      // The hosts are resolved a moment after the start; the menu follows the state.
-      const rows = await until('the hosts in the menu', 10000, () => { const r = $$('.menu.hosts .hostrow'); return r.length >= 2 && r; });
-      const names = rows.map(r => r.querySelector('.name span').textContent);
-      await say(`the host menu has ${names.join(', ')}`);
-      if (names.join(',') !== 'fd-web,fd-db') throw new Error(`the hosts of the menu are ${names.join(',')}`);
-      for (const r of rows) {
-        if (!r.querySelector('.switch input') || r.querySelector('.switch input').checked) throw new Error('a host without its switch, or switched on');
-        if (!r.querySelector('.rowbtn.lock') || !r.querySelector('.rowbtn.settings')) throw new Error('a host without its lock or its gear');
+      // The left side bar opens on Targets; the hosts are resolved a
+      // moment after the start, and the panel follows the state.
+      const rows = await until('the hosts in the Targets panel', 10000, () => { const r = $$('.tlist .trow'); return r.length >= 3 && r; });
+      const names = rows.map(r => r.querySelector('.name').textContent);
+      await say(`the Targets panel has ${names.join(', ')}`);
+      if (names.slice(1).join(',') !== 'fd-web,fd-db') throw new Error(`the hosts of the panel are ${names.slice(1).join(',')}`);
+      for (const r of rows.slice(1)) {
+        if (r.querySelector('.switch')) throw new Error('a Connect switch on a host row');
+        if (!r.querySelector('.rowbtn.lock') || !r.querySelector('.rowbtn.add')) throw new Error('a host without its lock or its +');
       }
-      if (!$$('.menu.hosts > .item').length) throw new Error('no item under the hosts');
+      if (!$('.tlist .lhead .rowbtn')) throw new Error('no Host Settings button in the panel');
+      const head = $('.sidehost .label');
+      await say(`the right side bar shows ${head ? head.textContent : 'nothing'}`);
       // Long enough for a main window opened by itself to have said so,
       // and for a layout kept by another copy to have come back.
       await sleep(1500);
@@ -61,9 +62,11 @@
       await say(`the Console has ${tabs.length} tab${tabs.length === 1 ? '' : 's'}, the page keeps ${localStorage.length} thing${localStorage.length === 1 ? '' : 's'}`);
       const others = [...new Set(tabs.map(x => x.host).filter(h => h !== 'this machine'))];
       if (others.length) throw new Error(`tabs on ${others.join(', ')}: the page's storage is not this copy's own`);
-      await say('asking for the main window');
-      $$('.menu.hosts .hostrow')[1].querySelector('.rowbtn.settings').click();
-      if ($('.menu.hosts')) throw new Error('the menu stayed open over the main window');
+      await say('asking for the Host Settings window');
+      const at = rows[2].getBoundingClientRect();
+      rows[2].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 20, clientY: at.top + 8 }));
+      const item = await until('the row\'s menu', 5000, () => $$('.menu .item').find(i => i.querySelector('.icon') && /Host Settings/.test(i.textContent)));
+      item.click();
       return;
     }
     if (label === 'main') {

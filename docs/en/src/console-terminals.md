@@ -48,7 +48,7 @@ Paths are links too: absolute ones, and ones under the shell's directory when th
 
 - A ⌘-click shows the file in the [Files panel](console-files.md): its directory is entered and the file selected. A path ending in a slash enters that directory.
 - A ⌥⌘-click shows the file in a preview tab of the group instead.
-- On a terminal of another host than the one the window shows, the window switches to that host first, as the host menu does. When another window already shows that host, that window comes up and the file is shown in this one's Files window.
+- The Files panel is the terminal's host's: the right side bar follows the tab with the keyboard focus.
 
 ## The find strip
 
@@ -207,7 +207,7 @@ Credentials are stored on the host page of the [Host Settings window](host-setti
 
 ## Kept shells
 
-With *Keep shells in tmux* on in the Settings window (off by default), a new shell tab is a kept shell: its shell runs in a tmux session on the host, and the tab shows that session. The shell then outlives the tab's connection.
+Where the host has tmux, a new shell tab is a kept shell (*Keep shells in tmux* in the Settings window, on by default): its shell runs in a tmux session on the host, and the tab shows that session. The shell then outlives the tab's connection.
 
 - The connection drops, Shellder quits or the window is closed: the shell goes on running on the host. The tab that connects again (Return in it, *Connect again* in the Activity panel, the window opened again) is the same shell, drawn what it showed, the lines scrolled away included.
 - The tab is closed: the shell ends with it, as any shell tab's does.

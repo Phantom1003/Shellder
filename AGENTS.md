@@ -16,8 +16,56 @@ port forwards, established when ssh prints "Authenticated to host"
 but its own process. Console and Files windows cannot go through it and
 log in on their own. The Windows build itself is not done
 (the Unix pty, `flock`, signals and `ps` in `core` need their ConPTY and
-Win32 counterparts), nor is a mobile build (no ssh binary to run there; it
-would need an in-process ssh client).
+Win32 counterparts), nor is a mobile build (no ssh binary to run there).
+The in-process ssh client a phone needs is `core::embedded` (russh on
+its ring backend, under a tokio runtime of its own): a `Connection` per
+host is the master, logging in through its ProxyJump hops, checking the
+host key against the known_hosts files itself and asking its questions
+through the same `PromptHandler`, worded as OpenSSH words them; `exec`
+runs a command, `open` a channel with or without a pty, given to the
+threads as a local socket (`Stream`). The app goes through it where
+`platform::embedded_ssh` says so (a phone; `SHELLDER_EMBEDDED_SSH=1` on
+the desktop, the test hook), with no ControlMaster then: the daemon's
+master is a `Connection` (`embedded::Master`, the other body of
+`ssh::MasterProc`, pid 0), put in `embedded`'s list once up; a host's
+commands (`remote::shell`) are an `sh` fed on a channel of it, or of a
+connection logged in for them while no master is up
+(`embedded::for_host`, which whoever asks during its login waits for);
+a terminal and a kept shell's client run in a channel (`term::channel`:
+the tab there at once, its keys waiting for the channel, a failed login
+said in the tab); an action on a terminal is the pty reader on a
+channel's socket; a copy is sftp on a channel (`embedded::sftp`, `-r
+-p` and `-a` as the sftp binary does them, between two hosts through
+this machine); a forward is the master connection's own (`direct-tcpip`
+listeners here, `tcpip-forward` there); a ProxyJump hop that is a host
+with its master up goes through that master. Where there is no ssh
+binary at all (a phone, `platform::ssh_binary`), `sshconfig` reads the
+config and answers as `ssh -G` would for the keys the app reads. The
+iOS app builds and runs in the simulator (below, *iOS*); Android has not
+been compiled yet (it needs the NDK). A phone has a page of its own
+instead of the Console, `ui/phone.html` (`platform::phone_ui`: iOS and
+Android, or `SHELLDER_PHONE=1` on the desktop), one window labelled
+`phone`, a stack of views on a tab bar: *Sessions* (every terminal tab
+by what it is doing, as the Activity panel groups them, and the kept
+shells no tab shows), *Hosts* (the lock is *Keep connected*), a host's
+page (Status, Files with the preview, Ports, Sessions, and *New
+terminal*) and *Settings* (the SSH keys, kept shells, the font size).
+A terminal is the whole screen with a bar of keys over the keyboard
+(esc, tab, ctrl and alt held for the next key, arrows that repeat), a
+swipe on its title bar goes to the next tab and a pinch sets the font
+size. ssh's questions come as a sheet from the bottom, out of
+`state.prompt` (no prompt window: `present_prompt` does nothing there).
+A host added or edited there is written into the ssh config file itself
+(`core::hostedit`: the block whose `Host` line names that host alone,
+its other lines kept; `host_save`, `host_remove`; an import,
+`config_import`, is `hostedit::merge`: a pasted block takes the place
+of the one with the same `Host` line, so pasting a config again brings
+the phone's up to date), and
+keys are made or imported into `~/.ssh` (`core::keygen`, Ed25519 through
+russh's `ssh_key`). A phone ends an app it put away without asking, so
+the kept shells it knows of are in the state directory
+(`kept-shells.json`, `kept_list`, `kept_save`), not in localStorage:
+at the next start every one is under *Detached*.
 
 ## Layout
 
@@ -25,7 +73,9 @@ would need an in-process ssh client).
   `config` (paths, tunables, the deadlines), `log`, `prefs` (one JSON file,
   written by one writer at a time; one that does not parse is kept as
   `prefs.json.unreadable` by the next write), `catalog`
-  (ssh config parsing, `ssh -G`), `platform` (what this OS's ssh can do),
+  (ssh config parsing, `ssh -G`), `sshconfig` (the config read here as
+  `ssh -G` would answer, where no ssh binary is), `platform` (what this
+  OS's ssh can do, and whether ssh is `embedded`),
   `ssh` (running ssh/scp, `spawn_asking` which gives a process its asking
   pty, the master), `pty` (the controlling terminal and the reader that
   answers questions), `prompt` (what a question is, and its `Origin`:
@@ -51,7 +101,12 @@ would need an in-process ssh client).
   given up after `config::READING_DEADLINE`),
   `session` (a host's `ssh host sh` kept open, the Files listings when no
   master is up; callers that come during its login wait for that login
-  instead of starting their own), `keychain`, `totp`, `autostart` (LaunchAgent / XDG autostart),
+  instead of starting their own), `keychain` (on iOS the same item in
+  the app's own keychain), `totp`, `autostart` (LaunchAgent / XDG autostart),
+  `hostedit` (a `Host` block of the ssh config written, read back and
+  taken out for the phone's host form, the file replaced whole through a
+  temporary one), `keygen` (the keys in `~/.ssh` the phone lists, makes
+  and imports),
   `paste` (a picture on the clipboard pasted into a terminal as a
   file's path: the PNG written to the state directory's `paste`, or
   copied by `transfer` into `${XDG_CACHE_HOME:-~/.cache}/shellder/paste`
@@ -66,8 +121,8 @@ would need an in-process ssh client).
   as `send-keys -H`, the size, the pane's content and modes asked for
   on coming back and the bytes that draw them, `restore`; it starts no
   process), `term/kept` (a kept shell, *Keep shells in tmux*,
-  `terminal.keepShells`: a shell tab's shell in a tmux session on its
-  host, on a server of the app's own, `-L shellder -f /dev/null`, the
+  `terminal.keepShells`, on by default, tmux never required: a shell
+  tab's shell in a tmux session on its host, on a server of the app's own, `-L shellder -f /dev/null`, the
   tab its client in control mode on pipes, `ssh -T`, no screen pty;
   `Terminal::open_kept`, and `Terminal` then has `control` where it
   has `screen` otherwise; the reader drops the pane's output until its
@@ -85,6 +140,13 @@ would need an in-process ssh client).
   second time, `keptQuiet`; the shells no tab shows are a list in
   localStorage, `kept-detached`, the Activity panel's *Detached*,
   ended through `kept_end`),
+  `git` (the Console's Diff panel: a tree's status, a file's diff, the
+  log and a commit, each one command through `remote::shell_within`,
+  `git --no-optional-locks -c core.quotepath=off`, porcelain v2 with
+  `-z` carried as `\x01` and the parts of one reading split by
+  `\x1e`; exit 127, 3 and 4 of its preamble are no git, no such
+  directory and no tree; a diff is cut at 4 MB, `head -c` on the
+  host, the log at 300 commits, the files at 3000),
   `remotefs` (`ls` through the master or the session, this machine's
   files; a command through the master is `ssh -T host sh` with the
   command on its stdin, never given to the login shell, which may be a
@@ -223,10 +285,29 @@ would need an in-process ssh client).
 * `src-tauri/capabilities/default.json` names the window labels (`main`,
   `files-*`, `console-*`, …) that may call the app at all: a window with a
   label it does not cover gets every `invoke` refused and its page stays
-  blank, so a new kind of window goes in there first.
+  blank, so a new kind of window goes in there first (`phone` is one).
+  `capabilities/desktop.json` is what only a desktop may call (the
+  updater), so that the iOS build, which has no such plugin, takes the
+  rest.
+* What a phone has none of is `#[cfg(desktop)]`: the tray, the updater,
+  the global shortcut, the window-state plugin and the Trash
+  (`Cargo.toml` takes those crates on the desktop only), and
+  `windows.rs`'s `phone` module gives the window builder and window the
+  methods that place, size or dress a desktop window as ones that do
+  nothing, so the code that makes the windows is the same. `lib.rs`'s
+  `mobile_main` is the app there (the crate is also a `staticlib`, which
+  the Xcode project links); the state directory is the container's
+  `Library/Application Support/shellder`, and `~` (so `~/.ssh`, the
+  keys) its `Library`: a device lets the app write nothing at the
+  container's top, which the simulator does (`config::get`).
 * `ui/`: plain HTML/JS/CSS, no bundler, no npm. `shellder.js` is the glue
   (`invoke`, events, `t()` translations, DOM helpers, icons, popup menus);
-  one page per window (`index`, `consoleprefs`, `prompt`, `files`, `console`);
+  one page per window (`index`, `consoleprefs`, `prompt`, `files`, `console`,
+  `phone`, the whole app on a phone, with `phone.js` and `phone.css`; a
+  text field there goes through `asTyped`, which sets `autocorrect`,
+  `spellcheck` and the rest as attributes: `el()` leaves out an
+  attribute whose value is `false`, and WebKit's `autocorrect`
+  property is a boolean that `'off'` turns on);
   `filesview.js` is the file trees and copies strip that the Files window
   (two panes) and the Console's Files tab (one pane, the model's `tab`)
   both draw (the path bar is under the toolbar, and a click beside
@@ -263,30 +344,40 @@ would need an in-process ssh client).
   ones (a tab whose ready bell is on, `watched`: there is no pin
   beside the bell) a group before all when asked for, and `busy` the
   rows without the ones at rest; console.js draws them twice: the
-  Activity panel (`activityPanel`, the column's first tab and the one
-  that is no host's: it reads nothing, stays up through a host switch,
-  and a row of it brings a tab up without switching the window; a
+  Activity panel (`activityPanel`, a panel of the left side bar and
+  the one that is no host's: it reads nothing, and a row of it brings a
+  tab up; a
   row's right click, `activityMenu`, switches the tab's bell, marks it
   unread or seen, closes it, done here for a tab of this window,
   `activityAct`, and handed to the tab's own window through
   `activity_act` and the `activity-act` event otherwise) and the
   Activity list (`activityList`, a `popup()` at the top right of the
   quick terminal, which has no column: the rows of `busy`); ⌘.
-  (`toggleActivity`) is the panel with the keyboard in it, a column
-  folded away coming out for the visit and going again with the panel
-  it had (`sideBack`); the bar has no button for any of it, the dot on
-  the panel's tab says that a tab waits; it says the window's tabs to the app once a second at most
+  (`toggleActivity`) is the panel with the keyboard in it, a left
+  side bar folded away coming out for the visit and going again with
+  the panel it had (`leftBack`); the dot on the panel's button says
+  that a tab waits; it says the window's tabs to the app once a second at most
   (`reportActivity`, in the order of the tabs), a tab being "looked
   at" (`seen`) when it is up in a group in sight and the window has the
   keyboard;
   `palette.js` is the command palette's list (⌘⇧P), with no DOM either
   (`Tests/palette.sh`): which items match what was typed and in which
   order, the ones used last first; console.js gathers the items
-  (`paletteItems`: the window's other tabs, the column's panels, every
+  (`paletteItems`: the window's other tabs, both side bars' panels, every
   action of keys.js that is more than a key, the hosts) and draws them
   (`togglePalette`, a `popup()` in the window's middle); an action of
   the terminal's own runs through `terminalAction`, which a key in a
   terminal goes through too, any other through `runAction`;
+  `diffparse.js` reads a unified diff, git's, into files, hunks and
+  lines (with no DOM: `Tests/diff.sh`), and `diffview.js` draws one in
+  a Console's diff tab (`createDiffView`, the same `preview` face as
+  a preview's: `focus`, `find`, `refresh`, `dispose`), the lines cut
+  at 20000; console.js's Diff panel (`diffPanel`) reads the tree of
+  the tab with the keyboard (`tabDir`: a shell's `cwd`, a preview's
+  folder, a diff tab's `root`) every few seconds while shown and when
+  a command ends there, and a row opens the diff in the group's
+  temporary diff tab (`openDiff`, `kind` 'diff', not in the saved
+  layout);
   `ports.js` is a host's forwards and listed ports, drawn by the Console's
   Ports tab (kept in localStorage per host, which every window shares);
   `preview.js` is the Console's preview tab for a file of that tree (text,
@@ -357,6 +448,7 @@ would need an in-process ssh client).
   loading task's `destroy()`: this version's document has none, and
   calling it once kept a closed tab's button on screen).
 * `scripts/`: `icon-source.png` (the app icon's source), `icons.py`,
+  `ios-rust.sh` (the iOS Xcode project's Rust build, see *iOS*),
   `menubar-template` (a small Rust crate that makes the menu bar picture),
   `latest-json.sh` (the updater's manifest, used by the release job).
 * `Tests/`: shell scripts that need Docker, see below. `docs/`: the manual
@@ -486,6 +578,26 @@ and the integration tests in `src-tauri/tests/`:
   a `Terminal` gets a shell whose output comes back and which follows a
   resize. Its ignored test does the listings and copies against the
   BusyBox host of `Tests/files-window.sh`, without a ControlPath.
+* `embedded.rs`: `core::embedded` against the throwaway sshd of
+  `tests/common`: the host key asked about and learnt, the passphrase,
+  a command's output, errors, status, input and deadline, a pty that
+  follows a resize, a pipe both ways, a login through a ProxyJump hop,
+  no login when nobody answers, a changed host key refused. Three
+  seconds; CI does not run it.
+* `embedded_app.rs`: the app's own ways to a host under
+  `SHELLDER_EMBEDDED_SSH`, against the same sshd: commands, a listing, a
+  file's bytes and a reading through one login that four callers share;
+  a terminal that takes keys and a size given before its channel opened
+  and ends with its shell's status, one hung up on; copies up and down,
+  a folder, cut short and completed both ways, into a folder that is not
+  there, cancelled; then the daemon's master (`ssh::spawn_master`): up
+  with one question, carrying commands and copies with no login of
+  their own, a local and a remote forward through it and taken back, a
+  host behind it whose hop is the master, and that host gone with it.
+  Six seconds; CI does not run it. `kept_shell.rs` and
+  `terminal_action.rs` do their host part a second time the same way,
+  and `sshconfig`'s unit test holds its answers for eleven hosts of a
+  config to what `ssh -G` says.
 * `kept_shell.rs`: a kept shell on this machine (`Terminal::open_kept_on`)
   on a tmux server of the test's own, killed at the end: output and
   keys, the size, hung up on and back with all the pane held, each line
@@ -648,12 +760,14 @@ not run the script.
 `Tests/front-door.sh` checks what the app opens with, in the app
 itself: the debug binary started isolated as `Tests/gui-bench.sh`
 starts its own, on the same display that is no screen, with an ssh
-config of two hosts that are never connected, and
+config of two hosts that are never connected, kept shells off in its
+prefs (as `Tests/gui-bench.sh` has them: a kept one would stay on the
+user's own tmux server), and
 `Tests/front-door/probe.js` in its pages: the first page has to be this
 machine's Console and no Host Settings window may come by itself, the Console's
-host menu has to have both hosts with their locks and switches, and
-the gear on a host's row has to bring the Host Settings window up on that
-host's page; the menu bar item's panel, asked for from there, has to
+Targets panel has to have this machine and both hosts with their locks
+and their + and no switch, and *Host Settings* in a host row's menu has
+to bring the Host Settings window up on that host's page; the menu bar item's panel, asked for from there, has to
 list nothing, count the Console's shell among the tabs at rest, be no
 taller than that and go with Esc. `serve.py` there holds the pages to that order. It leaves
 its work directory in `/tmp`; CI does not run it.
@@ -684,6 +798,13 @@ script.
 one inside it and that before letters in their order, every word typed
 to be found, the title before the further words, other scripts found
 as typed, and what was used last first. CI does not run the script.
+
+`Tests/diff.sh` runs `Tests/diff/test.mjs` in node the same way:
+`ui/diffparse.js` on diffs as git writes them: a file of two hunks, one
+added, deleted, renamed, binary and with its mode changed, the head of
+a commit (`git show`), names git quoted, nothing at all. `core::git`'s
+unit tests read a tree made in the temporary directory through this
+machine (`a_real_repository`). CI does not run the script.
 
 `Tests/drop-unlocked.sh` drives the built binary and a throwaway sshd in
 Docker: an unlocked host whose master the server closes right after login
@@ -724,6 +845,55 @@ adding a test over repeating steps in a conversation.
   `scripts/menubar-template` (the command is in `docs/manual.md`). The faded
   copy shown while no master is up is made at run time (`app/tray.rs`).
 * Never run `--install` while testing: it does `pkill -x shellder`.
+
+### iOS
+
+`src-tauri/gen/` (the Xcode project `cargo tauri ios init` makes) is not
+checked in. What it takes, on a Mac with Xcode: `brew install xcodegen
+cocoapods`, the Rust targets `aarch64-apple-ios` and
+`aarch64-apple-ios-sim`, then in `src-tauri`:
+
+```bash
+cargo tauri ios init
+cargo tauri icon ../scripts/icon-source.png
+cargo tauri ios build --debug --target aarch64-sim
+xcrun simctl install booted gen/apple/build/arm64-sim/Shellder.app
+xcrun simctl launch booted local.shellder
+```
+
+With `xcode-select` pointing at the Command Line Tools, every step needs
+`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (and the
+Tauri CLI's own `xcodebuild` calls `/usr/bin/xcodebuild`, which follows
+`xcode-select`: point it at Xcode, or put wrappers that set the variable
+first on the PATH), and `LANG=en_US.UTF-8` for CocoaPods. `simctl
+install` keeps the app's container (its `.ssh`, state directory and
+pages' storage); `simctl get_app_container booted local.shellder data`
+names it. A variable reaches the app as `SIMCTL_CHILD_NAME=value` on
+`simctl launch`: `SIMCTL_CHILD_SHELLDER_PROBE=http://127.0.0.1:PORT`
+has the page load a probe from this Mac (the simulator shares its
+network, so a test sshd in Docker on `127.0.0.1` is reached as it is
+here).
+
+The project's "Build Rust Code" phase runs `cargo tauri ios xcode-script`,
+which asks a `cargo tauri ios build`, `run` or `dev` that is running for
+its options and fails otherwise ("the `tauri ios dev` or `tauri ios
+build` command must be running"), and Xcode does not have `~/.cargo/bin`
+on its PATH. So after `ios init`, the phase's command in
+`gen/apple/project.yml` and in the `.pbxproj` is
+`"${PROJECT_DIR:?}/../../../scripts/ios-rust.sh"` with the arguments it
+had: `scripts/ios-rust.sh` hands over to `xcode-script` while such a
+command runs (its `.tauri/cli-options-server.json` is there) and
+otherwise builds the library as `cargo tauri ios build` does
+(`--no-default-features --features tauri/custom-protocol`, the pages
+embedded) into `Externals/<arch>/<configuration>/libapp.a`; then ⌘R in
+Xcode builds and runs the app on a phone. A phone needs a team under
+*Signing & Capabilities* (a Personal Team's profile lasts a week) and
+the bundle id `local.shellder`. `cargo tauri ios run` with a phone
+archives the app and then fails to export it ("Couldn't load
+-exportOptionsPlist", tauri-cli 2.12.1); `xcrun devicectl device install
+app --device NAME
+gen/apple/build/shellder_iOS.xcarchive/Products/Applications/Shellder.app`
+installs what it archived.
 
 ## CI (`.github/workflows/build.yml`)
 
@@ -783,8 +953,10 @@ inherited (`open` would not pass them).
 | `SHELLDER_STATE_DIR` | `prefs.json`, `app.lock`, `vault.stamp`, TOTP replay markers, `shellder.log`, and `window-state.json` (the window positions, which otherwise live where tauri-plugin-window-state keeps them, keyed by the bundle id) | `~/Library/Application Support/shellder` (macOS), `$XDG_STATE_HOME/shellder` (Linux) |
 | `SHELLDER_UPDATE_API` | URL of the updater's `latest.json` | the latest GitHub release's `latest.json` |
 | `SHELLDER_NO_CONTROLMASTER` | `1`: the app as a platform without ControlMaster sees it (masters without a socket; Console and Files log in on their own) | unset |
+| `SHELLDER_EMBEDDED_SSH` | `1`: ssh in this process (`core::embedded`), as on a phone: the master a connection, every terminal, command, copy and forward a channel of it; the config still read by `ssh -G` | unset |
 | `SHELLDER_NO_KEYCHAIN` | `1`: the vault reads as empty and is never written, so a test copy (an unsigned debug build above all) raises no keychain dialog on the user's screen | unset |
 | `SHELLDER_TMUX_SOCKET` | the socket name of the tmux server the kept shells are on (`core::term::kept`), on this machine and on the hosts: a test copy's own, which the test kills | `shellder` |
+| `SHELLDER_PHONE` | `1`: the phone's page (`ui/phone.html`, one `phone` window) instead of the Console, as on a phone | unset |
 | `SHELLDER_PROBE` | a URL (debug builds only): every page loads `probe.js` from it once drawn, a script of yours that reads the real web view (computed styles, what a wheel does, `invoke` calls) and reports back, say with an `<img>` GET to the same server; for a session that has no screen to look at | unset |
 
 Things that are **not** isolated:
@@ -1015,24 +1187,36 @@ Gotchas:
   list and the hosts' pages, once the main window and what the app
   opened with; its label is still `main`, its page `index.html`) is no
   longer opened by any of them:
-  a Console's host menu opens it (`open_window` with `main` and a host
-  is `show_host`: the window's page may not exist yet to hear
-  `select-host`, so the host is also kept for it to ask for,
-  `host_to_show`), and that menu (`hostMenu` in console.js) has what
-  the Host Settings window's host rows have, the dot, the state in words, the
-  lock and the Connect switch, calling the same commands (`set_enabled`,
-  `set_locked`, `host_action`); it is drawn again with every state
-  while it is open, and a dot beside it in the bar marks a host in
-  trouble the menu has not shown yet (`hostTroubleMark`).
-* A Console window's label comes from the host it opened on, but the
-  window can be switched to another host (`windows::switch_console`
-  sends the page `console-host` and it switches in place: the column
-  reads the other host, the tabs stay, each on the host it runs on,
-  `term_open` taking the host per tab), so the label does not say which
-  host a window shows:
-  `windows::SHOWING` does, and `show_console` looks there, taking a free
-  label (`console-HOST-2`) when the host's own is still held by a window
-  that switched away.
+  the Console's Targets panel opens it (its button, or a row's menu:
+  `open_window` with `main` and a host is `show_host`: the window's
+  page may not exist yet to hear `select-host`, so the host is also
+  kept for it to ask for, `host_to_show`), and that panel (`targetsPanel`
+  in console.js) is for opening sessions: a row is the dot, the state,
+  retry or take over when it needs them, the lock, and a + (as a click
+  on the row) that opens a shell tab on that host; no Connect switch,
+  the lock being a ControlMaster's matter that a platform without one
+  hardly needs; reconnect, disconnect and the host's page are in the
+  row's menu, through the same commands (`set_locked`, `host_action`);
+  a dot on the panel's button
+  marks a host in trouble the panel has not shown yet
+  (`hostTroubleMark`).
+* **The Console is three columns**: the left side bar (`#left`: the
+  strip under the traffic lights, its buttons, `#ltabs`, for Activity,
+  Targets and Settings, and the panel, `#left-body`; ⌘B folds it,
+  `toggle-left`), the groups of tabs, and the right side bar (`.side`:
+  its head, `#tabs`, the host's dot and name and a button per panel,
+  `data-key` the panel's key, and the panel, `#side-body`; ⌘⇧S). The
+  right side bar is the host of the tab with the keyboard: `host` in
+  console.js follows it (`follow`, from `renderTerms`), the readings,
+  the Files tab (one per host, `filesTabs`), the ports and the Diff
+  panel going with it, while `homeHost`, the host the window opened
+  on, keys the saved layout and is the host a tab's label is told
+  against. The window's label comes from that host and is what
+  `windows::SHOWING` keeps, which `show_console` looks in before
+  building a window for a host; only the quick terminal is switched to
+  another host (`switchQuick`, its shells started again there). Where
+  no group lies under the traffic lights (the left side bar folded),
+  `clearLights` pads the tab bar under them.
 * **A page never gets an HTML drop on macOS.** wry hands every drag to
   Tauri's drag-drop handler, which answers that it took it, so WebKit is
   not told of the drop and `ondrop` never fires, for the page's own

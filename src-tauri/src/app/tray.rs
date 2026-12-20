@@ -11,6 +11,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::AppHandle;
 
 use super::model::{Model, Snapshot};
+pub use super::tray_style::Style;
 use super::{activity, windows};
 use crate::core::catalog::HostEntry;
 use crate::core::daemon::HostState;
@@ -27,35 +28,6 @@ struct Shown {
     menu: String,
     /// What is written beside the icon, none for nothing.
     title: Option<String>,
-}
-
-/// How the menu bar item says that tabs wait for the user (Settings,
-/// `tray_style`): a dot on the picture, their number beside it, or the
-/// number and the host of the one that waits longest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Style {
-    Dot,
-    Count,
-    Text,
-}
-
-impl Style {
-    /// The style of that name; the number for none or one unknown.
-    pub fn of(name: Option<&str>) -> Style {
-        match name {
-            Some("dot") => Style::Dot,
-            Some("text") => Style::Text,
-            _ => Style::Count,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Style::Dot => "dot",
-            Style::Count => "count",
-            Style::Text => "text",
-        }
-    }
 }
 
 /// The letters of a host's name beside the icon: the menu bar is short.
@@ -113,7 +85,7 @@ fn icon(connected: bool, inverted: bool, dot: bool) -> Image<'static> {
     }
     let (w, h) = (full.width(), full.height());
     let mut rgba = full.rgba().to_vec();
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         if inverted {
             for c in &mut px[..3] {
                 *c = 255 - *c;

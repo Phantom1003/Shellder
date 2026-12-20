@@ -29,7 +29,7 @@ def main():
         if not line:
             return
         print(line, flush=True)
-        if line == "page main" and "asking for the main window" not in said:
+        if line == "page main" and "asking for the Host Settings window" not in said:
             failed.append("the main window opened by itself")
         if line == "page tray" and "asking for the menu bar panel" not in said:
             failed.append("the menu bar panel opened by itself")

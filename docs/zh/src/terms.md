@@ -12,7 +12,7 @@
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
 | **本机** | this machine | 运行 Shellder 的这台电脑。界面上的标签是“本机”（英文界面为 *Local*）。 | Local, this machine, here |
-| **主机** | host | ssh 配置里的一个 `Host` 条目。在选择主机的地方（主机菜单、主机轮盘、主机选择器），本机也算一台主机，排在最前面，标签是“本机”。 |  |
+| **主机** | host | ssh 配置里的一个 `Host` 条目。在选择主机的地方（目标面板、主机轮盘、主机选择器），本机也算一台主机，排在最前面，标签是“本机”。 |  |
 | **主连接** | master | Shellder 为一台主机保持的 `ssh -M` 连接。 | master (left in English in the Chinese interface) |
 | **套接字** | socket | 主连接的控制套接字（`ControlPath`），其他 ssh 命令复用它。 | socket (left in English) |
 | **凭据** | credential | 为主机保存的密码、密钥口令或 TOTP 密钥。正文统一说“凭据”。 | secret, credential; 密钥 for secret, key and host key alike |
@@ -27,7 +27,7 @@
 | **卡片** | card | 带标题的圆角框，放关于同一件事的几行内容。 | card |
 | **行** | row | 卡片、列表或表格里的一行。 |  |
 | **分区** | section | 设置页或面板里带标题的一部分，标题叫“分区标题”。 | section, part, head, label |
-| **面板** | panel | 窗口里显示一种内容、可以收起的区域：主机设置窗口的日志面板、控制台侧栏的各个面板。 | tab, panel; 面板 also for tmux panes |
+| **面板** | panel | 窗口里显示一种内容、可以收起的区域：主机设置窗口的日志面板、控制台两侧栏的各个面板。 | tab, panel; 面板 also for tmux panes |
 | **窗格** | pane | 并排的几个对等视图之一：文件窗口的两个窗格、tmux 的窗格。 | pane; 栏, 面板 |
 | **复制** | copy | 把文件或文件夹从一台机器送到另一台，以及这个动作；⌘C 也是它。中文统一用“复制”。 | copy, transfer; 拷贝, 拷, 复制, 传输 |
 | **创建副本** | duplicate | 在原物旁边再做一份（配色）。 | Duplicate; 复制 |
@@ -43,7 +43,7 @@
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **主机设置窗口** | Host Settings window | 带主机列表和各台主机的主机页的那个窗口，标题是 *Host Settings*；从控制台的主机菜单里打开，应用启动后看到的是控制台。 | main window; 主窗口; the window's label is `main` in the code |
+| **主机设置窗口** | Host Settings window | 带主机列表和各台主机的主机页的那个窗口，标题是 *Host Settings*；从控制台的目标面板里打开，应用启动后看到的是控制台。 | main window; 主窗口; the window's label is `main` in the code |
 | **主机列表** | host list | 左边一列：ssh 配置里的每台主机各占一行。 | host list, the list; `sidebar` in the code |
 | **主机行** | host row | 主机列表里的一台主机：状态点、名字、连接开关，指针移上去时还有控制台按钮。 | the host's row, list entry |
 | **状态点** | status dot | 表示连接状态的彩色圆点：灰色关闭、黄色连接中、绿色已连接、蓝色已连接并锁定、青色是别人的主连接、红色失败。 | the dot |
@@ -95,27 +95,28 @@
 
 ## 控制台窗口
 
-顶栏，左边一次显示一个面板的侧栏，右边是标签区。“标签页”这个词只用于右边。
+左侧栏（活动、目标、设置按钮），中间是标签区，右侧栏的面板属于有键盘焦点的标签页所在的主机。“标签页”这个词只用于标签区。
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
 | **控制台** | Console | 一台主机的窗口：各项读数和终端。 | Console; 监控台, Console |
-| **顶栏** | top bar | 窗口顶部的横条；空白处可以拖动窗口。 | the bar, the top bar |
-| **主机菜单** | host menu | 顶栏里的主机名：一个菜单，列出本机和各台主机，每台一行，带状态点、锁和连接开关；选一行就把窗口切换到那台主机。 | the host's name, a menu; `hostpick` |
 | **命令面板** | command palette | 在控制台里按 ⌘⇧P 打开的搜索框和它下面的列表：这个窗口的标签页、面板、主机和所有动作，输入几个字就能找到。 |  |
-| **活动面板** | Activity panel | 侧栏的第一个面板，不属于任何主机：所有控制台窗口里的每一个终端标签页，先是关注的（开着就绪提醒的），然后是等你处理的、运行中的、结束后还没看过的和空闲的，每个一条“活动行”，点它就转到那个标签页。 |  |
+| **活动面板** | Activity panel | 左侧栏的一个面板，不属于任何主机：所有控制台窗口里的每一个终端标签页，先是关注的（开着就绪提醒的），然后是等你处理的、运行中的、结束后还没看过的和空闲的，每个一条“活动行”，点它就转到那个标签页。 |  |
 | **活动列表** | Activity list | 活动面板里除空闲以外的活动行，放在一个菜单里；快捷终端没有侧栏，在那里按 ⌘. 打开它。 |  |
-| **设置按钮** | settings button | 顶栏右端的齿轮，打开设置窗口。 | the gear, the keyboard button; `keysbtn` |
-| **侧栏** | side bar | 左侧区域，显示一个面板，可以折叠。 | the column; 左栏, 侧栏, 左侧栏 |
-| **面板切换条** | panel switcher | 窗口左边缘的一竖条图标。 | a strip of icons, the column's tabs; `tabstrip` |
-| **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠侧栏。 | tab; `.tabstrip .tab` |
+| **左侧栏** | left side bar | 窗口左侧的区域：红绿灯下方的面板切换条和一个面板（活动面板或目标面板）；可以折叠（⌘B），切换条留着。 | the side bar, the column; 左栏, 侧栏 |
+| **目标面板** | Targets panel | 左侧栏里列出本机和各台主机的面板，每台一行，带状态点、锁和 +（在那里新建会话，点这一行也一样）；右键菜单可以重新连接、断开、打开主机页。右上角的按钮打开主机设置窗口。 | the host menu; 主机菜单 |
+| **设置按钮** | settings button | 左侧栏面板切换条底部的齿轮，打开设置窗口。 | the gear in the top bar; `keysbtn` |
+| **右侧栏** | right side bar | 窗口右侧的区域：有键盘焦点的标签页所在的主机、面板按钮和那台主机的一个面板；可以折叠（⌘⇧S），按钮留着。 | the column, the side bar |
+| **面板切换条** | panel switcher | 左侧栏的一竖条图标，以及右侧栏里主机名旁边的一行图标。 | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
+| **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠所在的侧栏。 | tab; `.tabstrip .tab` |
 | **状态面板** | Status panel | 主机的各项读数，分成卡片。 | the Status tab; 状态页, “状态”标签页 |
 | **文件面板** | Files panel | 主机的文件树，带复制状态条。 | the Files tab; “文件”标签页 |
 | **会话面板** | Sessions panel | 主机上的 tmux 和 screen 会话。 | the Sessions tab |
 | **作业面板** | Jobs panel | 你的 Slurm 和 PBS 作业（主机上有调度器时）。 | the Jobs tab |
 | **容器面板** | Containers panel | Docker 或 Podman 容器。 | the Containers tab |
 | **端口面板** | Ports panel | 端口转发、直连和主机自己的端口。 | the Ports tab |
-| **侧栏访问** | side bar visit | 把键盘焦点移进侧栏再移回来（⌘⇧L）；折叠的侧栏会为此临时展开。 | a visit, the keyboard to the column |
+| **差异面板** | Diff panel | 有键盘焦点的标签页所在的 git 仓库：分支、“更改”（已暂存和未暂存的，每个文件一行）和“历史”（各次提交）；点一行打开差异标签页。 |  |
+| **侧栏访问** | side bar visit | 把键盘焦点移进右侧栏再移回来（⌘⇧L），或移进左侧栏（⌘.）；折叠的侧栏会为此临时展开。 | a visit, the keyboard to the column |
 
 ## 状态面板
 
@@ -166,11 +167,12 @@
 |---|---|---|---|
 | **终端标签页** | terminal tab | 内容是终端的标签页。按运行的东西分：shell 标签页、会话标签页、作业标签页、容器标签页。 | terminal tab, shell tab |
 | **预览标签页** | preview tab | 显示文件面板里某个文件的标签页。 | a preview tab, the previews |
+| **差异标签页** | diff tab | 显示差异面板里某个文件或某次提交的改动的标签页。 |  |
 | **临时标签页** | temporary tab | 单击打开的标签页，名字是斜体：下一次单击会顶替它。 | temporary tab |
 | **固定标签页** | kept tab | 留下来的标签页：双击打开，或双击临时标签页。 | keeps the tab; 保留, 固定 |
 | **已结束的标签页** | ended tab | 命令非正常结束的终端标签页：会显示原因，在里面按回车重新连接。 | (no name) |
 | **标签标记** | tab mark | 未显示的标签页上的圆点：有新输出、响过铃或就绪提醒（橙色）、命令完成（绿色）或失败（红色）。 | a dot, the mark |
-| **主机标注** | host label | 标签页开头的主机名，出现在运行于别的主机（不是窗口当前显示的主机）的标签页上。 |  |
+| **主机标注** | host label | 标签页开头的主机名，出现在运行于别的主机（不是窗口打开时的主机）的标签页上。 |  |
 | **标签进度条** | tab progress | 程序报告进度时，标签页底部的细条。 | a thin bar along its tab's foot |
 
 ## 终端内部
@@ -193,10 +195,10 @@
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **主机轮盘** | host wheel | 按住 ⌘⇧ 或同时按住鼠标左右两键时画在标签区上的一圈主机；松开后在“选中的主机”上开一个 shell，窗口仍显示原来的主机。一台主机在轮盘上占的位置叫“格”。 | the host wheel, the mark; 主机转盘, 转轮 |
+| **主机轮盘** | host wheel | 按住 ⌘⇧ 或同时按住鼠标左右两键时画在标签区上的一圈主机；松开后在“选中的主机”上开一个 shell。一台主机在轮盘上占的位置叫“格”。 | the host wheel, the mark; 主机转盘, 转轮 |
 | **轮盘列表** | wheel list | 主机列表里的主机比轮盘的格子多时，轮盘最下面一格之下的列表：一个搜索框，没有格子的主机，然后是钉住的主机。 | the list of the rest, more |
 | **钉住的主机** | pinned host | 用轮盘列表里那一行的图钉，在主机轮盘上占了固定一格的主机。 | pin; 固定 |
-| **沉浸模式** | immersive mode | 只留终端：没有顶栏、侧栏和标签栏（⌘⇧I）。 | immersive mode |
+| **沉浸模式** | immersive mode | 只留终端：没有侧栏和标签栏（⌘⇧I）。 | immersive mode |
 | **快捷终端** | quick terminal | 在任何应用里按专用快捷键，从屏幕的一条边（默认是顶部）滑入的终端。 | quick terminal |
 | **恢复关闭的标签页** | reopen | 把最近关闭的标签页开回来（⌘⇧T）。 |  |
 

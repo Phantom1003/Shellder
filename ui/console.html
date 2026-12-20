@@ -12,12 +12,20 @@
 <script src="vendor/addon-search.js"></script>
 </head>
 <body class="console">
-<div class="topbar" id="topbar" data-tauri-drag-region></div>
 <div class="console-split">
-  <div class="tabstrip" id="tabs"></div>
-  <div class="side"><div class="scroll" id="side-body"></div></div>
+  <div class="left" id="left">
+    <div class="lights" data-tauri-drag-region></div>
+    <div class="leftbody">
+      <div class="tabstrip" id="ltabs"></div>
+      <div class="lcol"><div class="scroll" id="left-body"></div></div>
+    </div>
+  </div>
   <div class="termwrap">
     <div class="term" id="term"></div>
+  </div>
+  <div class="side">
+    <div class="sidehead" id="tabs" data-tauri-drag-region></div>
+    <div class="scroll" id="side-body"></div>
   </div>
 </div>
 <script type="module" src="console.js"></script>

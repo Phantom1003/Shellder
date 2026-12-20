@@ -5,7 +5,12 @@ pub mod model;
 pub mod notices;
 pub mod sound;
 pub mod terminals;
+// A phone has no menu bar, updates through its store and has no keys
+// that reach an app in the background.
+#[cfg(desktop)]
 pub mod tray;
+pub mod tray_style;
+#[cfg(desktop)]
 pub mod updater;
 pub mod windows;
 
@@ -27,13 +32,15 @@ pub fn restart(app: &tauri::AppHandle) -> ! {
 pub fn run(background: bool, login_item: bool) {
     let model = model::Model::new();
     let m = model.clone();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin({
             // The window positions and sizes. Not whether a window was
@@ -61,7 +68,8 @@ pub fn run(background: bool, login_item: bool) {
                 ));
             }
             b.build()
-        })
+        });
+    builder
         .manage(model.clone())
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
@@ -71,6 +79,16 @@ pub fn run(background: bool, login_item: bool) {
             commands::set_idle_mode,
             commands::set_host_reconnect,
             commands::reload_config,
+            commands::host_spec,
+            commands::host_save,
+            commands::host_remove,
+            commands::config_import,
+            commands::keys_list,
+            commands::kept_list,
+            commands::kept_save,
+            commands::key_generate,
+            commands::key_import,
+            commands::key_remove,
             commands::set_secret,
             commands::remove_secret,
             commands::remove_all_secrets,
@@ -109,6 +127,7 @@ pub fn run(background: bool, login_item: bool) {
             commands::files_download,
             commands::files_show_in_window,
             commands::files_read,
+            commands::files_list,
             commands::files_copy_selection,
             commands::files_transfer,
             commands::console_snapshot,
@@ -117,11 +136,14 @@ pub fn run(background: bool, login_item: bool) {
             commands::console_forwards,
             commands::console_rename,
             commands::console_kill,
+            commands::git_status,
+            commands::git_diff,
+            commands::git_log,
+            commands::git_show,
             commands::console_disk,
             commands::console_swap,
             commands::console_signal,
             commands::console_tree,
-            commands::console_switch,
             commands::term_open,
             commands::term_write,
             commands::term_ack,
@@ -209,16 +231,20 @@ pub fn run(background: bool, login_item: bool) {
                         f.set_hosts(hosts.clone());
                     }
                 }
+                #[cfg(desktop)]
                 if h.tray_by_id(tray::ID).is_some() {
                     let h2 = h.clone();
                     let _ = h.run_on_main_thread(move || tray::refresh(&h2, &snap));
                 }
+                #[cfg(mobile)]
+                let _ = (&h, snap);
             }));
             notices::listen(&handle);
             m.start(handle.clone());
             apply_menu_bar_setting(&handle, &m);
             apply_quick_terminal(&handle, &m);
 
+            #[cfg(desktop)]
             updater::schedule(&handle, &m);
             watch_sigterm(&handle, &m);
 
@@ -239,10 +265,10 @@ pub fn run(background: bool, login_item: bool) {
         .expect("error while building the application")
         .run({
             let model = model.clone();
-            move |app, event| match event {
+            move |_app, event| match event {
                 // Activation (a double click on the bundle, the Dock) brings a window back.
                 #[cfg(target_os = "macos")]
-                tauri::RunEvent::Reopen { .. } => windows::reopen(app),
+                tauri::RunEvent::Reopen { .. } => windows::reopen(_app),
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
                     // Closing the last window never exits by itself; quit() does.
                     if code.is_none() {
@@ -287,6 +313,10 @@ fn disable_press_and_hold() {
 /// application, and takes it away again (`windows::toggle_quick_terminal`).
 /// A key the system will not register (another application has it, or
 /// it is not a key) is said in Settings (`quick_key_error`).
+#[cfg(mobile)]
+fn apply_quick_terminal(_: &tauri::AppHandle, _: &Arc<model::Model>) {}
+
+#[cfg(desktop)]
 fn apply_quick_terminal(app: &tauri::AppHandle, model: &Arc<model::Model>) {
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
     static APPLIED: std::sync::Mutex<Option<(Option<String>, Option<String>)>> =
@@ -347,9 +377,11 @@ static SIGTERM_PIPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32
 /// the thread waiting on the other end reads, and errno left as the
 /// interrupted thread had it.
 extern "C" fn on_sigterm(_: libc::c_int) {
-    #[cfg(target_os = "macos")]
+    #[cfg(target_vendor = "apple")]
     let errno = unsafe { libc::__error() };
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "android")]
+    let errno = unsafe { libc::__errno() };
+    #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
     let errno = unsafe { libc::__errno_location() };
     let saved = unsafe { *errno };
     let fd = SIGTERM_PIPE.load(std::sync::atomic::Ordering::SeqCst);
@@ -400,6 +432,10 @@ fn watch_sigterm(app: &tauri::AppHandle, model: &Arc<model::Model>) {
         .expect("sigterm thread");
 }
 
+#[cfg(mobile)]
+fn apply_menu_bar_setting(_: &tauri::AppHandle, _: &Arc<model::Model>) {}
+
+#[cfg(desktop)]
 fn apply_menu_bar_setting(app: &tauri::AppHandle, model: &Arc<model::Model>) {
     let p = prefs::load();
     if p.keep_in_background && p.show_menu_bar_icon() {

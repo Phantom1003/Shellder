@@ -1,0 +1,953 @@
+// The phone's page: one window, one view at a time. Three roots under a
+// tab bar (the sessions, the hosts, the settings) and views pushed over
+// them with a back button: a terminal full screen, a host's page with
+// its status, files, ports and sessions, a host's form, the keys. A
+// question ssh asks (`state.prompt`) comes up as a sheet from the bottom
+// over whatever is shown. The terminals are the Console's, the same
+// commands and events (`term_open`, `term-data`, …); a shell is kept in
+// tmux on its host where the settings say so and tmux is there, so that
+// one cut off when the phone put the app away comes back whole.
+
+import {
+  invoke, listen, startPage, pageReady, watchState, currentState, t, el, clear, icon,
+  hostColor, stateLabel, isUp, failed, fmtBytes, clipboardWrite, LOCAL,
+} from './shellder.js';
+import { createPreview } from './preview.js';
+
+const app = document.getElementById('app');
+const holder = document.getElementById('terms');
+const NO_TMUX = 69;
+const FONT_KEY = 'phone-font';
+const KEEP_NAME = /^s[0-9a-z]{8}$/;
+
+// MARK: views
+
+/// The views on screen, the root first: `{kind, …}`. A root is
+/// 'sessions', 'hosts' or 'settings'; the others are pushed over it.
+let stack = [{ kind: 'sessions' }];
+let leaving = null;  // what the view on screen lets go of when it goes
+const top = () => stack[stack.length - 1];
+
+function go(view) { stack.push(view); draw(); }
+function back() { if (stack.length > 1) { stack.pop(); draw(); } }
+function root(kind) { stack = [{ kind }]; draw(); }
+
+function draw() {
+  if (leaving) { const l = leaving; leaving = null; l(); }
+  const v = top();
+  document.body.classList.toggle('in-term', v.kind === 'term');
+  clear(app);
+  const page = VIEWS[v.kind](v);
+  app.append(page);
+}
+
+const bar = (...parts) => el('div.bar', ...parts);
+const backButton = () => el('button.tap', { 'aria-label': t('Back'), onclick: back }, icon('arrowleft'));
+const titled = (title, sub) => el('div.name', el('b', title), sub ? el('small', sub) : null);
+
+function tabbar(on) {
+  const b = (kind, label, name) => el('button', { class: kind === on ? 'on' : '', onclick: () => root(kind) }, icon(name), t(label));
+  return el('div.tabbar', b('sessions', 'Sessions', 'terminal'), b('hosts', 'Hosts', 'server'), b('settings', 'Settings', 'gear'));
+}
+
+/// A field whose text goes as typed: no capital at the start, no word put
+/// right, nothing offered. As attributes: `el` leaves out a `false`, and
+/// WebKit's `autocorrect` property is a boolean that `'off'` turns on.
+function asTyped(e) {
+  for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) e.setAttribute(k, v);
+  return e;
+}
+
+const row = (attrs, ...kids) => el('div.row', attrs, ...kids);
+const main = (title, sub) => el('div.main', el('b', title), sub ? el('small', sub) : null);
+const dot = cls => el('span.dot', { class: cls || '' });
+
+// MARK: sheets
+
+/// A sheet from the bottom: `build(close)` gives its content. A tap on
+/// the veil takes it away (`onCancel`), unless `sticky`.
+function sheet(build, { sticky = false, onCancel = null } = {}) {
+  const veil = el('div.veil');
+  const close = () => veil.remove();
+  const box = el('div.sheet', el('div.grab'));
+  box.append(...[build(close)].flat());
+  veil.append(box);
+  veil.addEventListener('click', e => { if (e.target === veil && !sticky) { close(); if (onCancel) onCancel(); } });
+  document.body.append(veil);
+  return close;
+}
+
+/// A menu in a sheet: `{title, run, danger}` rows.
+function menuSheet(items) {
+  sheet(close => el('div.choices', el('div.list', items.map(i =>
+    row({ class: i.danger ? 'danger' : 'action', onclick: () => { close(); i.run(); } }, el('div.main', el('b', i.title)))))));
+}
+
+function confirmSheet(title, action, run) {
+  sheet(close => [
+    el('h3', title),
+    el('div.two', el('button', { onclick: close }, t('Cancel')),
+      el('button.primary.destructive', { onclick: () => { close(); run(); } }, action)),
+  ]);
+}
+
+function say(text, bad = false) {
+  const n = el('div.toast', { class: bad ? 'error' : '' }, text);
+  n.style.cssText = 'position:fixed;bottom:calc(var(--bottom) + 80px);background:var(--bg-glass);padding:10px 16px;border-radius:12px;z-index:60;font-size:14px;max-width:85%;box-shadow:0 2px 10px rgba(0,0,0,.2)';
+  if (bad) n.style.color = 'var(--red)';
+  document.body.append(n);
+  setTimeout(() => n.remove(), 2600);
+}
+
+// MARK: the question sheet
+
+let asked = null;  // {id, close} of the question shown
+
+function drawPrompt(s) {
+  const p = s.prompt;
+  if (asked && (!p || p.id !== asked.id)) { asked.close(); asked = null; }
+  if (!p || asked) return;
+  const confirm = p.kind === 'confirm';
+  const titles = { password: t('Password needed'), passphrase: t('Key passphrase needed'), totp: t('Verification code needed'), confirm: t('Confirm host key'), other: t('ssh is asking') };
+  const answer = (a, save) => { invoke('answer_prompt', { id: p.id, answer: a, save: !!save }).catch(() => {}); };
+  asked = { id: p.id };
+  asked.close = sheet(close => {
+    const head = el('h3', `${hostName(p.host)} · ${titles[p.kind] || titles.other}`);
+    const said = el('div.said', p.prompt.trim());
+    if (confirm) {
+      return [head, said, el('div.two',
+        el('button', { onclick: () => answer('no') }, t("Don't connect")),
+        el('button.primary', { onclick: () => answer('yes') }, t('Yes, connect')))];
+    }
+    const secret = p.kind === 'password' || p.kind === 'passphrase';
+    const field = asTyped(el('input', { type: secret ? 'password' : 'text', inputMode: p.kind === 'totp' ? 'numeric' : null }));
+    const save = p.allowSave ? el('input', { type: 'checkbox', checked: true }) : null;
+    const ok = el('button.primary', { onclick: () => { if (field.value) answer(field.value, save && save.checked); } }, t('Continue'));
+    field.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); });
+    setTimeout(() => field.focus(), 80);
+    return [head, said, field, save ? el('label.check', save, t('Save in Keychain')) : null,
+      el('div.two', el('button', { onclick: () => answer(null) }, t('Cancel')), ok)];
+  }, { sticky: true });
+}
+
+const hostName = h => h === LOCAL ? t('this machine') : h;
+
+// MARK: terminals
+
+/// The terminals open on the phone: `{uid, host, keep, id, term, box,
+/// title, lastOut, lastKey, question, ended, exit, lost}`.
+const tabs = [];
+let nextUid = 1;
+let fontSize = Number(localStorage.getItem(FONT_KEY)) || 13;
+
+function keepShells() {
+  const s = currentState();
+  return !(s && s.settings && s.settings.terminal && s.settings.terminal.keepShells === false);
+}
+
+function keepName() {
+  const r = new Uint8Array(8);
+  crypto.getRandomValues(r);
+  return 's' + [...r].map(b => (b % 36).toString(36)).join('');
+}
+
+function decode(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+const noKeep = new Set();
+
+/// A new tab on `host`: a kept shell (`keep`, a name to come back to), a
+/// plain one, or `command` run in it.
+function openTab(host, { keep = undefined, command = null, title = '' } = {}) {
+  const x = {
+    uid: nextUid++, host, command, title, id: null, gen: 0,
+    keep: keep !== undefined ? keep : (!command && keepShells() && !noKeep.has(host) ? keepName() : null),
+    lastOut: 0, lastKey: 0, question: null, ended: false, exit: null, lost: false, armed: { ctrl: false, alt: false },
+  };
+  x.box = el('div.xbox');
+  holder.append(x.box);
+  x.term = new Terminal({
+    fontFamily: 'ui-monospace, Menlo, monospace', fontSize, lineHeight: 1.1, scrollback: 5000,
+    cursorBlink: true, allowProposedApi: true, macOptionIsMeta: true,
+    theme: { background: '#161616', foreground: '#dddddd', cursor: '#dddddd', selectionBackground: '#3a5f8f' },
+  });
+  x.term.loadAddon(new Unicode11Addon.Unicode11Addon());
+  x.term.unicode.activeVersion = '11';
+  x.term.open(x.box);
+  // A terminal's keys go as typed: no capital at the start, no word
+  // put right.
+  const ta = x.term.textarea;
+  if (ta) asTyped(ta);
+  // tmux answers a kept shell's program for its terminal; xterm would
+  // answer the same question a second time, typed into the shell.
+  const quiet = () => !!x.keep;
+  for (const id of [{ final: 'c' }, { prefix: '>', final: 'c' }, { final: 'n' }, { prefix: '?', final: 'n' }, { prefix: '>', final: 'q' }]) x.term.parser.registerCsiHandler(id, quiet);
+  x.term.onTitleChange(s => { x.title = s; saveOpen(); });
+  x.term.onData(d => keys(x, d));
+  x.term.onBinary(d => keys(x, d));
+  tabs.push(x);
+  saveOpen();
+  connect(x);
+  return x;
+}
+
+async function connect(x) {
+  const gen = ++x.gen;
+  x.ended = x.lost = false;
+  x.exit = null;
+  x.question = null;
+  x.term.write(`\x1b[2m${t('Connecting to {host}…', { host: hostName(x.host) })}\x1b[0m\r\n`);
+  fit(x);
+  const sent = { cols: x.term.cols, rows: x.term.rows };
+  try {
+    const id = await invoke('term_open', { host: x.host, command: x.command, dir: null, keep: x.keep || null, ...sent });
+    if (gen !== x.gen) { invoke('term_close', { id, leave: true }).catch(() => {}); return; }
+    x.id = id;
+    const held = early.get(id);
+    if (held) { early.delete(id); for (const d of held.data) data(x, d); if (held.exit !== null) exited(x, held.exit); }
+    if (x.term.cols !== sent.cols || x.term.rows !== sent.rows) invoke('term_resize', { id, cols: x.term.cols, rows: x.term.rows }).catch(() => {});
+  } catch (e) {
+    if (gen !== x.gen) return;
+    x.ended = true;
+    x.exit = -1;
+    x.term.write(`\r\n\x1b[31m${String(e)}\x1b[0m\r\n`);
+  }
+  redrawSoon();
+}
+
+/// Output and ends that came before `term_open` gave the tab its id.
+const early = new Map();
+const heldBack = id => { if (!early.has(id)) early.set(id, { data: [], exit: null }); return early.get(id); };
+
+const QUESTION = /(\[y\/n\]|\(yes\/no[^)]*\)|password[^:]*:|passphrase[^:]*:|continue\?|\? *$)\s*$/i;
+let acked = new Map();
+
+function data(x, b64) {
+  const bytes = decode(b64);
+  x.lastOut = Date.now();
+  x.question = null;
+  x.term.write(bytes, () => {
+    const n = (acked.get(x.id) || 0) + bytes.length;
+    if (n >= 262144) { invoke('term_ack', { id: x.id, bytes: n }).catch(() => {}); acked.set(x.id, 0); } else acked.set(x.id, n);
+    const buf = x.term.buffer.active;
+    const line = buf.getLine(buf.cursorY + buf.viewportY);
+    const text = line ? line.translateToString(true).trim() : '';
+    if (text && QUESTION.test(text)) x.question = { line: text, at: Date.now() };
+  });
+  redrawSoon();
+}
+
+function exited(x, code) {
+  if (x.keep && code === NO_TMUX) { noKeep.add(x.host); x.keep = null; saveOpen(); connect(x); return; }
+  x.id = null;
+  x.ended = true;
+  x.exit = code;
+  // A kept shell's client cut off (the phone put the app away, the
+  // network went): the shell is still there, and the tab goes back to it
+  // when it is looked at again.
+  x.lost = !!x.keep && code !== 0;
+  if (x.lost) x.term.write(`\r\n\x1b[2m${t('Connection lost')}\x1b[0m\r\n`);
+  else x.term.write(`\r\n\x1b[2m[${code}]\x1b[0m\r\n`);
+  saveOpen();
+  redrawSoon();
+}
+
+/// Keys typed, with the key bar's Ctrl or Alt held for this one.
+function keys(x, d) {
+  if (x.armed.ctrl && d.length === 1) {
+    const c = d.toUpperCase().charCodeAt(0);
+    if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64);
+    else if (d === '?') d = '\x7f';
+    else if (d === ' ') d = '\x00';
+    x.armed.ctrl = false;
+  }
+  if (x.armed.alt) { d = '\x1b' + d; x.armed.alt = false; }
+  armedShown(x);
+  send(x, d);
+}
+
+function send(x, d) {
+  x.lastKey = Date.now();
+  x.question = null;
+  if (x.lost) { connect(x); return; }
+  if (x.id === null) return;
+  invoke('term_write', { id: x.id, data: d }).catch(() => {});
+}
+
+function fit(x) {
+  const term = x.term, box = x.box;
+  if (!term.element || !box.isConnected || !box.clientWidth) return;
+  const cell = term._core._renderService.dimensions.css.cell;
+  if (!cell.width || !cell.height) return;
+  const cols = Math.max(2, Math.floor(box.clientWidth / cell.width)), rows = Math.max(1, Math.floor(box.clientHeight / cell.height));
+  if (cols === term.cols && rows === term.rows) return;
+  term.resize(cols, rows);
+  if (x.id !== null) invoke('term_resize', { id: x.id, cols, rows }).catch(() => {});
+}
+
+/// Hang up on the tab: `leave` keeps its shell on the host, listed under
+/// Detached; without, a kept shell is ended with it.
+function closeTab(x, leave) {
+  x.gen++;
+  if (x.id !== null) invoke('term_close', { id: x.id, leave }).catch(() => {});
+  else if (x.keep && !leave) invoke('kept_end', { host: x.host, name: x.keep }).catch(() => {});
+  if (leave && x.keep) detachedAdd({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() });
+  x.term.dispose();
+  x.box.remove();
+  tabs.splice(tabs.indexOf(x), 1);
+  saveOpen();
+}
+
+// The kept shells no tab shows (Detached) and the ones the tabs are on,
+// in the app's state directory (`kept_list`, `kept_save`): an app the
+// phone ended while it was away comes back with all of them under
+// Detached.
+let detached = [];
+let saving = Promise.resolve();
+function saveOpen() {
+  const open = tabs.filter(x => x.keep && !(x.ended && !x.lost)).map(x => ({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() }));
+  const list = [...detached.filter(d => !open.some(o => o.name === d.name)), ...open].slice(-100);
+  saving = saving.then(() => invoke('kept_save', { list })).catch(() => {});
+}
+
+const detachedList = () => detached;
+function detachedSave(list) { detached = list.slice(-100); saveOpen(); }
+const detachedAdd = d => detachedSave([...detached.filter(o => o.host !== d.host || o.name !== d.name), d]);
+const detachedDrop = d => detachedSave(detached.filter(o => o.host !== d.host || o.name !== d.name));
+
+function attach(d) {
+  detachedDrop(d);
+  const x = openTab(d.host, { keep: d.name, title: d.title });
+  showTerm(x, true);
+}
+
+function showTerm(x, replace = false) {
+  if (replace && top().kind === 'term') stack.pop();
+  if (x.lost) connect(x);
+  go({ kind: 'term', uid: x.uid });
+}
+
+// MARK: what a tab is doing
+
+/// Its state as the session list groups it: 'waiting' (a question on its
+/// last line, the program quiet since), 'working' (writing, not as the
+/// echo of a key), 'lost', 'ended', or 'idle'.
+function stateOf(x, now) {
+  if (x.lost) return 'lost';
+  if (x.ended) return 'ended';
+  if (x.question && now - x.lastOut > 400) return 'waiting';
+  if (now - x.lastOut < 2500 && x.lastOut - x.lastKey > 1500) return 'working';
+  return 'idle';
+}
+
+let redrawTimer = null;
+function redrawSoon() {
+  if (redrawTimer) return;
+  redrawTimer = setTimeout(() => {
+    redrawTimer = null;
+    const v = top();
+    if (v.kind === 'sessions' || (v.kind === 'host' && v.seg === 'sessions')) draw();
+    if (v.kind === 'term') termHead();
+  }, 300);
+}
+setInterval(() => { if (top().kind === 'sessions') redrawSoon(); }, 2000);
+
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  return `${Math.floor(s / 3600)}h`;
+}
+
+function tabRow(x, now) {
+  const st = stateOf(x, now);
+  const what = x.title || (x.command ? x.command : t('Shell'));
+  const sub = [hostName(x.host)];
+  if (st === 'waiting') sub.push(x.question.line);
+  else if (st === 'working') sub.push(t('Running'));
+  else if (st === 'lost') sub.push(t('Connection lost'));
+  else if (st === 'ended') sub.push(x.exit === 0 ? t('Ended') : `${t('Ended')} · ${x.exit}`);
+  else if (x.keep) sub.push('tmux');
+  return row({ onclick: () => showTerm(x) }, dot(st), main(what, sub.join(' · ')), el('span.end', icon('chevron')));
+}
+
+function detachedRow(d) {
+  return row({ onclick: () => attach(d) }, dot(), main(d.title || t('Shell'), `${hostName(d.host)} · tmux · ${ago(Date.now() - (d.at || Date.now()))}`), el('span.end', icon('chevron')));
+}
+
+const GROUPS = [['waiting', 'Waiting'], ['working', 'Running'], ['idle', 'Idle'], ['lost', 'Connection lost'], ['ended', 'Ended']];
+
+function sessionsList(filter = () => true) {
+  const now = Date.now();
+  const out = [];
+  for (const [state, label] of GROUPS) {
+    const xs = tabs.filter(x => filter(x.host) && stateOf(x, now) === state);
+    if (xs.length) out.push(el('div.sec', `${t(label)} · ${xs.length}`), el('div.list', xs.map(x => tabRow(x, now))));
+  }
+  const det = detachedList().filter(d => filter(d.host) && !tabs.some(x => x.keep === d.name)).reverse();
+  if (det.length) out.push(el('div.sec', `${t('Detached')} · ${det.length}`), el('div.list', det.map(detachedRow)));
+  return out;
+}
+
+// MARK: the sessions view
+
+function sessionsView() {
+  const list = sessionsList();
+  return el('div.view',
+    bar(el('h1', t('Sessions')), el('button.tap', { 'aria-label': t('New terminal'), onclick: pickHost }, icon('plus'))),
+    el('div.scroll', list.length ? list : el('div.empty', icon('terminal'), t('No sessions'))),
+    tabbar('sessions'));
+}
+
+/// The + of the sessions: a terminal on a host chosen from a sheet.
+function pickHost() {
+  const s = currentState();
+  const hosts = (s ? s.hosts : []).map(h => h.alias);
+  if (!hosts.length) { root('hosts'); return; }
+  sheet(close => el('div.menu', el('div.list', hosts.map(h => {
+    const st = s.statuses[h];
+    return row({ onclick: () => { close(); showTerm(openTab(h)); } }, dot(hostColor(st, s.locked.includes(h))), main(h, sub(s, h)));
+  }))));
+}
+
+// MARK: the terminal view
+
+let termHead = () => {};
+
+function termView(v) {
+  const x = tabs.find(y => y.uid === v.uid);
+  if (!x) { setTimeout(back); return el('div.view'); }
+  const name = el('div.name');
+  const d = dot();
+  const head = bar(backButton(), d, name, el('button.tap', { 'aria-label': t('More'), onclick: () => termMenu(x) }, icon('list')));
+  const pages = el('div.pages');
+  termHead = () => {
+    clear(name).append(el('b', x.title || hostName(x.host)), el('small', x.title ? hostName(x.host) : (x.keep ? 'tmux' : '')));
+    d.className = 'dot ' + (x.lost || x.ended ? 'red' : x.id !== null ? 'green' : 'yellow');
+    clear(pages).append(...tabs.map(y => el('span', { class: y === x ? 'on' : '' })));
+    pages.classList.toggle('hidden', tabs.length < 2);
+  };
+  termHead();
+  const fill = el('div.fill');
+  fill.append(x.box);
+  x.box.classList.add('up');
+  // Swiped sideways on the bar: the next tab or the one before.
+  let from = null;
+  head.addEventListener('touchstart', e => { from = e.touches[0].clientX; }, { passive: true });
+  head.addEventListener('touchend', e => {
+    if (from === null) return;
+    const dx = e.changedTouches[0].clientX - from;
+    from = null;
+    if (Math.abs(dx) < 60 || tabs.length < 2) return;
+    const i = tabs.indexOf(x), j = (i + (dx < 0 ? 1 : -1) + tabs.length) % tabs.length;
+    showTerm(tabs[j], true);
+  });
+  // A pinch makes the letters bigger or smaller, for every tab.
+  let pinch = null;
+  fill.addEventListener('gesturestart', e => { e.preventDefault(); pinch = fontSize; });
+  fill.addEventListener('gesturechange', e => {
+    if (pinch === null) return;
+    e.preventDefault();
+    const size = Math.max(8, Math.min(28, Math.round(pinch * e.scale)));
+    if (size !== fontSize) setFont(size);
+  });
+  fill.addEventListener('gestureend', () => { pinch = null; });
+  const view = el('div.view.termview', head, fill, pages, keyBar(x));
+  leaving = () => { x.box.classList.remove('up'); holder.append(x.box); termHead = () => {}; };
+  requestAnimationFrame(() => { fit(x); x.term.scrollToBottom(); });
+  const ro = new ResizeObserver(() => fit(x));
+  ro.observe(fill);
+  const prev = leaving;
+  leaving = () => { ro.disconnect(); prev(); };
+  return view;
+}
+
+function setFont(size) {
+  fontSize = size;
+  try { localStorage.setItem(FONT_KEY, String(size)); } catch {}
+  for (const x of tabs) { x.term.options.fontSize = size; fit(x); }
+}
+
+function termMenu(x) {
+  const items = [];
+  if (x.lost || x.ended) items.push({ title: t('Reconnect'), run: () => connect(x) });
+  if (x.keep && !x.ended) items.push({ title: t('Detach'), run: () => { closeTab(x, true); back(); } });
+  items.push({ title: t('Paste'), run: async () => { try { const text = await invoke('plugin:clipboard-manager|read_text'); if (text) send(x, text); } catch {} } });
+  items.push({ title: t('Close'), danger: true, run: () => { closeTab(x, false); back(); } });
+  menuSheet(items);
+}
+
+/// The keys a phone's keyboard lacks, over it: Esc, Tab, Ctrl and Alt for
+/// the next key, the arrows (held, they repeat), and signs a shell wants
+/// that a phone hides on a second page.
+function keyBar(x) {
+  const K = (label, run, { hold = false, cls = '', name = '' } = {}) => {
+    const b = el('button', { class: cls }, label);
+    if (name) b.setAttribute('aria-label', name);
+    let rep = null, wait = null;
+    const stop = () => { clearTimeout(wait); clearInterval(rep); wait = rep = null; };
+    // On the press, without taking the keyboard from the terminal.
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      run();
+      if (hold) wait = setTimeout(() => { rep = setInterval(run, 60); }, 380);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+    return b;
+  };
+  const ctrl = K('ctrl', () => { x.armed.ctrl = !x.armed.ctrl; armedShown(x); });
+  const alt = K('alt', () => { x.armed.alt = !x.armed.alt; armedShown(x); });
+  ctrl.dataset.mod = 'ctrl';
+  alt.dataset.mod = 'alt';
+  const k = s => () => send(x, s);
+  const bar = el('div.keys',
+    K('esc', k('\x1b')), K('tab', k('\t')), ctrl, alt, K('|', k('|')), K('~', k('~')), K('/', k('/')),
+    K(icon('arrowleft'), k('\x1b[D'), { hold: true, name: '←' }), K(icon('arrowup'), k('\x1b[A'), { hold: true, name: '↑' }),
+    K(icon('arrowdown'), k('\x1b[B'), { hold: true, name: '↓' }), K(icon('arrowright'), k('\x1b[C'), { hold: true, name: '→' }),
+    K('-', k('-')), K('$', k('$')),
+    K(icon('keyboard'), () => { const ta = x.term.textarea; if (document.activeElement === ta) ta.blur(); else x.term.focus(); }, { name: t('Keyboard') }));
+  x.keyBar = bar;
+  armedShown(x);
+  return bar;
+}
+
+function armedShown(x) {
+  if (!x.keyBar) return;
+  for (const b of x.keyBar.querySelectorAll('[data-mod]')) b.classList.toggle('held', !!x.armed[b.dataset.mod]);
+}
+
+// MARK: the hosts
+
+function sub(s, h) {
+  const st = s.statuses[h];
+  if (failed(st)) return st.lastError;
+  if (st && st.state.kind !== 'off' && st.state.kind !== 'up') return stateLabel(st.state);
+  const r = s.resolved[h];
+  if (!r) return '';
+  const jump = r.proxyJump && r.proxyJump.toLowerCase() !== 'none' ? ` · ${r.proxyJump}` : '';
+  return `${r.user ? r.user + '@' : ''}${r.hostname}${r.port && r.port !== '22' ? ':' + r.port : ''}${jump}`;
+}
+
+function hostRow(s, h) {
+  const locked = s.locked.includes(h);
+  const lock = el('button.tap', {
+    'aria-label': t('Keep connected'), style: locked ? '' : 'color:var(--secondary);opacity:.5',
+    onclick: e => { e.stopPropagation(); invoke('set_locked', { host: h, on: !locked }).catch(err => say(String(err), true)); },
+  }, icon(locked ? 'lock' : 'unlock'));
+  return row({ onclick: () => go({ kind: 'host', host: h, seg: 'status' }) }, dot(hostColor(s.statuses[h], locked)), main(h, sub(s, h)), lock);
+}
+
+function hostsView() {
+  const s = currentState();
+  const hosts = s.hosts.map(h => h.alias);
+  const on = hosts.filter(h => { const st = s.statuses[h]; return st && (isUp(st.state) || st.state.kind !== 'off' || failed(st)); });
+  const off = hosts.filter(h => !on.includes(h));
+  const body = [];
+  if (on.length) body.push(el('div.sec', t('Online')), el('div.list', on.map(h => hostRow(s, h))));
+  if (off.length) body.push(el('div.sec', t('Offline')), el('div.list', off.map(h => hostRow(s, h))));
+  if (!hosts.length) body.push(el('div.empty', icon('server'), t('No hosts')));
+  body.push(el('div.sec', ''), el('div.list',
+    row({ class: 'action', onclick: () => go({ kind: 'edit' }) }, icon('plus'), main(t('Add host'))),
+    row({ class: 'action', onclick: () => go({ kind: 'import' }) }, icon('download'), main(t('Import ssh config')))));
+  return el('div.view',
+    bar(el('h1', t('Hosts')), el('button.tap', { 'aria-label': t('Add host'), onclick: () => go({ kind: 'edit' }) }, icon('plus'))),
+    el('div.scroll', body), tabbar('hosts'));
+}
+
+// MARK: a host's page
+
+function hostView(v) {
+  const s = currentState();
+  const h = v.host;
+  if (!s.hosts.some(e => e.alias === h)) { setTimeout(back); return el('div.view'); }
+  const locked = s.locked.includes(h);
+  const st = s.statuses[h];
+  const seg = (key, label) => el('button', { class: v.seg === key ? 'on' : '', onclick: () => { v.seg = key; draw(); } }, t(label));
+  const body = el('div.scroll');
+  const page = el('div.view',
+    bar(backButton(), dot(hostColor(st, locked)), titled(h, failed(st) ? st.lastError : stateLabel(st && st.state)),
+      el('button.tap', { 'aria-label': t('Keep connected'), onclick: () => invoke('set_locked', { host: h, on: !locked }) }, icon(locked ? 'lock' : 'unlock')),
+      el('button.tap', { 'aria-label': t('More'), onclick: () => hostMenu(h) }, icon('list'))),
+    el('div.seg', seg('status', 'Status'), seg('files', 'Files'), seg('ports', 'Ports'), seg('sessions', 'Sessions')),
+    body);
+  ({ status: statusPart, files: filesPart, ports: portsPart, sessions: sessionsPart })[v.seg](v, body);
+  if (v.seg !== 'files') {
+    page.append(el('div.foot', el('button.primary.wide', { onclick: () => showTerm(openTab(h)) }, icon('plus'), t('New terminal'))));
+  }
+  return page;
+}
+
+function hostMenu(h) {
+  const s = currentState();
+  const st = s.statuses[h];
+  const running = st && st.state.kind !== 'off';
+  menuSheet([
+    running ? { title: t('Disconnect'), run: () => invoke('host_action', { host: h, action: 'disconnect' }) }
+      : { title: t('Connect'), run: () => invoke('host_action', { host: h, action: 'connect' }) },
+    { title: t('Edit'), run: () => go({ kind: 'edit', host: h }) },
+    { title: t('Remove'), danger: true, run: () => confirmSheet(t('Remove {host}?', { host: h }), t('Remove'), () =>
+      invoke('host_remove', { host: h }).then(back).catch(err => say(String(err), true))) },
+  ]);
+}
+
+// The readings of the host shown, every five seconds while its Status
+// is up; the CPU's share from two readings' ticks where the host gives
+// those.
+let readingTimer = null;
+const readings = new Map();
+
+function statusPart(v, body) {
+  const h = v.host;
+  const drawIt = () => {
+    const r = readings.get(h);
+    clear(body);
+    if (!r) { body.append(el('div.empty', t('Reading…'))); return; }
+    if (r.error) { body.append(el('div.empty', icon('warning'), r.error)); return; }
+    const snap = r.snap;
+    const cpu = snap.cpuPercent ?? r.cpu;
+    const mem = snap.memory;
+    body.append(el('div.cards',
+      el('div.card', el('small', 'CPU'), el('div.big', cpu == null ? '—' : `${Math.round(cpu)}%`), snap.load ? el('small', snap.load.map(n => n.toFixed(2)).join(' ')) : null),
+      el('div.card', el('small', t('Memory')), el('div.big', mem ? fmtBytes(mem.used, true) : '—'), mem ? el('small', `/ ${fmtBytes(mem.total, true)}`) : null)));
+    for (const d of disks(snap.disks || [])) {
+      const share = d.total ? d.used / d.total : 0;
+      body.append(el('div.card', { style: 'margin-top:10px' }, el('small', `${t('Disk')} ${d.mount}`),
+        el('div.meter', el('div', { class: share > 0.85 ? 'high' : '', style: `width:${Math.round(share * 100)}%` })),
+        el('small', `${Math.round(share * 100)}% · ${t('{size} free', { size: fmtBytes(d.total - d.used) })}`)));
+    }
+    const tm = snap.tmux || [];
+    if (tm.length) {
+      body.append(el('div.sec', 'tmux'), el('div.list', tm.map(ses => row({ onclick: () => showTerm(openTab(h, { command: `tmux attach -t ${quote(ses.name)}`, keep: null, title: ses.name })) },
+        icon('panel'), main(ses.name, ses.path), el('span.end', `${ses.windows.length}`)))));
+    }
+  };
+  const read = async () => {
+    try {
+      const snap = await invoke('console_snapshot', { host: h, parts: ['cpu', 'memory', 'disks', 'sessions'] });
+      const old = readings.get(h);
+      let cpu = null;
+      if (old && old.snap && old.snap.cpuTicks && snap.cpuTicks) {
+        const busy = snap.cpuTicks.busy - old.snap.cpuTicks.busy, total = snap.cpuTicks.total - old.snap.cpuTicks.total;
+        if (total > 0) cpu = 100 * busy / total;
+      }
+      readings.set(h, { snap, cpu: cpu ?? (old && old.cpu), at: Date.now() });
+    } catch (e) {
+      readings.set(h, { error: String(e), at: Date.now() });
+    }
+    if (top() === v && v.seg === 'status') drawIt();
+  };
+  drawIt();
+  const had = readings.get(h);
+  if (!had || Date.now() - (had.at || 0) > 4000) read();
+  clearInterval(readingTimer);
+  readingTimer = setInterval(read, 5000);
+  leaving = () => clearInterval(readingTimer);
+}
+
+/// The disks worth a card: one per filesystem, not the files a
+/// container has bound in (`/etc/hosts`) nor the system's own mounts.
+function disks(all) {
+  const seen = new Set();
+  const out = all.filter(d => {
+    if (/^\/(etc|dev|proc|sys|run|snap)(\/|$)/.test(d.mount) || seen.has(d.filesystem)) return false;
+    seen.add(d.filesystem);
+    return true;
+  });
+  return (out.length ? out : all.slice(0, 1)).slice(0, 4);
+}
+
+const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+// The files of the host, a folder at a time: the one shown is kept per
+// host for as long as the app runs.
+const folders = new Map();
+
+function filesPart(v, body) {
+  const h = v.host;
+  const source = { kind: 'host', host: h };
+  const list = async path => {
+    clear(body).append(el('div.empty', t('Reading…')));
+    try {
+      const r = await invoke('files_list', { source, path: path || null });
+      folders.set(h, r.path);
+      if (top() !== v || v.seg !== 'files') return;
+      clear(body);
+      body.append(el('div.crumbs', el('bdi', r.path)));
+      const rows = [];
+      if (r.path !== '/') {
+        const up = r.path.replace(/\/[^/]+\/?$/, '') || '/';
+        rows.push(row({ onclick: () => list(up) }, icon('arrowup'), main('..')));
+      }
+      for (const f of r.items) {
+        rows.push(row({ onclick: () => f.isDir ? list(f.path) : go({ kind: 'preview', host: h, file: f }) },
+          icon(f.isDir ? 'folder' : 'doc'), main(f.name), f.isDir ? el('span.end', icon('chevron')) : el('span.end', fmtBytes(f.size))));
+      }
+      body.append(el('div.list', rows));
+      if (!r.items.length) body.append(el('div.empty', t('Empty folder')));
+    } catch (e) {
+      clear(body).append(el('div.empty', icon('warning'), String(e)));
+    }
+  };
+  list(folders.get(h));
+}
+
+function previewView(v) {
+  const box = el('div.console', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' });
+  const inner = el('div.preview', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' });
+  box.append(inner);
+  const p = createPreview(inner, { source: { kind: 'host', host: v.host }, path: v.file.path, name: v.file.name, size: v.file.size });
+  leaving = () => { if (p && p.dispose) p.dispose(); };
+  return el('div.view', bar(backButton(), titled(v.file.name, v.host)), box);
+}
+
+function portsPart(v, body) {
+  const h = v.host;
+  const drawIt = async () => {
+    let fw = [];
+    try { fw = await invoke('console_forwards', { host: h }); } catch (e) { clear(body).append(el('div.empty', icon('warning'), String(e))); return; }
+    if (top() !== v || v.seg !== 'ports') return;
+    clear(body);
+    if (fw.length) {
+      body.append(el('div.sec', t('Forwards')), el('div.list', fw.map(f => row({
+        onclick: () => menuSheet([{ title: t('Stop'), danger: true, run: () => invoke('console_cancel_forward', { host: h, forward: f }).then(again).catch(err => say(String(err), true)) }]),
+      }, icon(f.direction === 'local' ? 'arrowright' : 'arrowleft'), main(f.direction === 'local' ? `localhost:${f.local} → ${h}:${f.remote}` : `${h}:${f.remote} → localhost:${f.local}`)))));
+    } else body.append(el('div.empty', icon('network'), t('No forwards')));
+    body.append(el('div.sec', ''), el('div.list', row({ class: 'action', onclick: () => addForward(h, again) }, icon('plus'), main(t('Add forward')))));
+  };
+  // The page may have been drawn again (the host's state changed) while
+  // a sheet was open: then the page on screen is the one to read again.
+  const again = () => (body.isConnected ? drawIt() : top() === v && draw());
+  clear(body);
+  drawIt();
+}
+
+function addForward(h, done) {
+  sheet(close => {
+    const local = el('input', { type: 'text', inputMode: 'numeric', placeholder: t('Port here') });
+    const remote = el('input', { type: 'text', inputMode: 'numeric', placeholder: t('Port on {host}', { host: h }) });
+    const err = el('div.error');
+    const add = () => {
+      const l = Number(local.value) || null, r = Number(remote.value) || null;
+      if (!r) { err.textContent = t('Port on {host}', { host: h }); return; }
+      invoke('console_forward', { host: h, direction: 'local', local: l, remote: r }).then(() => { close(); done(); }).catch(e => { err.textContent = String(e); });
+    };
+    setTimeout(() => remote.focus(), 80);
+    return [el('h3', t('Add forward')), el('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:12px' }, remote, local), err,
+      el('div.two', el('button', { onclick: close }, t('Cancel')), el('button.primary', { onclick: add }, t('Add')))];
+  });
+}
+
+function sessionsPart(v, body) {
+  const list = sessionsList(h => h === v.host);
+  clear(body).append(...(list.length ? list : [el('div.empty', icon('terminal'), t('No sessions'))]));
+}
+
+// MARK: a host's form
+
+function editView(v) {
+  const s = currentState();
+  const old = v.host || null;
+  const hosts = s.hosts.map(h => h.alias).filter(h => h !== old);
+  const f = name => asTyped(el('input', { name }));
+  const alias = f('alias'), hostname = f('hostname'), user = f('user'), port = f('port');
+  port.inputMode = 'numeric';
+  port.placeholder = '22';
+  hostname.placeholder = 'host.example.com';
+  const key = el('select', el('option', { value: '' }, t('Default')));
+  const jump = el('select', el('option', { value: '' }, t('None')), hosts.map(h => el('option', { value: h }, h)));
+  const password = el('input', { type: 'password', autocomplete: 'off', placeholder: old && (s.secrets[old] || []).includes('password') ? t('Saved') : '' });
+  const err = el('div.error');
+  const line = (label, input) => el('div.field', el('label', t(label)), input);
+  invoke('keys_list').then(keys => { for (const k of keys) key.append(el('option', { value: k.path }, k.name)); if (v.spec) key.value = v.spec.identityFile || ''; }).catch(() => {});
+  const fill = spec => {
+    v.spec = spec;
+    alias.value = spec.alias; hostname.value = spec.hostname; user.value = spec.user; port.value = spec.port;
+    jump.value = spec.proxyJump || '';
+    key.value = spec.identityFile || '';
+    if (spec.identityFile && key.value !== spec.identityFile) key.append(el('option', { value: spec.identityFile, selected: true }, spec.identityFile));
+  };
+  if (old) {
+    alias.value = old;
+    invoke('host_spec', { host: old }).then(spec => {
+      if (spec) fill(spec);
+      else err.textContent = t('Set elsewhere in the config');
+    }).catch(e => { err.textContent = String(e); });
+  }
+  const save = async () => {
+    err.textContent = '';
+    const spec = { alias: alias.value.trim(), hostname: hostname.value.trim(), user: user.value.trim(), port: port.value.trim(), identityFile: key.value, proxyJump: jump.value };
+    try {
+      await invoke('host_save', { old, spec });
+      // What was read of it was read of the host as it was.
+      readings.delete(old);
+      readings.delete(spec.alias);
+      if (password.value) await invoke('set_secret', { host: spec.alias, kind: 'password', value: password.value });
+      stack.pop();
+      if (top().kind === 'host' && top().host === old) top().host = spec.alias;
+      draw();
+    } catch (e) { err.textContent = String(e); }
+  };
+  return el('div.view',
+    bar(backButton(), titled(old ? t('Edit host') : t('Add host')), el('button.tap', { onclick: save }, t('Save'))),
+    el('div.scroll',
+      el('div.sec', ''),
+      el('div.list', line('Name', alias), line('Address', hostname), line('User', user), line('Port', port)),
+      el('div.sec', ''),
+      el('div.list', line('SSH key', key), line('Password', password), line('Jump host', jump)),
+      err));
+}
+
+function importView() {
+  const text = asTyped(el('textarea', { placeholder: 'Host web\n    HostName 10.0.0.3\n    User deploy' }));
+  const err = el('div.error');
+  const doIt = () => {
+    if (!text.value.trim()) return;
+    invoke('config_import', { text: text.value }).then(() => root('hosts')).catch(e => { err.textContent = String(e); });
+  };
+  return el('div.view',
+    bar(backButton(), titled(t('Import ssh config')), el('button.tap', { onclick: doIt }, t('Import'))),
+    el('div.scroll', el('div.sec', ''), text, err));
+}
+
+// MARK: settings and keys
+
+function settingsView() {
+  const s = currentState();
+  const keep = el('input', { type: 'checkbox', checked: keepShells(), onchange: () => invoke('set_setting', { key: 'terminal.keepShells', value: keep.checked }) });
+  const size = el('span.end', String(fontSize));
+  const step = n => el('button', { onclick: () => { setFont(Math.max(8, Math.min(28, fontSize + n))); size.textContent = String(fontSize); } }, n > 0 ? '+' : '−');
+  return el('div.view',
+    bar(el('h1', t('Settings'))),
+    el('div.scroll',
+      el('div.sec', ''),
+      el('div.list', row({ onclick: () => go({ kind: 'keys' }) }, icon('key'), main(t('SSH keys')), el('span.end', icon('chevron')))),
+      el('div.sec', t('Terminal')),
+      el('div.list',
+        el('div.field', el('label', { style: 'flex:1;width:auto' }, t('Keep shells in tmux')), keep),
+        el('div.field', el('label', { style: 'flex:1;width:auto' }, t('Font size')), step(-1), size, step(1))),
+      el('div.sec', ''),
+      el('div.list', row(main(t('Version')), el('span.end', s.version)))),
+    tabbar('settings'));
+}
+
+function keysView() {
+  const body = el('div.scroll');
+  const drawIt = async () => {
+    const keys = await invoke('keys_list').catch(() => []);
+    clear(body);
+    body.append(el('div.sec', ''));
+    if (keys.length) body.append(el('div.list', keys.map(k => row({ onclick: () => keySheet(k, drawIt) }, icon('key'), main(k.name, k.public.split(' ')[0]), el('span.end', icon('chevron'))))));
+    else body.append(el('div.empty', icon('key'), t('No keys')));
+    body.append(el('div.sec', ''), el('div.list',
+      row({ class: 'action', onclick: () => generate(keys, drawIt) }, icon('plus'), main(t('Generate key'))),
+      row({ class: 'action', onclick: () => go({ kind: 'keyimport' }) }, icon('download'), main(t('Import key')))));
+  };
+  drawIt();
+  return el('div.view', bar(backButton(), titled(t('SSH keys'))), body);
+}
+
+function generate(keys, done) {
+  let name = 'id_ed25519';
+  for (let n = 2; keys.some(k => k.name === name); n++) name = `id_ed25519_${n}`;
+  invoke('key_generate', { name }).then(k => { done(); keySheet(k, done); }).catch(e => say(String(e), true));
+}
+
+function keySheet(k, done) {
+  sheet(close => [
+    el('h3', k.name),
+    el('div.list', { style: 'margin-top:10px' }, el('div.pub', k.public)),
+    el('div.two',
+      el('button.destructive', { style: 'color:var(--red)', onclick: () => { close(); confirmSheet(t('Remove {name}?', { name: k.name }), t('Remove'), () => invoke('key_remove', { name: k.name }).then(done).catch(e => say(String(e), true))); } }, t('Remove')),
+      el('button.primary', { onclick: () => { clipboardWrite(k.public).then(() => say(t('Copied'))).catch(() => {}); } }, t('Copy'))),
+  ]);
+}
+
+function keyImportView() {
+  const name = asTyped(el('input', { value: 'id_imported' }));
+  const text = asTyped(el('textarea', { placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----' }));
+  const err = el('div.error');
+  const doIt = () => invoke('key_import', { name: name.value.trim(), text: text.value }).then(back).catch(e => { err.textContent = String(e); });
+  return el('div.view',
+    bar(backButton(), titled(t('Import key')), el('button.tap', { onclick: doIt }, t('Import'))),
+    el('div.scroll', el('div.sec', ''), el('div.list', el('div.field', el('label', t('Name')), name)), el('div.sec', ''), text, err));
+}
+
+const VIEWS = {
+  sessions: sessionsView, hosts: hostsView, settings: settingsView,
+  term: termView, host: hostView, edit: editView, import: importView,
+  preview: previewView, keys: keysView, keyimport: keyImportView,
+};
+
+// MARK: the page
+
+/// The page as tall as what the keyboard leaves of the screen, so the key
+/// bar sits on the keyboard; a phone scrolls a page under its keyboard
+/// otherwise.
+function followKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const apply = () => {
+    document.body.style.setProperty('--vh', `${vv.height}px`);
+    document.body.style.setProperty('--keys-bottom', vv.height < window.innerHeight - 80 ? '0px' : 'var(--bottom)');
+    window.scrollTo(0, 0);
+    const v = top();
+    if (v.kind === 'term') { const x = tabs.find(y => y.uid === v.uid); if (x) requestAnimationFrame(() => { fit(x); x.term.scrollToBottom(); }); }
+  };
+  vv.addEventListener('resize', apply);
+  vv.addEventListener('scroll', () => window.scrollTo(0, 0));
+  apply();
+}
+
+let pressed = false, pending = false;
+function drawSoon() {
+  if (pressed) { pending = true; return; }
+  pending = false;
+  draw();
+}
+
+async function init() {
+  await startPage();
+  // Every kept shell the app knew of when it last ran, the ones its tabs
+  // were on too, is come back to from Detached.
+  const kept = await invoke('kept_list').catch(() => []);
+  detached = kept.filter(d => d && typeof d.host === 'string' && KEEP_NAME.test(d.name || ''));
+  invoke('term_reset').catch(() => {});
+  await listen('term-data', ({ id, data: d }) => { const x = tabs.find(y => y.id === id); if (x) data(x, d); else heldBack(id).data.push(d); });
+  await listen('term-exit', ({ id, code }) => { const x = tabs.find(y => y.id === id); if (x) exited(x, code); else heldBack(id).exit = code; });
+  let last = null;
+  watchState(s => {
+    drawPrompt(s);
+    // A root or a host's page drawn again with what changed; a form or a
+    // terminal is left as the user has it.
+    const v = top();
+    const key = JSON.stringify([s.hosts, s.statuses, s.locked, s.resolved, s.settings && s.settings.terminal]);
+    if (key === last) return;
+    last = key;
+    if (['sessions', 'hosts', 'settings'].includes(v.kind) || (v.kind === 'host' && v.seg !== 'files')) drawSoon();
+    else if (v.kind === 'term') termHead();
+  });
+  // A page drawn again under a finger loses the tap: what changes while
+  // one is down is drawn once it has let go and its click has come.
+  document.addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => {
+    pressed = false;
+    if (pending) setTimeout(() => { if (pending && !pressed) drawSoon(); }, 400);
+  }, true);
+  // Back from the background: the tab on screen whose connection the
+  // phone cut goes back to its shell.
+  document.addEventListener('visibilitychange', () => {
+    invoke('term_hold', { held: !document.hidden }).catch(() => {});
+    if (document.hidden) return;
+    const v = top();
+    const x = v.kind === 'term' && tabs.find(y => y.uid === v.uid);
+    if (x && x.lost) connect(x);
+  });
+  followKeyboard();
+  draw();
+  pageReady();
+}
+init();

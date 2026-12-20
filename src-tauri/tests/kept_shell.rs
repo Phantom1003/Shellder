@@ -215,6 +215,11 @@ fn a_kept_shell_stays_when_its_terminal_goes_and_comes_back_whole() {
     whole(&server, ssh::LOCAL, true);
     if sshd.is_some() {
         whole(&server, HOST, false);
+        // And where ssh is in this process, as on a phone: the client in
+        // a channel of the host's connection.
+        std::env::set_var("SHELLDER_EMBEDDED_SSH", "1");
+        whole(&server, HOST, false);
+        std::env::remove_var("SHELLDER_EMBEDDED_SSH");
     } else {
         eprintln!("no sshd here: not done on a host");
         let _ = std::fs::remove_dir_all(&scratch);

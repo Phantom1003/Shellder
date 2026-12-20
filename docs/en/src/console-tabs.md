@@ -22,8 +22,9 @@ The keys on this page are the defaults on macOS. All of them can be changed, see
 | Job tab | A terminal tab with a shell in a Slurm or PBS job. | A running job's row, or a new interactive job, in the Jobs panel. |
 | Container tab | A terminal tab with a shell inside a container. | A click on a container row in the Containers panel. |
 | Preview tab | A file of the Files panel. | A click on a file row in [the Files panel](console-files.md). |
+| Diff tab | A file's changes, or a commit's, as git shows them: a bar per file, each hunk under its `@@` line, a line with its numbers on either side. | A click on a row of [the Diff panel](console.md#the-diff-panel). |
 
-A shell tab is named by its shell when the shell sets a title, otherwise after the directory it is in. The other terminal tabs are named after what they run, and a preview tab after its file.
+A shell tab is named by its shell when the shell sets a title, otherwise after the directory it is in. The other terminal tabs are named after what they run, a preview tab after its file, and a diff tab after its file or its commit.
 
 ## Opening a tab
 
@@ -44,7 +45,7 @@ A click on a tab shows it. From the keyboard:
 
 ## Temporary and kept tabs
 
-A single click on a file row or a session row opens it in a temporary tab: a tab for a look, its name in italics, which the next single click takes over. Each group has one temporary preview tab and one temporary terminal tab. When the next session clicked takes over a temporary terminal tab, the client in it detaches and the session lives on.
+A single click on a file row or a session row opens it in a temporary tab: a tab for a look, its name in italics, which the next single click takes over. Each group has one temporary preview tab, one temporary diff tab and one temporary terminal tab. When the next session clicked takes over a temporary terminal tab, the client in it detaches and the session lives on.
 
 A kept tab stays until it is closed. A tab is kept when:
 
@@ -89,13 +90,13 @@ A **tab mark** is a dot on a tab that is not the one shown. It says what happene
 
 The green and the red dot need the shell integration, which tells when a command ends and how. The bells are described in [Inside a terminal](console-terminals.md).
 
-The **host label** is the host's name at the start of a tab that runs on another host than the window shows (*Local* for this machine). It appears on a shell that the [host wheel](console-window.md) opened on another host, and after the window was switched to another host with the host menu: the tabs already open stay as they are, each on the host it runs on (see [The Console](console.md)).
+The **host label** is the host's name at the start of a tab that runs on another host than the one the window opened on (*Local* for this machine): a shell opened from the [Targets panel](console.md#the-targets-panel) or the [host wheel](console-window.md), and what was opened from the right side bar while it showed another host.
 
 **Tab progress** is a thin bar along a tab's foot, drawn while the program in it reports its progress (see [Inside a terminal](console-terminals.md)).
 
 ## The Activity panel
 
-The **Activity panel** is the first panel of the side bar, above the panels of the host. It lists every terminal tab of every Console window, whatever host each runs on and whatever host this window shows, so that no window has to be searched for the tab that needs you. Its panel button carries an orange dot while a tab waits, in any window.
+The **Activity panel** is a panel of the left side bar. It lists every terminal tab of every Console window, whatever host each runs on, so that no window has to be searched for the tab that needs you. Its panel button carries an orange dot while a tab waits, in any window.
 
 {{#include figures/console-activity.html}}
 
@@ -110,8 +111,7 @@ The **Activity panel** is the first panel of the side bar, above the panels of t
 
 An **activity row** names what runs in the tab (a program's own title for it, when it reports one with OSC 7501, before the command), where (*This window*, or the host for a tab of another window, and the directory), what it waits for or how it ended, and for how long. The row of the tab shown in the group with the keyboard focus is highlighted.
 
-- A click on a row brings its tab up; its window comes forward when it is another one. The window stays on its host, and the other panels keep showing that host.
-- The Activity panel stays up when the window is switched to another host.
+- A click on a row brings its tab up; its window comes forward when it is another one, and its right side bar follows the tab.
 - ⌘. shows the panel and takes the keyboard focus into it, as a side bar visit does: ↑ and ↓ choose a row, ↩ goes to the chosen one, ⌘. again or Esc gives the keyboard focus back to the tab. A side bar folded away comes out for it and folds again, with the panel it had.
 - ⌘⇧. goes to the next tab that waits, without the panel: round all of them, the one that has waited longest first.
 
@@ -223,7 +223,7 @@ The background choices are kept with the layout. The colours themselves are the 
 
 ## The layout comes back with the window
 
-The layout is kept on this machine, under the host the window shows, and saved with every change. A Console window opened again comes back as it was closed:
+The layout is kept on this machine, under the host the window opened on, and saved with every change. A Console window opened again comes back as it was closed:
 
 - the groups, their splits and the sizes of the splits;
 - each group's tabs, the tab it showed, and whether a tab was temporary;
@@ -237,4 +237,4 @@ Two things do not come back:
 - **Of a group's plain shells only one comes back**: the one that was shown (the first, when the tab shown was not a shell), in its directory. The groups are laid out as they were, with a shell each, rather than a login for every shell whose screen is gone anyway.
 - **Tabs of one-off actions**, such as an interactive job, are not kept, and a group that held nothing else does not come back.
 
-A window switched to another host keeps its tabs, and its layout is saved under that host from then on. Immersive mode and the quick terminal's tabs are not kept, see [Features of the Console window](console-window.md).
+Immersive mode and the quick terminal's tabs are not kept, see [Features of the Console window](console-window.md).

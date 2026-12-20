@@ -1,7 +1,6 @@
 //! The windows: one Host Settings window, Settings, the floating prompt window, and
-//! one Files window and one Console window per host (a Console window can
-//! be switched to another host, and then shows one its label does not
-//! name: `SHOWING` says which). Also what closing
+//! one Files window and one Console window per host (the quick terminal
+//! can be switched to another host: `SHOWING` says which). Also what closing
 //! the last one means (background or quit, per Settings) and, on macOS,
 //! whether the app has a Dock tile.
 
@@ -18,8 +17,51 @@ use super::model::Model;
 use super::terminals;
 use crate::core::config;
 use crate::core::log;
+use crate::core::platform;
 use crate::core::prefs;
 use crate::core::ssh;
+
+#[cfg(mobile)]
+use phone::{PhoneBuilder as _, PhoneWindow as _};
+
+/// A phone's window is its screen: what places, sizes or dresses a window
+/// on a desktop does nothing there. Tauri has none of these calls on a
+/// phone; with these, the code that makes the windows is the same.
+#[cfg(mobile)]
+mod phone {
+    use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
+
+    pub trait PhoneBuilder: Sized {
+        fn center(self) -> Self {
+            self
+        }
+        fn decorations(self, _: bool) -> Self {
+            self
+        }
+        fn always_on_top(self, _: bool) -> Self {
+            self
+        }
+        fn skip_taskbar(self, _: bool) -> Self {
+            self
+        }
+        fn visible_on_all_workspaces(self, _: bool) -> Self {
+            self
+        }
+    }
+
+    impl<R: Runtime, M: Manager<R>> PhoneBuilder for WebviewWindowBuilder<'_, R, M> {}
+
+    pub trait PhoneWindow {
+        fn unminimize(&self) -> tauri::Result<()> {
+            Ok(())
+        }
+        fn unmaximize(&self) -> tauri::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<R: Runtime> PhoneWindow for WebviewWindow<R> {}
+}
 
 pub const MAIN: &str = "main";
 pub const PROMPT: &str = "prompt";
@@ -31,6 +73,10 @@ pub const TERMPREFS: &str = "termprefs";
 /// The menu bar item's panel: the tabs of every window and the hosts,
 /// under the icon; hidden rather than closed.
 pub const TRAY: &str = "tray";
+/// The phone's one window (`ui/phone.html`): its sessions, its hosts and
+/// its settings, where a desktop has its Consoles and the Host Settings
+/// window (`platform::phone_ui`).
+pub const PHONE: &str = "phone";
 /// Its width, and its height until its page has said what it needs.
 const TRAY_PANEL: (f64, f64) = (360.0, 300.0);
 /// The tallest it gets.
@@ -282,11 +328,11 @@ fn forget(label: &str) {
     blurred(|m| m.remove(label));
 }
 
-/// Which host each Console window shows, by label. A Console window
-/// opens on one host, which names its label, and can be switched to
-/// another (`switch_console`), after which the label no longer says: this
-/// does, and `show_console` looks here before building a window for a
-/// host that has one.
+/// Which host each Console window opened on, by label (the quick
+/// terminal's is the one it was last switched to): `show_console` looks
+/// here before building a window for a host that has one. The page's
+/// right side bar follows the host of the tab with the keyboard, which
+/// this does not.
 static SHOWING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
 fn showing<R>(f: impl FnOnce(&mut HashMap<String, String>) -> R) -> R {
@@ -670,6 +716,10 @@ fn sized<'a>(
     b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
     sizes: &Sizes,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    // A phone's window is the screen, whatever size it is given.
+    if cfg!(mobile) {
+        return b;
+    }
     b.inner_size(sizes.default.0, sizes.default.1)
         .min_inner_size(sizes.min.0, sizes.min.1)
 }
@@ -956,6 +1006,10 @@ fn home_window(app: &AppHandle) -> Option<WebviewWindow> {
 /// machine the first time. The hosts' switches are in its host menu; the
 /// Host Settings window is opened from there.
 pub fn show_home(app: &AppHandle) {
+    if platform::phone_ui() {
+        show_phone(app);
+        return;
+    }
     if let Some(w) = home_window(app) {
         present(app, &w);
         return;
@@ -965,6 +1019,20 @@ pub fn show_home(app: &AppHandle) {
         .map(|m| m.snapshot().hosts.into_iter().map(|h| h.alias).collect())
         .unwrap_or_default();
     show_console(app, &home_host(prefs::load().home_host, &hosts));
+}
+
+/// The phone's window: the screen on a phone, a phone's size on a
+/// desktop (`SHELLDER_PHONE`), with the title bar of the system's.
+fn show_phone(app: &AppHandle) {
+    show_window(app, PHONE, "cannot open the window", || {
+        let b = WebviewWindowBuilder::new(app, PHONE, WebviewUrl::App("phone.html".into()))
+            .title("Shellder");
+        if cfg!(mobile) {
+            b
+        } else {
+            b.inner_size(390.0, 844.0).min_inner_size(320.0, 480.0)
+        }
+    });
 }
 
 /// A click on the Dock tile, or the bundle launched again: a window on
@@ -1948,38 +2016,6 @@ fn activate_app(_pid: i32) -> bool {
     false
 }
 
-/// The Console window `label` switches to `host`: its terminals are hung
-/// up (a tmux or screen session lives on) and its page starts again on
-/// that host, in the same window, where it is and as big as it is. A
-/// window already showing the host is brought up instead, this one left
-/// as it is.
-pub fn switch_console(app: &AppHandle, label: &str, host: &str) {
-    if !label.starts_with("console-") {
-        return;
-    }
-    let Some(w) = app.get_webview_window(label) else {
-        return;
-    };
-    if let Some(other) = console_showing(app, host) {
-        if other.label() != label {
-            present(app, &other);
-        }
-        return;
-    }
-    showing(|m| m.insert(label.to_string(), host.to_string()));
-    if w.is_focused().unwrap_or(false) {
-        home_is(label);
-    }
-    let _ = w.set_title(console_title(host));
-    // The page switches in place: its tabs stay, each on the host it
-    // runs on (`term_open` takes the host), the column reads the new one.
-    if let Err(e) = app.emit_to(label, "console-host", serde_json::json!({ "host": host })) {
-        log::error(format!("{label}: cannot switch to {host}: {e}"));
-        return;
-    }
-    log::info(format!("{label}: switched to {host}"));
-}
-
 /// An interactive `ssh host` in the user's own terminal, through the
 /// `ssh://` URL handler (Terminal unless another application claims it).
 /// That ssh is not ours: it asks its questions there, and goes through
@@ -2018,6 +2054,10 @@ fn urlencode(s: &str) -> String {
 /// hidden when there is none. Its title says who asks: ssh, logging in,
 /// or the host, for an action of the Console (`PromptView::about`).
 pub fn present_prompt(app: &AppHandle, model: &Arc<Model>, pending: bool) {
+    // The phone's page asks the question itself, from the state.
+    if platform::phone_ui() {
+        return;
+    }
     if !pending {
         unwant(PROMPT);
         if let Some(w) = app.get_webview_window(PROMPT) {
@@ -2093,7 +2133,7 @@ pub fn on_window_event(model: &Arc<Model>, window: &tauri::Window, event: &Windo
         WindowEvent::Destroyed => {
             let label = window.label().to_string();
             forget(&label);
-            if label.starts_with("console-") || label == QUICK {
+            if label.starts_with("console-") || label == QUICK || label == PHONE {
                 terminals::close_window(&label);
                 activity::forget(window.app_handle(), &label);
             }

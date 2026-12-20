@@ -206,7 +206,7 @@ impl TerminalView {
             },
             long_command: t.long_command.unwrap_or(LONG_COMMAND).clamp(1, 3600),
             shell_integration: p.shell_integration(),
-            keep_shells: t.keep_shells.unwrap_or(false),
+            keep_shells: t.keep_shells.unwrap_or(true),
             webgl: t.webgl.unwrap_or(false),
         }
     }
@@ -219,6 +219,10 @@ impl TerminalView {
 #[serde(rename_all = "camelCase")]
 pub struct PlatformView {
     pub control_master: bool,
+    /// ssh is in this process (`platform::embedded_ssh`): the master is a
+    /// connection every terminal, command and copy goes through, with
+    /// no socket to speak of.
+    pub embedded: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -537,6 +541,7 @@ impl Model {
         }
         super::terminals::close_all();
         session::close_all();
+        crate::core::embedded::close_all();
         if let Some(d) = self.daemon.get() {
             d.shutdown();
         }
@@ -598,6 +603,7 @@ impl Model {
             update: st.update.clone(),
             platform: PlatformView {
                 control_master: platform::control_master(),
+                embedded: platform::embedded_ssh(),
             },
             paths: Paths {
                 ssh_config: config::path_str(&c.ssh_config_file),
@@ -656,7 +662,7 @@ impl Model {
             keep_in_background: p.keep_in_background,
             show_menu_bar_icon: p.show_menu_bar_icon(),
             invert_menu_bar_icon: p.invert_menu_bar_icon,
-            tray_style: super::tray::Style::of(p.tray_style.as_deref())
+            tray_style: super::tray_style::Style::of(p.tray_style.as_deref())
                 .name()
                 .into(),
             silent_launch: p.silent_launch,
@@ -1247,7 +1253,11 @@ impl Model {
             "showMenuBarIcon" => p.show_menu_bar_icon = Some(value.as_bool().unwrap_or(true)),
             "invertMenuBarIcon" => p.invert_menu_bar_icon = value.as_bool().unwrap_or(false),
             "trayStyle" => {
-                p.tray_style = Some(super::tray::Style::of(value.as_str()).name().to_string())
+                p.tray_style = Some(
+                    super::tray_style::Style::of(value.as_str())
+                        .name()
+                        .to_string(),
+                )
             }
             "silentLaunch" => p.silent_launch = value.as_bool().unwrap_or(false),
             "language" => p.language = value.as_str().map(String::from),

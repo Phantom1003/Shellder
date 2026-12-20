@@ -1,14 +1,18 @@
 //! Port forwards on a host's master, made and taken back at the user's
 //! request from the Console's Ports tab: `ssh -O forward` and `ssh -O
-//! cancel`, so they need a master with a socket. A forward lives as long
-//! as the master; the list kept here says which are still up by
-//! remembering the master's pid they were made on.
+//! cancel`, so they need a master with a socket; where ssh is in this
+//! process, the master connection's own (`embedded::Connection`). A
+//! forward lives as long as the master; the list kept here says which
+//! are still up by remembering the master they were made on, by its pid
+//! or its connection's number.
 
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use super::embedded;
 use super::log;
+use super::platform;
 use super::ssh;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +71,16 @@ fn failure(what: &str, r: &ssh::Output) -> String {
     }
 }
 
+/// The master the host's forwards are on now: its pid, or where ssh is
+/// in this process its connection's number.
+fn master_id(host: &str) -> Option<u32> {
+    if platform::embedded_ssh() {
+        embedded::master(host).map(|c| c.id)
+    } else {
+        ssh::master_pid(host)
+    }
+}
+
 /// Make a forward on the host's master. A port left out is picked: here,
 /// a free one; on the host, one sshd allocates (`-R 0:…`, which it reports
 /// as "Allocated port N").
@@ -76,13 +90,17 @@ pub fn establish(
     local: Option<u16>,
     remote: Option<u16>,
 ) -> Result<Forward, String> {
-    if !ssh::master_reusable(host) {
+    let embedded = platform::embedded_ssh();
+    if embedded && embedded::master(host).is_none() {
+        return Err("A forward goes through the master, so the host has to be connected.".into());
+    }
+    if !embedded && !ssh::master_reusable(host) {
         return Err(
             "A forward goes through the master, so the host has to be connected with a socket."
                 .into(),
         );
     }
-    let pid = ssh::master_pid(host).ok_or("the master is gone")?;
+    let pid = master_id(host).ok_or("the master is gone")?;
     let mut f = match direction {
         Direction::Local => Forward {
             direction,
@@ -98,18 +116,26 @@ pub fn establish(
             remote: remote.unwrap_or(0),
         },
     };
-    let r = ssh::run(&["-O", "forward", f.flag(), &f.spec(), host]);
-    if r.status != 0 {
-        return Err(failure("ssh -O forward", &r));
-    }
-    if f.remote == 0 {
-        // "Allocated port 45678 for remote forward to 127.0.0.1:8080"
-        let text = format!("{}\n{}", r.stdout, r.stderr);
-        f.remote = text
-            .split("Allocated port ")
-            .nth(1)
-            .and_then(|s| s.split_whitespace().next()?.parse().ok())
-            .ok_or("sshd did not say which port it allocated")?;
+    if embedded {
+        let c = embedded::master(host).ok_or("the master is gone")?;
+        match f.direction {
+            Direction::Local => c.forward_local(f.local, f.remote)?,
+            Direction::Remote => f.remote = c.forward_remote(f.remote, f.local)?,
+        }
+    } else {
+        let r = ssh::run(&["-O", "forward", f.flag(), &f.spec(), host]);
+        if r.status != 0 {
+            return Err(failure("ssh -O forward", &r));
+        }
+        if f.remote == 0 {
+            // "Allocated port 45678 for remote forward to 127.0.0.1:8080"
+            let text = format!("{}\n{}", r.stdout, r.stderr);
+            f.remote = text
+                .split("Allocated port ")
+                .nth(1)
+                .and_then(|s| s.split_whitespace().next()?.parse().ok())
+                .ok_or("sshd did not say which port it allocated")?;
+        }
     }
     log::info(format!(
         "{host}: forward {} {} on master {pid}",
@@ -133,6 +159,19 @@ pub fn cancel(host: &str, f: Forward) -> Result<(), String> {
     if !live {
         return Ok(());
     }
+    if platform::embedded_ssh() {
+        let c = embedded::master(host).ok_or("the master is gone")?;
+        match f.direction {
+            Direction::Local => c.cancel_local(f.local),
+            Direction::Remote => c.cancel_remote(f.remote)?,
+        }
+        log::info(format!(
+            "{host}: forward {} {} cancelled",
+            f.flag(),
+            f.spec()
+        ));
+        return Ok(());
+    }
     let r = ssh::run(&["-O", "cancel", f.flag(), &f.spec(), host]);
     if r.status != 0 {
         return Err(failure("ssh -O cancel", &r));
@@ -148,7 +187,7 @@ pub fn cancel(host: &str, f: Forward) -> Result<(), String> {
 /// The forwards still up on the host's master: those made on the master
 /// that is running now. The others are dropped from the list.
 pub fn active(host: &str) -> Vec<Forward> {
-    let pid = ssh::master_pid(host);
+    let pid = master_id(host);
     let mut a = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
     a.retain(|(h, p, _)| h != host || Some(*p) == pid);
     a.iter()

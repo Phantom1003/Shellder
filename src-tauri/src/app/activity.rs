@@ -15,12 +15,17 @@
 //! window.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+#[cfg(desktop)]
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
 
+#[cfg(desktop)]
 use super::model::Model;
-use super::{tray, windows};
+#[cfg(desktop)]
+use super::tray;
+use super::windows;
 
 /// What a tab is doing, as the page worked it out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -262,16 +267,21 @@ fn publish(app: &AppHandle) {
     }
     let h = app.clone();
     let _ = app.run_on_main_thread(move || {
-        if let Some(model) = h.try_state::<Arc<Model>>() {
-            if h.tray_by_id(tray::ID).is_some() {
-                tray::refresh(&h, &model.snapshot());
+        #[cfg(desktop)]
+        {
+            if let Some(model) = h.try_state::<Arc<Model>>() {
+                if h.tray_by_id(tray::ID).is_some() {
+                    tray::refresh(&h, &model.snapshot());
+                }
+            }
+            // The Dock's badge is the app's, set through any of its windows.
+            let n = self::waiting().len() as i64;
+            if let Some(w) = h.webview_windows().into_values().next() {
+                let _ = w.set_badge_count((n > 0).then_some(n));
             }
         }
-        // The Dock's badge is the app's, set through any of its windows.
-        let n = self::waiting().len() as i64;
-        if let Some(w) = h.webview_windows().into_values().next() {
-            let _ = w.set_badge_count((n > 0).then_some(n));
-        }
+        #[cfg(mobile)]
+        let _ = h;
     });
 }
 

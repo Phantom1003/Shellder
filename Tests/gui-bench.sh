@@ -32,6 +32,8 @@ trap cleanup EXIT
 
 (cd src-tauri && cargo build --profile probe)
 mkdir "$WORK/state"
+# Plain shells: a kept one would be left on the user's own tmux server.
+echo '{"terminal": {"keepShells": false}}' >"$WORK/state/prefs.json"
 : > "$WORK/config"
 
 # The display, and the windows' places on it: the app puts a window

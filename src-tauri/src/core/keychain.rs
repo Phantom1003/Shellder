@@ -266,7 +266,8 @@ pub fn invalidate() {
     state().cached = None;
 }
 
-#[cfg(target_os = "macos")]
+// The same item on an iPhone, in the app's own keychain.
+#[cfg(target_vendor = "apple")]
 mod backend {
     use core_foundation::base::{CFType, TCFType};
     use core_foundation::boolean::CFBoolean;
@@ -434,7 +435,7 @@ mod backend {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
 mod backend {
     pub fn read() -> Result<Option<Vec<u8>>, String> {
         Err("no keychain on this platform".into())

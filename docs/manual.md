@@ -125,38 +125,42 @@ configuration. The button in the page's top left corner
 folds the host list away and brings it back (⌘⇧S); the choice is kept
 on this machine.
 
-The Console is a bar across the top, a column of tabs on the left and
-terminals in tabs on the right. The bar holds the host's name: a menu
-of this machine and the hosts, a row each as the Host Settings window's list has
-them: the host's dot and its state in words (a failed attempt's reason
-in red), *Retry now* while it waits to be tried again, a gear that opens
-the Host Settings window on the host's page, the lock and the Connect switch,
-which leave the menu open; under the hosts *Host settings…* (the Host Settings
-window, where the ssh config is read again or opened in the editor). A
-list with more hosts than fit scrolls, its bar in sight while the menu
-is open. A dot
-beside the name says that a host is in trouble, red for a failed
-attempt, yellow for a locked host that dropped and is being brought
-back, until the menu has been opened. The window switches to the host
-picked, where it is and as big as it
-is: the column reads the new host and new tabs open there, while the
-tabs already open stay as they are, each on the host it runs on, which
-the tab names when it is not the host shown (a host that already has a
-Console window is brought up instead); the rest of the bar drags the
-window. Switched to *Local*, the Console is this machine's: the
-Status tab reads it the way it reads a host, the Files tab is its own
-tree (nothing to upload or download, a drag still copies to a host's
-Console or Files window), Sessions lists the tmux and screen sessions
-running here, Ports its listening ports, opened at 127.0.0.1 with no
-forward, and a new tab is your login shell, started as a terminal
-application starts it, with no ssh in between; a command of the Status
-tab that wants a password (a signal to another account's process) asks
-in the prompt window, as on a host. The column's tabs are a strip of icons down the left edge of
-the window; a click on the open one folds the column away, as an
-editor's side bar does, and the terminals take the window (so does
-⌘⇧S, or dragging the column's edge well under its minimum width); a
-click on a tab brings it back, and the choice is kept on this machine.
-The column:
+The Console is a left side bar, terminals in tabs in the middle and a
+right side bar. The left side bar has a strip of icons under the
+traffic lights (the strip and the right side bar's head drag the
+window): Activity (below), Targets, and the gear of Settings at its
+foot. Targets is this machine and the hosts, a row each as the Host
+Settings window's list has them: the host's dot, under its name what
+is wrong with it (a failed attempt's reason in red), *Retry now* while
+it waits to be tried again, *Take over* when someone else's master is
+up, the lock (while the pointer is on the row, or it is on) and a +
+that opens a new session there, in the group with the keyboard, as a
+click on the row does; no Connect switch, a session logging in by
+itself. The row's menu reconnects, disconnects and opens the Host
+Settings window on the host's page, and the
+button at the panel's top right is the Host Settings window (⌘⇧,,
+where the ssh config is read again or opened in the editor). A red or
+yellow dot on the Targets button says that a host is in trouble, red
+for a failed attempt, yellow for a locked host that dropped and is
+being brought back, until the panel has been shown; an orange one on
+Activity's that a tab waits. The right side bar is the host of the tab
+with the keyboard: its dot and name at the top, its tabs beside them,
+and a click on a tab of another host, or a tab opened there, moves it
+to that host; a tab on another host than the one the window opened on
+names its host. With a tab on *Local*, the right side bar is this
+machine's: the Status tab reads it the way it reads a host, the Files
+tab is its own tree (nothing to upload or download, a drag still
+copies to a host's Console or Files window), Sessions lists the tmux
+and screen sessions running here, Ports its listening ports, opened at
+127.0.0.1 with no forward, and a new tab is your login shell, started
+as a terminal application starts it, with no ssh in between; a command
+of the Status tab that wants a password (a signal to another account's
+process) asks in the prompt window, as on a host. A click on the open
+tab of either side bar folds it away, as an editor's side bar does, its
+icons staying, and the terminals take the room (so does ⌘B for the
+left one and ⌘⇧S for the right one, or dragging the edge well under
+its minimum width); a click on an icon brings it back, and the choice
+is kept on this machine. The right side bar:
 
 * *Status*: uptime and load, CPU, memory and swap, the GPUs (`nvidia-smi`,
   where there is one), the disks, the network, the busiest processes and
@@ -414,6 +418,19 @@ The column:
   opens it at the host's own address instead (the `HostName` of its ssh
   config), with no tunnel, for a host reachable that way. What you set up
   is kept on this machine, per host.
+* *Diff*: the git tree the tab with the keyboard is in (a shell's
+  directory, as the shell integration says it, a preview's folder, a
+  diff tab's tree), read every few seconds while it is shown and when
+  a command ends there, with `git --no-optional-locks`, so that it
+  never holds the tree's lock: the branch, ↑ and ↓ against its
+  upstream, then *Changes* (*Staged* and the rest, a file a row with
+  its letter, M A D R or ?, and its lines added and taken out) or
+  *History* (the last 300 commits). A click shows a file's diff, or a
+  commit's, in the group's temporary diff tab, a double click in one
+  of its own; a file's is read again when the tree changes. Its menu
+  opens the file, shows it in the Files tab or copies its path (a
+  commit's hash). A diff longer than 4 MB, or of more than 20000
+  lines, is cut, and says so.
 
 The window opens with a shell on the host in its first terminal tab; the
 + beside the tabs (or ⌘T) opens another shell, in the directory of the
@@ -443,8 +460,7 @@ others back. A group whose last tab closes goes, as does one closed
 with ⌘⌥W (the last one stays, empty). ⌘⇧ held for a moment draws the
 host wheel over the terminals, this machine and the hosts round a
 centre, each with its colour, the way a game offers its weapons: a
-shell on another host without the window leaving the one it shows (the
-host menu is what switches the window). Nothing is marked when it
+shell on another host, as a click in Targets opens one. Nothing is marked when it
 opens: the middle is a ✕, red while the mark is there, and letting ⌘ go
 then opens nothing. An
 arrow marks the host that lies its way from the middle, its state
@@ -454,7 +470,7 @@ is clockwise and ← back, on the right side ↓ is clockwise; at the far
 side that way it stays, so the circle is traced with →, ↓, ←, ↑ in
 turn), the pointer marks too, and letting ⌘ go opens a shell on the
 host marked, in the group with the keyboard, the host's name on its tab
-when it is not the one the window shows: a shell for the moment, which
+when it is not the one the window opened on: a shell for the moment, which
 the window does not bring back when it opens again, and the one the
 wheel opened on that host before while it still runs, so going back and
 forth opens no more shells than one a host; ⌘⇧↑ and ⌘⇧↓ draw it at
@@ -494,7 +510,7 @@ alone, no bar, column or tab rows, and on macOS no title bar; the keys
 ⌃⌥↩ over the whole of it and back again and ⌃⌥⇧← and ⌃⌥⇧→ on the
 screen before or after, since there is nothing left to drag it by).
 The window comes back as it was closed: the groups and their tabs
-are kept on this machine under the host the window shows, the terminals
+are kept on this machine under the host the window opened on, the terminals
 connect again, each on its host, and run their commands (a session made
 here is attached again, or made again when it is gone), the previews
 show their files. Of a group's plain shells only one comes back, the
@@ -549,12 +565,10 @@ start yourself in a shell tab needs `set -as terminal-features
 ",xterm-256color:hyperlinks"` in its `tmux.conf`, or a link such as
 Claude Code's session name shows as bare text. Paths are links too, absolute ones
 and ones under the shell's directory when it says where it is (below):
-a ⌘-click shows the file in the column's *Files* tab, its directory
-entered and the file selected (a path ending in a slash enters that
-directory); on a terminal of another host than the one shown, the
-window switches to that host first, as the host menu does (and when
-another window already shows it, that window comes up and the file is
-shown in this one's Files window); ⌥⌘-click shows the file in a preview
+a ⌘-click shows the file in the right side bar's *Files* tab, its
+directory entered and the file selected (a path ending in a slash
+enters that directory), the side bar being the terminal's host's;
+⌥⌘-click shows the file in a preview
 tab of the group instead. ⌘F finds in the terminal:
 a strip in the tab's top right corner, every match marked and the one
 reached brighter, with the count; ↩ and ⇧↩ go to the next and the
@@ -574,9 +588,9 @@ a tab's own can still be switched either way. The bells are kept with
 the layout.
 The right button over a terminal offers copy, paste, select all, the
 last command's output (Select last), find and clear, and Open in Files,
-which shows the directory the shell is in in the column's Files tab
-(the one it started in when the shell integration is off), the column
-coming out for it when folded away. A tab that is not up gets a dot when
+which shows the directory the shell is in in the right side bar's Files tab
+(the one it started in when the shell integration is off), the side
+bar coming out for it when folded away. A tab that is not up gets a dot when
 output arrives in it, orange when its bell rang, green or red when a
 command of its ended well or badly (with the shell integration, below);
 the dot goes when the tab is brought up. What happens in a tab nobody
@@ -597,12 +611,10 @@ at, and no more than a dozen of the Console's are left standing. The
 notifications are a switch in Settings. macOS shows none
 for a binary outside an app bundle (a `cargo tauri dev` run): the log
 says `notification not shown`, once, and why.
-The Activity panel, the column's first tab and no host's (a line
-under its icon sets it apart from the host's tabs), has every terminal
-tab of every Console window, whatever host each runs on and whatever
-host the window shows: each a row that brings its tab up, its window
-with it, and moves nothing else (the window stays on its host, and the
-panel stays up when the window is switched to another). *Waiting*: a tab whose output rested on a question or where a password
+The Activity panel, the left side bar's and no host's, has every
+terminal tab of every Console window, whatever host each runs on: each
+a row that brings its tab up, its window with it, and moves nothing
+else. *Waiting*: a tab whose output rested on a question or where a password
 is asked for at the prompt, one whose bell rang or whose program sent a
 notification while nobody watched it, one whose program says it is
 blocked; the one that has waited longest first. *Running*: a command
@@ -698,7 +710,7 @@ reading a bracketed paste would run as they land, every line but the
 last, so a strip asks first (⌘↩ pastes, Esc does not); a shell of
 today, or an editor, reads a bracketed paste and is not asked for.
 
-Kept shells (*Keep shells in tmux* in Settings, off by default): a
+Kept shells (*Keep shells in tmux* in Settings, on by default): a
 new shell tab's shell runs in a tmux session on its host, on a tmux
 server of the app's own (`tmux -L shellder`, no config file), and the
 tab is its client in control mode, so nothing of tmux shows. The shell
@@ -754,8 +766,8 @@ Solarized, One, GitHub, Catppuccin, Gruvbox, Tokyo Night, Nord, Dracula,
 and your theme files; the group's light/dark button picks between the
 two chosen), how see-through the window is (a slider, which the Console
 windows follow as it moves: they are transparent
-windows, so the opacity reaches them all at once; the bars, the column
-and the terminals take it alike, as Ghostty's `background-opacity`
+windows, so the opacity reaches them all at once; the side bars, the tab
+rows and the terminals take it alike, as Ghostty's `background-opacity`
 does) and how much what is behind it is
 blurred (Background blur, macOS only: off and five steps, a tick at
 each, sharp at the left end and blurred at the right; the window
@@ -864,7 +876,7 @@ every Console window. What follows are the defaults on macOS.
 | ⌘⇧T, ⌘Z | the terminal tab closed last comes back, its command run again |
 | ⌘N | another Console window on the host |
 | ⌘⇧ held, ⌘⇧↑, ⌘⇧↓ | the host wheel: the hosts round a centre over the terminals (held a moment, the modifiers alone draw it, nothing marked and the ✕ in the middle red; with an arrow, at once, the mark at the top or the bottom); an arrow marks the host that lies its way from the middle, then walks the mark to the next host along the circle the way it points (at the top → is clockwise, on the right side ↓ is; at the far side that way it stays), the pointer marks too, letting ⌘ go opens a shell on the host marked, the window staying on its host (nothing with the mark in the middle); with more than seven hosts the bottom slice is the rest's, its list under it with the first host marked, where nothing has to be held: ↓ and ↑ walk it and ↩ opens the shell; Esc puts the wheel away, any other shortcut closes it and runs |
-| ⌘⇧I | immersive mode: the terminals alone, without the top bar, the column, the tab rows or (on macOS) the title bar; again brings them back; the terminals run to the window's edges there, without the padding from Settings, and the window's corners are drawn small (on macOS), so the cells sit well beside them. Not kept: a Console opens with its bars. ⌘⌥← from the leftmost group, ⌘⇧L or ⌘⇧S bring the column out for a visit there, and it goes back with the keyboard (⌘⌥→, Esc, ⌘⇧L again, a tab opened from it) |
+| ⌘⇧I | immersive mode: the terminals alone, without the side bars, the tab rows or (on macOS) the traffic lights; again brings them back; the terminals run to the window's edges there, without the padding from Settings, and the window's corners are drawn small (on macOS), so the cells sit well beside them. Not kept: a Console opens with its bars. the keys of a visit bring a side bar out for it there, and it goes back with the keyboard (⌘⌥ towards the tabs, Esc, its key again, a tab opened from it) |
 | ⌃⌥←, ⌃⌥→ | the window in the left or right half of the screen, keeping its height (a top half becomes the top left quarter). How an immersive window, with nothing to drag it by, is moved; the keys lift the window's minimum size, so a quarter fits a small screen |
 | ⌃⌥↑, ⌃⌥↓ | the window a step up or down: from the bottom half to the full height, then to the top half, keeping its width (so a quarter goes back to its half, then to the other quarter) |
 | ⌃⌥↩ | the window over the whole screen and, pressed there again, back where it was |
@@ -888,8 +900,9 @@ every Console window. What follows are the defaults on macOS.
 | ⌥←, ⌥→ | ESC b, ESC f to the shell: a word back, forward |
 | ⇧↩ | ESC ↩ to the program, as ⌥↩: a new line without sending the line (an agent's prompt, zsh's line editor), tmux passing it on |
 | ⌘R | the Status tab read again now |
-| ⌘⇧S | the column folded away, and back |
-| ⌘⇧L, ⌘⌥← from the leftmost group | the keyboard to the column, and back (⌘⇧L again, ⌘⌥→, Esc): a column folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the Files tree has its arrows and ↩, the lists of sessions, jobs, containers and ports are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does |
+| ⌘B | the left side bar folded away, and back |
+| ⌘⇧S | the right side bar folded away, and back |
+| ⌘⇧L, ⌘⌥→ from the rightmost group | the keyboard to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc; ⌘⌥← from the leftmost group goes to the left side bar): a side bar folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the Files tree has its arrows and ↩, the lists of targets, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does |
 | ⌘. | the Activity panel with the keyboard in it: every terminal tab of every window; ↑ ↓ choose a row, ↩ goes to its tab, ⌘. again or Esc goes back (the Activity list in the quick terminal) |
 | ⌘⇧. | to the next tab that waits for you, in any window, the one that has waited longest first |
 | ⌘, | Settings (the gear) |

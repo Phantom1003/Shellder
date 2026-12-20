@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::config;
+use super::platform;
 use super::session;
 use super::ssh::{self, FileSource};
 
@@ -226,6 +227,9 @@ pub mod remote {
     /// the master whenever it is up, the session otherwise, and on a
     /// platform without ControlMaster always.
     pub fn through_master(host: &str) -> bool {
+        if platform::embedded_ssh() {
+            return crate::core::embedded::master(host).is_some();
+        }
         ssh::master_reusable(host)
     }
 
@@ -251,6 +255,9 @@ pub mod remote {
                 Some(limit) => local::shell_within(command, limit),
                 None => local::shell(command),
             };
+        }
+        if platform::embedded_ssh() {
+            return crate::core::embedded::shell(host, command, limit);
         }
         if through_master(host) {
             // A command given to ssh is run by the login shell, which is
@@ -912,8 +919,22 @@ pub mod local {
 
     /// Into the Trash, not gone: deleting on this machine is undoable the
     /// way it is everywhere else on it.
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     pub fn trash(path: &str) -> Result<(), FsError> {
         trash::delete(path).map_err(|e| FsError(e.to_string()))
+    }
+
+    /// A phone has no Trash: what is deleted in the app's own files is
+    /// gone, as it is on a host.
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    pub fn trash(path: &str) -> Result<(), FsError> {
+        let p = std::path::Path::new(path);
+        let r = if p.is_dir() && !p.is_symlink() {
+            std::fs::remove_dir_all(p)
+        } else {
+            std::fs::remove_file(p)
+        };
+        r.map_err(|e| FsError(e.to_string()))
     }
 
     /// The counterpart of `remote::rename`: a name that is taken is

@@ -6,7 +6,7 @@ Three features of the Console window are about the window as a whole and not abo
 
 ## The host wheel
 
-The host wheel is a ring of hosts drawn over the tab area: this machine (*Local*) at the top, then the hosts of the host list round a centre, each with its colour from the list, the way a game offers its weapons. It opens a shell on the chosen host and leaves the window on the host it shows; the [host menu](console.md) is what switches the window. In the centre is a ✕. When the wheel opens, no host is chosen and the ✕ is red: letting go then opens nothing. A chosen host has its state under its name.
+The host wheel is a ring of hosts drawn over the tab area: this machine (*Local*) at the top, then the hosts of the host list round a centre, each with its colour from the list, the way a game offers its weapons. It opens a shell on the chosen host, as a click in the [Targets panel](console.md#the-targets-panel) does. In the centre is a ✕. When the wheel opens, no host is chosen and the ✕ is red: letting go then opens nothing. A chosen host has its state under its name.
 
 ### Opening it
 
@@ -67,7 +67,7 @@ Six hosts have a slice: the **pinned hosts** first, in the order they were pinne
 
 ## Immersive mode
 
-⌘⇧I takes the window into immersive mode: the terminals alone, without the top bar, the side bar, the tab bars or, on macOS, the title bar. ⌘⇧I again brings them back.
+⌘⇧I takes the window into immersive mode: the terminals alone, without the side bars, the tab bars or, on macOS, the traffic lights. ⌘⇧I again brings them back.
 
 - The terminals run to the window's edges, without the padding set in the [Settings window](console-settings.md).
 - On macOS the window's corners are drawn small, so the cells sit well beside them.
@@ -75,7 +75,7 @@ Six hosts have a slice: the **pinned hosts** first, in the order they were pinne
 
 ### The side bar visit
 
-The side bar is still there for a side bar visit. ⌘⌥← from the leftmost group, ⌘⇧L or ⌘⇧S bring it out, with the keyboard focus in it. It goes back when the keyboard focus leaves: ⌘⌥→, Esc, ⌘⇧L again, or a tab opened from it.
+The side bars are still there for a side bar visit. ⌘⇧L, ⌘⇧S or ⌘⌥→ from the rightmost group bring the right one out, ⌘., ⌘B or ⌘⌥← from the leftmost group the left one, with the keyboard focus in it. It goes back when the keyboard focus leaves: ⌘⌥ towards the tabs, Esc, its key again, or a tab opened from it.
 
 ### Moving the window with the keys
 
@@ -100,7 +100,7 @@ The screens are taken in order from left to right, those side by side from top t
 
 ## The quick terminal
 
-The quick terminal is a shell that a key of its own brings in from an edge of the screen (the top, unless you choose another), in every application, as Ghostty has it. It has no top bar, no side bar and no tab bar.
+The quick terminal is a shell that a key of its own brings in from an edge of the screen (the top, unless you choose another), in every application, as Ghostty has it. It has no side bars and no tab bar.
 
 ### The key, the host and the edge
 

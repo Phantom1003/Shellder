@@ -3,3 +3,13 @@
 pub mod app;
 pub mod cli;
 pub mod core;
+
+/// The app on a phone, called by the iOS or Android project Tauri makes
+/// (`cargo tauri ios init`): no CLI, no other copy to keep out (iOS runs
+/// one), the window always shown.
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+pub fn mobile_main() {
+    core::log::start_fresh();
+    app::run(false, false);
+}

@@ -17,7 +17,7 @@ ICONS = {
     'log': 'scroll-text', 'close': 'x', 'check': 'check', 'circlecheck': 'circle-check',
     'warning': 'triangle-alert', 'question': 'circle-question-mark', 'shield': 'shield-half',
     'number': 'hash', 'server': 'server', 'laptop': 'laptop', 'chevron': 'chevron-right',
-    'chevrondown': 'chevron-down', 'arrowup': 'arrow-up', 'arrowleft': 'arrow-left',
+    'chevrondown': 'chevron-down', 'arrowup': 'arrow-up', 'arrowdown': 'arrow-down', 'arrowleft': 'arrow-left',
     'arrowright': 'arrow-right', 'folderplus': 'folder-plus', 'docplus': 'file-plus',
     'clock': 'clock', 'arrowupcircle': 'circle-arrow-up', 'arrowdowncircle': 'circle-arrow-down',
     'minuscircle': 'circle-minus', 'heart': 'heart-pulse', 'network': 'network',
@@ -32,6 +32,8 @@ ICONS = {
     'keyboard': 'keyboard', 'undo': 'rotate-ccw',
     'search': 'search', 'chevronup': 'chevron-up', 'bell': 'bell', 'clipboard': 'clipboard-paste',
     'pin': 'pin', 'activity': 'inbox', 'spinner': 'loader-circle', 'star': 'star', 'grip': 'grip-vertical',
+    'gitcompare': 'git-compare', 'gitbranch': 'git-branch', 'gitcommit': 'git-commit-horizontal',
+    'servercog': 'server-cog',
 }
 BASE = 'https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/'
 

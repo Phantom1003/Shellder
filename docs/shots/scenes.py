@@ -136,7 +136,10 @@ def own(en, en_line, zh, zh_line):
 
 
 CONSOLE_PAGE = {"page": "console.html", "query": "host=gpu-box", "label": "console-gpu-box"}
-SIDE = "[$('#tabs'), $('.side')]"
+SIDE = "$('.side')"
+LEFT = "$('#left')"
+# A panel button of the right side bar, by the panel's name.
+PANEL = "$('#tabs .tab[data-key={}]')"
 SPLIT = """
     press($('.splitbtn'));
     await sleep(300);
@@ -215,12 +218,12 @@ CONSOLE = {
     "alt": ("A host's Console window", "一台主机的控制台窗口"),
     "setup": "await sleep(600);" + SPLIT,
     "parts": [
-        ("top bar", "$('#topbar')", "tc"),
-        ("host menu", "$('.hostpick')", "br"),
-        ("settings button", "$('.keysbtn')", "br"),
-        ("panel switcher", "$('#tabs')", "ml"),
-        ("panel button", "$$('#tabs .tab')[2]", "mr"),
-        ("side bar", "$('.side')", "bl"),
+        ("left side bar", "$('#left')", "bl"),
+        ("panel switcher", "$('#ltabs')", "mr"),
+        ("Targets panel", "$('#left-body')", "br"),
+        ("settings button", "$$('#ltabs .tab').pop()", "tr"),
+        ("right side bar", "$('.side')", "bl"),
+        ("panel button", "$$('#tabs .tab')[1]", "bc"),
         ("Status panel", "$('#side-body')", "br"),
         ("card", "$$('#side-body .card')[1]", "tl"),
         ("tab area", "$('#term')", "bc"),
@@ -268,7 +271,7 @@ ACTIVITY = {
     "name": "console-activity",
     **CONSOLE_PAGE,
     "size": (1240, 560),
-    "crop": SIDE,
+    "crop": LEFT,
     "alt": ("The Activity panel", "活动面板"),
     "activity": [
         tab_of("console-web-1", 1, "waiting", "sudo apt upgrade", "web-1", "~", "[sudo] password for alice:", ago=300),
@@ -279,10 +282,10 @@ ACTIVITY = {
         tab_of("console-gpu-box-2", 1, "working", "python train.py --epochs 40", "gpu-box", "~/project", ago=5400, progress=31, watched=True),
         tab_of("console-gpu-box", 1, "idle", "alice@gpu-box: ~/project", "gpu-box", "~/project"),
     ],
-    "setup": "await sleep(500); press($$('#tabs .tab')[0]); await sleep(700);",
+    "setup": "await sleep(500); press($$('#ltabs .tab')[0]); await sleep(700);",
     "parts": [
-        ("panel button", "$('#tabs .tab.active')", "mr"),
-        ("Activity panel", "$('#side-body')", "br"),
+        ("panel button", "$('#ltabs .tab.active')", "mr"),
+        ("Activity panel", "$('#left-body')", "br"),
         ("section", "$('.apanel .asect')", "tr", own("section", "The tabs you watch first, then the tabs in one state each: waiting, running, ended, idle.", "分区", "先是关注的标签页，然后每种状态一个分区：等待中、运行中、已结束、空闲。")),
         ("activity row", "$('.apanel .arow')", "bl", own("activity row", "One tab: what runs in it, where, what it waits for or how it ended, and for how long.", "活动行", "一个标签页：里面在运行什么、在哪里、在等什么或怎么结束的、已经多久。")),
         ("this tab", "$('.apanel .arow.at')", "bl", own("the tab shown", "The row of the tab that is up in this window is highlighted.", "当前标签页", "这个窗口里正显示的那个标签页，它的活动行高亮。")),
@@ -313,7 +316,7 @@ SESSIONS = {
     "size": (1240, 620),
     "crop": SIDE,
     "alt": ("The Sessions panel", "会话面板"),
-    "setup": "await sleep(500); press($$('#tabs .tab')[3]); await sleep(700);",
+    "setup": "await sleep(500); press(" + PANEL.format("sessions") + "); await sleep(700);",
     "parts": [
         ("panel button", "$('#tabs .tab.active')", "mr"),
         ("section", "$('#side-body .sect')", "tl"),
@@ -334,7 +337,7 @@ PORTS = {
         localStorage.setItem('console-forwards-gpu-box', JSON.stringify([{ direction: 'local', local: 8888, remote: 8888 }, { direction: 'remote', local: 3000, remote: 9000 }]));
         localStorage.setItem('console-direct-gpu-box', JSON.stringify([8080]));
     """,
-    "setup": "await sleep(500); press($$('#tabs .tab').pop()); await sleep(900);",
+    "setup": "await sleep(500); press(" + PANEL.format("ports") + "); await sleep(900);",
     "parts": [
         ("section", "$('#side-body .sect')", "tl"),
         ("forward row", "$('#side-body .session')", "tl"),
@@ -349,7 +352,7 @@ FILES_PANEL = {
     "size": (1240, 700),
     "alt": ("The Files panel, and a file in a preview tab", "文件面板，以及预览标签页里的一个文件"),    "setup": """
         await sleep(500);
-        press($$('#tabs .tab')[2]);
+        press(""" + PANEL.format("files") + """);
         await sleep(900);
         click($('.filesbox tr[data-path$="README.md"]'));
         await sleep(1500);
@@ -397,7 +400,7 @@ TABS = {
     "terminals": [{"match": "tmux", "text": f"{PROMPT}htop\r\n"}],
     "setup": """
         await sleep(500);
-        press($$('#tabs .tab')[3]);
+        press(""" + PANEL.format("sessions") + """);
         await sleep(700);
         twice($$('#side-body .session')[0]);
         await sleep(600);

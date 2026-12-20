@@ -30,7 +30,7 @@ pub struct Prefs {
     /// picture itself; a Linux panel shows it as it is, and a dark panel
     /// needs the light one.
     pub invert_menu_bar_icon: bool,
-    /// How the menu bar item says that tabs wait (`app::tray::Style`):
+    /// How the menu bar item says that tabs wait (`app::tray_style::Style`):
     /// "dot", "count" (the default) or "text".
     pub tray_style: Option<String>,
     /// Start without a window when the login item starts the app.

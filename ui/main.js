@@ -163,7 +163,7 @@ function detailKey(s) {
   const entry = s.hosts.find(h => h.alias === alias);
   if (!entry) return JSON.stringify([null, s.hosts.length > 0]);
   return JSON.stringify([entry, s.statuses[alias], s.resolved[alias], s.resolveErrors[alias], s.locked.includes(alias), s.enabled.includes(alias),
-    s.idleModes, s.settings.reconnect, s.settings.hostReconnect[alias], s.secrets[alias], s.keychainRefusal, s.platform.controlMaster, s.paths]);
+    s.idleModes, s.settings.reconnect, s.settings.hostReconnect[alias], s.secrets[alias], s.keychainRefusal, s.platform.controlMaster, s.platform.embedded, s.paths]);
 }
 
 /// The pane for the host selected, when what it shows changed; another
@@ -216,10 +216,12 @@ const drawDetail = sparingFields(detailEl, s => {
   // A master without a socket keeps the connection (and its port forwards)
   // alive, but other ssh commands, the shells and the Files windows cannot
   // go through it. A ControlPath gives it one, where the platform has
-  // ControlMaster at all.
-  if (!s.platform.controlMaster) {
+  // ControlMaster at all. ssh in the app's own process (a phone) has no
+  // socket and needs none: everything goes through its connection.
+  const socketMatters = !s.platform.embedded;
+  if (socketMatters && !s.platform.controlMaster) {
     inner.append(card(null, [el('div.secondary', icon('info'), ' ', t('This platform\'s ssh has no ControlMaster: the connection is kept alive for its port forwards, and every shell and Files window logs in on its own, with shellder answering the prompts.'))]));
-  } else if (r && !r.controlPath) {
+  } else if (socketMatters && r && !r.controlPath) {
     const snippet = `Host ${alias}\n    ControlMaster auto\n    ControlPath ~/.ssh/cm-%C\n    ControlPersist 5m`;
     inner.append(card(null, [el('div', { style: 'display:flex;flex-direction:column;gap:8px' },
       el('div.secondary', { style: 'font-weight:600' }, icon('info'), ' ', t('No ControlPath for this host')),

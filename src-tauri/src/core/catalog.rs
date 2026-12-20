@@ -35,6 +35,9 @@ pub struct ResolvedHost {
     pub identity_files: Vec<String>,
     pub server_alive_interval: u32,
     pub strict_host_key_checking: String,
+    /// The known_hosts files, in their order (UserKnownHostsFile), for
+    /// the embedded transport, which checks a host key itself.
+    pub known_hosts: Vec<String>,
     /// Alias in the catalog that the first ProxyJump hop refers to, if any.
     pub jump_alias: Option<String>,
 }
@@ -57,6 +60,12 @@ impl ResolvedHost {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),
             strict_host_key_checking: first("stricthostkeychecking").unwrap_or_default(),
+            known_hosts: cfg
+                .get("userknownhostsfile")
+                .into_iter()
+                .flatten()
+                .flat_map(|v| v.split_whitespace().map(String::from))
+                .collect(),
             jump_alias: None,
         }
     }
@@ -176,7 +185,7 @@ fn parse(file: &Path, depth: usize, r: &mut Catalog, seen: &mut HashSet<String>)
 }
 
 /// "Key value", "Key=value" and "Key = value" are all valid ssh_config.
-fn split_key_value(line: &str) -> (&str, &str) {
+pub(crate) fn split_key_value(line: &str) -> (&str, &str) {
     let Some(idx) = line.find([' ', '\t', '=']) else {
         return (line, "");
     };
@@ -189,7 +198,7 @@ fn split_key_value(line: &str) -> (&str, &str) {
 }
 
 /// Whitespace-separated tokens with support for double-quoted strings.
-fn tokens(s: &str) -> Vec<String> {
+pub(crate) fn tokens(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -233,7 +242,7 @@ const GLOB_FLAGS: libc::c_int = libc::GLOB_BRACE | libc::GLOB_TILDE;
 const GLOB_FLAGS: libc::c_int = 0;
 
 #[cfg(unix)]
-fn glob(pattern: &str) -> Vec<PathBuf> {
+pub(crate) fn glob(pattern: &str) -> Vec<PathBuf> {
     use std::ffi::{CStr, CString};
     let Ok(c) = CString::new(pattern) else {
         return vec![];

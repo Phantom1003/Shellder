@@ -2,7 +2,7 @@
 
 The Host Settings window is where you see every host of your ssh config and how its connection is doing. The host list is on the left, the host page of the selected host on the right, and the log panel can be opened underneath. Connecting, locking, the credentials and the forwards of a host are all set here; the host's shell, files and readings are in its [Console](console.md).
 
-The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's host menu (*Host settings…*, or the gear on a host's row, which opens it on that host's page) and from *Host Settings* in a host submenu of the menu bar menu. The Connect switch and the lock of every host are in the host menu too.
+The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's [Targets panel](console.md#the-targets-panel) (the button at its top right, or *Host Settings* in a host row's context menu, which opens it on that host's page), with ⌘⇧, and from *Host Settings* in a host submenu of the menu bar menu. The lock of every host is in the Targets panel too; the Connect switches are here alone.
 
 {{#include figures/host-settings.html}}
 
@@ -152,7 +152,7 @@ A click on the menu bar icon opens the menu bar panel under it: the tabs of ever
 | Part | What it shows |
 |---|---|
 | *Waiting*, *Running*, *Ended*, *Connection lost* | A tab a row: what runs in it, its host and directory, what it waits for or how it ended, its progress, and for how long. A click brings the tab up, its window with it |
-| *Hosts* | The hosts that are switched on, connected, under way or failed: the dot and the state in words, as in the Console's host menu, and the Connect switch. A click on the row opens the host's Console |
+| *Hosts* | The hosts that are switched on, connected, under way or failed: the dot and the state in words, and the Connect switch. A click on the row opens the host's Console |
 | the foot | How many kept shells are detached and how many tabs are at rest, and *Open Shellder* |
 
 ↑ and ↓ move through the rows, Return opens the one marked, Esc puts the panel away; so does a click anywhere else, and another click on the icon. The panel is as tall as what it lists.

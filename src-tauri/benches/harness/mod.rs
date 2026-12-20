@@ -57,7 +57,7 @@ impl Bench {
     }
 
     pub fn wants(&self, name: &str) -> bool {
-        self.filter.as_deref().map_or(true, |f| name.contains(f))
+        self.filter.as_deref().is_none_or(|f| name.contains(f))
     }
 
     fn line(&mut self, name: &str, measured: String, budget: String, within: bool) {

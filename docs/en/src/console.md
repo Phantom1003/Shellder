@@ -1,16 +1,15 @@
 # The Console
 
-The Console is a host's window of readings and terminals. It shows what the host is doing (load, memory, disks, processes), its files, its tmux and screen sessions, its jobs, containers and ports, and beside all that it holds terminals on the host in tabs. One window can be switched from host to host, and this machine has a Console too.
+The Console is a host's window of readings and terminals. It shows what the host is doing (load, memory, disks, processes), its files, its tmux and screen sessions, its jobs, containers and ports, its git changes, and beside all that it holds terminals in tabs, on any host. Its right side bar is the host of the tab you are in, and this machine has a Console too.
 
 {{#include figures/console.html}}
 
 ## Opening a Console
 
-Shellder opens with a Console: launching the app, a click on its Dock icon while no window is open and *Open Shellder* in the menu bar panel or the menu bar menu all bring up the Console that had the keyboard focus last. With no Console window open they open one, on the host the last one showed, and on this machine the first time or when that host is gone from the ssh config.
+Shellder opens with a Console: launching the app, a click on its Dock icon while no window is open and *Open Shellder* in the menu bar panel or the menu bar menu all bring up the Console that had the keyboard focus last. With no Console window open they open one, on the host the last one opened on, and on this machine the first time or when that host is gone from the ssh config.
 
-Every host has a Console window of its own. There are four ways in:
+A Console opens tabs on every host (a click in the [Targets panel](#the-targets-panel)), so one window is enough. A host can still have a Console window of its own, opened on it:
 
-- The [host menu](#switching-the-window-to-another-host) of a Console, which switches that window to the host, or brings up the window the host already has.
 - The *Console* button on a [host row](host-settings.md), there while the pointer is on the row.
 - ⌘T in the Host Settings window, for the selected host.
 - The host submenu of the menu bar menu: *Console*, with *Shell* and *Files* beside it.
@@ -19,92 +18,106 @@ The window opens with a shell on the host in its first terminal tab.
 
 ## The three regions
 
-The window is a top bar, a side bar on the left and the tab area on the right.
+The window is the left side bar, the tab area in the middle and the right side bar.
 
 | Region | What it holds |
 |---|---|
-| **Top bar** | The host menu (the host's name) at the left, and at the right the settings button (the gear). The rest of the bar drags the window. |
-| **Side bar** | The panel switcher, a strip of icons down the window's left edge, and one panel at a time beside it. |
-| **Tab area** | One group of tabs, or several split apart. Each group has its tab bar and shows one of its tabs: a terminal or a preview. |
+| **Left side bar** | Under the traffic lights, its panel switcher, a strip of icons: the Activity panel, the Targets panel, and at its foot the settings button (the gear). Beside the strip, the panel shown. |
+| **Tab area** | One group of tabs, or several split apart. Each group has its tab bar and shows one of its tabs: a terminal, a preview or a diff. |
+| **Right side bar** | At its top the host of the tab with the keyboard focus, its status dot and name, and the panel buttons of that host; under them, one panel at a time. |
 
-The settings button opens the Settings window (⌘,), described in [Terminal settings](console-settings.md). The tab area has pages of its own: [Tabs, groups and splits](console-tabs.md) and [Inside a terminal](console-terminals.md).
+The settings button opens the Settings window (⌘,), described in [Terminal settings](console-settings.md). The tab area has pages of its own: [Tabs, groups and splits](console-tabs.md) and [Inside a terminal](console-terminals.md). The strip at the top of the left side bar, the head of the right one and the tab bars drag the window.
 
-## The side bar and its panels
-
-Each panel button of the panel switcher shows its panel; its name is the button's tooltip. The first button is the Activity panel's, which belongs to no host; a line under it sets it apart from the panels of the host the window shows. The panel shown is kept per host, on this machine.
+## The left side bar
 
 | Panel | What it shows |
 |---|---|
 | [Activity panel](console-tabs.md#the-activity-panel) | Every terminal tab of every Console window: the ones that wait for you, are at work, ended while not looked at, or are idle. |
+| [Targets panel](#the-targets-panel) | This machine and every host of the host list: a click opens a shell there. |
+
+The Activity panel's button carries an orange dot while a tab waits for you; the Targets panel's a red or yellow one while a host is in trouble (red for a host whose attempt failed, yellow for a locked host that dropped and is being brought back), until the panel has been shown. The panel shown is kept on this machine.
+
+### The Targets panel
+
+The Targets panel lists this machine first, as *Local*, then every host of the host list, a row each. The host the right side bar shows is in bold. The panel is there to open sessions: its rows carry what that needs and little else.
+
+| Part | What it does |
+|---|---|
+| The status dot, and a line under the name | The connection's state, in the colours of the Host Settings window; a host in trouble says why under its name, in red for a failed attempt. The pointer resting on the row says the state in words |
+| *Retry now* | On a host that is waiting to be tried again: tries at once |
+| *Take over* | On a host whose master someone else started: closes it and starts one of Shellder's own |
+| The lock | Locks or unlocks the host (see [The switch and the lock](switch-and-lock.md)); shown always on a locked host, on the others while the pointer is on the row |
+| + | A new session: a shell tab on that host in the group with the keyboard focus. A click on the row does the same |
+
+The row's context menu has the rest: *Reconnect* and *Disconnect* while the host is on, and *Host Settings*, which opens the [Host Settings window](host-settings.md) on the host's page (its connection, credentials, reconnect rule and configuration). There is no Connect switch here: a session logs in by itself, through the master when one is up. The switches are in the Host Settings window.
+
+The button at the panel's top right opens the Host Settings window (⌘⇧,) on the page of the host the right side bar shows; the ssh config is read again and opened in your editor from there.
+
+## The right side bar and its panels
+
+The right side bar belongs to the host of the tab that has the keyboard focus: a click on a tab of another host, or a tab opened there, moves it to that host. What it shows of a host (the panel, the cards chosen, the forwards) is that host's, and comes back when the side bar does. Each panel button shows its panel; its name is the button's tooltip. The panel shown is kept on this machine, the same for every host.
+
+| Panel | What it shows |
+|---|---|
 | [Status panel](console-status.md) | The host's readings, in cards: uptime and load, CPU, memory and swap, GPUs, disks, network, processes, who is logged in. |
 | [Files panel](console-files.md) | The host's file tree, with its copies strip. |
 | [Sessions panel](console-sessions.md) | The host's tmux and screen sessions. |
 | [Jobs panel](console-sessions.md) | Your Slurm and PBS jobs. Its button is there only where the host has a Slurm or PBS client. |
 | [Containers panel](console-sessions.md) | The Docker or Podman containers. Its button is there only where the host has Docker or Podman. |
 | [Ports panel](console-ports.md) | The forwards, the direct connections and the host's own ports. |
+| [Diff panel](#the-diff-panel) | The git changes and history of the directory the tab is in. |
 
-### Folding the side bar
+### The Diff panel
 
-The side bar folds away to the panel switcher, as an editor's side bar does, and the tab area takes the window. Any of these folds it:
+The Diff panel reads the git tree that the tab with the keyboard focus is in: a shell's directory (the [shell integration](console-terminals.md) tells it), the folder of a preview's file, a diff tab's tree. It is read through the master, or the Console's own login, every few seconds while the panel is shown and when a command ends in a tab of that host; git is run with `--no-optional-locks`, so it never holds the tree's lock while you work in it.
+
+At its top are the branch, how far it is ahead (↑) of its upstream or behind (↓), the tree's folder, and a button that reads it again. Under them two views:
+
+- **Changes**: *Staged*, what the next commit takes, and *Changes*, what it does not yet, a file a row: a letter for what happened to it (M modified, A added, D deleted, R renamed, ? untracked), its path, and the lines added and taken out.
+- **History**: the last 300 commits, with their branches and tags, author and age.
+
+A click on a row shows the file's diff, or the commit's, in a temporary [diff tab](console-tabs.md) of the group with the keyboard focus; the next row clicked takes that tab over, and a double click keeps it. A diff tab of a file follows the file: it is read again when the panel finds the tree changed. A row's context menu also opens the file in a preview tab, shows it in the Files panel, or copies its path (a commit's: its hash).
+
+A shell without the shell integration says no directory; a directory outside a git tree says so, and a host without git too.
+
+### Folding a side bar
+
+Each side bar folds away to its panel switcher, as an editor's side bar does, and the tab area takes the room. Any of these folds it:
 
 - a click on the panel button of the panel that is shown,
-- ⌘⇧S,
+- ⌘B for the left side bar, ⌘⇧S for the right one,
 - dragging the side bar's edge well under its minimum width.
 
-A click on a panel button brings it back, as does ⌘⇧S or dragging the edge back out. Whether the side bar is folded is kept on this machine.
+A click on a panel button brings it back, as does the key again or dragging the edge back out. Whether each side bar is folded is kept on this machine.
 
 ### The side bar visit
 
-The keyboard focus can be taken into the side bar and back without the pointer.
+The keyboard focus can be taken into a side bar and back without the pointer.
 
 | Key | What it does |
 |---|---|
-| ⌘⇧L, or ⌘⌥← from the leftmost group | The keyboard focus goes into the side bar. |
-| ⌘⇧L again, ⌘⌥→, Esc | The keyboard focus goes back to the tab that had it. |
+| ⌘⇧L, or ⌘⌥→ from the rightmost group | The keyboard focus goes into the right side bar. |
+| ⌘., or ⌘⌥← from the leftmost group | The keyboard focus goes into the left side bar (⌘. on the Activity panel). |
+| ⌘⇧L or ⌘. again, ⌘⌥ towards the tabs, Esc | The keyboard focus goes back to the tab that had it. |
 | Tab, ⇧Tab | The next, the previous panel. |
-| ↑, ↓ | Walk the rows of the Sessions, Jobs, Containers and Ports panels. |
+| ↑, ↓ | Walk the rows of the Targets, Activity, Sessions, Jobs, Containers, Ports and Diff panels. |
 | ↩ | Does what a click on the row does. |
 | ⇧↩ | Does what a double click on the row does (a session's tab is kept). |
 
 In the Files panel the file tree has its own keys, the arrows and ↩ among them; see [the Files panel](console-files.md).
 
-A folded side bar is unfolded for the visit and folds again when the keyboard focus leaves. It leaves by itself once a row opened a tab: the new tab takes the keyboard focus. In [immersive mode](console-window.md), where the window shows no side bar, ⌘⌥← from the leftmost group, ⌘⇧L or ⌘⇧S bring it out for a visit in the same way, and it goes back with the keyboard focus.
+A folded side bar is unfolded for the visit and folds again when the keyboard focus leaves. It leaves by itself once a row opened a tab: the new tab takes the keyboard focus. In [immersive mode](console-window.md), where the window shows no side bar, the same keys bring one out for a visit, and it goes back with the keyboard focus.
 
 These are the default keys on macOS; on Linux the defaults are the Ctrl+Shift ones. All of them can be changed, see [Keys](keys.md).
-
-## Switching the window to another host
-
-The host menu lists this machine first, as *Local*, then every host of the host list, a row each. The host the window shows is checked. A row has what a [host row](host-settings.md) of the Host Settings window has, so the hosts are connected and locked from here:
-
-| Part | What it does |
-|---|---|
-| The status dot and the line under the name | The connection's state, in the colours and words of the Host Settings window; a failed attempt says why, in red |
-| *Retry now* | On a host that is waiting to be tried again: tries at once |
-| The gear (while the pointer is on the row) | Opens the [Host Settings window](host-settings.md) on this host's page: its connection, credentials, reconnect rule and configuration |
-| The lock | Locks or unlocks the host; shown always on a locked host, on the others while the pointer is on the row |
-| The Connect switch | On is one attempt to connect, off closes the master. See [The switch and the lock](switch-and-lock.md) |
-
-These controls leave the menu open, and the rows follow the hosts' states while it is. Under the hosts is *Host settings…* (⌘⇧,), which opens the Host Settings window on the page of the host the window shows; the ssh config is read again and opened in your editor from there. A list with more hosts than fit scrolls, and its scroll bar stays in sight while the menu is open.
-
-A dot beside the host menu in the top bar says that a host is in trouble: red for a host whose attempt failed, yellow for a locked host that dropped and is being brought back. The pointer resting on it says which host and why, and it goes once the host menu has been opened.
-
-Picking a host switches the window to it, where it is and as big as it is:
-
-- The side bar reads the new host, and what it keeps per host (the panel shown, the cards chosen) is the new host's.
-- New tabs open on the new host.
-- The tabs already open stay as they are, each on the host it runs on. A tab that runs on another host than the window shows names its host at its start.
-- A host that already has a Console window is not shown twice: that window is brought up instead.
-
-The [host wheel](console-window.md) does not switch the window: it opens a shell on another host, from the keyboard or with the mouse's two buttons pressed together.
 
 ## The command palette
 
 ⌘⇧P opens the **command palette**, a search field in the middle of the window with a list under it of what the Console can do:
 
 - the window's other tabs, each by its title: choosing one brings it up;
-- the side bar's panels;
+- the panels of both side bars;
 - every action that has a key, with its key at the row's right, so the palette is also where a key half remembered is looked up (the full list is in [Keys](keys.md));
-- the hosts: *Switch this window to …* is what the host menu does, and *A shell on …* opens a shell tab on that host without switching the window, as the [host wheel](console-window.md#the-host-wheel) does.
+- the hosts: *A shell on …* opens a shell tab on that host, as a click in the Targets panel or the [host wheel](console-window.md#the-host-wheel) does.
 
 Type a few letters and the list narrows to what matches. Every word typed has to be found in a row, in any order; a tab is also found by its host and its directory, an action by its English name whatever the interface's language. A word at the start of a word of the row counts for more than one inside a word, and letters in their order with others between them still find a row (`gst` finds `git status`).
 
@@ -118,7 +131,7 @@ While nothing is typed, the rows chosen last lead the list. They are kept on thi
 
 ## The Console of this machine
 
-Switched to *Local*, the Console is this machine's:
+With a tab on this machine (*Local*), the right side bar is this machine's:
 
 - The Status panel reads this machine the way it reads a host.
 - The Files panel is this machine's own file tree. There is nothing to upload or download; a drag still copies to a host's Console or Files window.

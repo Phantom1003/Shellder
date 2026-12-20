@@ -14,7 +14,7 @@ Other parts of the Console can send the panel to a folder:
 - the folder button of a session row, a job row or a container row ([Sessions, jobs and containers](console-sessions.md));
 - a ⌘-click on a path link in a terminal ([Inside a terminal](console-terminals.md)).
 
-The Console keeps a Files panel for every host the window has shown, so a window switched to another host and back finds the tree as it was. When the window shows this machine, the panel is this machine's own file tree: there is nothing to upload or download, and it has no Files window button, but a drag from it still copies to a host's Console or Files window.
+The Console keeps a Files panel for every host its right side bar has shown, so going back to a tab of a host finds the tree as it was. When the right side bar shows this machine, the panel is this machine's own file tree: there is nothing to upload or download, and it has no Files window button, but a drag from it still copies to a host's Console or Files window.
 
 ## The file toolbar
 

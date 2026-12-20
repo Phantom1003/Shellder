@@ -329,9 +329,12 @@ export function smoothWheel(area, factor = 0.6) {
 /// `collapse(folded)`, when given, is told when the drag goes well under
 /// `min` (the column folds away, as an editor's side bar does) and when
 /// it comes back out; `collapsed()` says whether it is folded now.
-export function resizableWidth(column, key, min, max, { collapse = null, collapsed = () => false } = {}) {
+/// A column's width dragged by a handle on its right edge, or its left
+/// one (`edge`), kept under `key`; `collapse` folds it away when it is
+/// dragged well under `min`.
+export function resizableWidth(column, key, min, max, { collapse = null, collapsed = () => false, edge = 'right' } = {}) {
   try { const saved = Number(localStorage.getItem(key)); if (saved) column.style.width = `${Math.min(max, Math.max(min, saved))}px`; } catch {}
-  const handle = el('div.col-handle', { title: t('Drag to set the width') });
+  const handle = el('div.col-handle', { class: edge === 'left' ? 'left' : '', title: t('Drag to set the width') });
   handle.onmousedown = e => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -342,7 +345,7 @@ export function resizableWidth(column, key, min, max, { collapse = null, collaps
     handle.classList.add('dragging');
     document.body.style.cursor = 'col-resize';
     const move = ev => {
-      const w = startW + ev.clientX - startX;
+      const w = startW + (edge === 'left' ? startX - ev.clientX : ev.clientX - startX);
       if (collapse) {
         if (w < min - 60) { if (!folded) { folded = true; collapse(true); } return; }
         if (folded) { folded = false; collapse(false); }

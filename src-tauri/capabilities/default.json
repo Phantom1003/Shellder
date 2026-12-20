@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What the app's own windows may call",
-  "windows": ["main", "prompt", "files-*", "console-*", "quick", "termprefs", "tray"],
+  "windows": ["main", "prompt", "files-*", "console-*", "quick", "termprefs", "tray", "phone"],
   "permissions": [
     "core:default",
     "core:window:allow-close",
@@ -19,7 +19,6 @@
     "core:webview:allow-internal-toggle-devtools",
     "opener:default",
     "dialog:default",
-    "updater:default",
     "process:default",
     "notification:default",
     "clipboard-manager:allow-read-text",

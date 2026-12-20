@@ -1,41 +1,43 @@
-// The Console window of a host. The column on the left has a tab per
-// kind of thing: Status (what the host is doing — uptime and load, CPU,
-// memory, swap (a swap file added until the next boot), GPUs, disks (a
-// removable drive's volumes mount, unmount and eject from here; a double
-// click shows one in the Files tab), the network, the busiest processes
-// (a click copies a cell, the right button sends one a signal), who is logged in — read every few
-// seconds through its master or its session, each card only while it is
-// on screen, so that a card switched off or out of sight costs the host
-// nothing), Sessions
-// (tmux and screen), Jobs (Slurm and PBS), Containers, Ports (what
-// listens on the host, VNC servers among it, and ports you add: each
-// opens here through a port forward on the master) and Files (the host's
-// tree, uploads and downloads; the two-pane window is a click away). The
-// rest of the window is tabs in groups that split like an editor's
-// (and come back as they were when the window opens again): terminals,
-// a shell on the host when the window opens, more from the + menu (a shell, a new tmux or screen
-// session, an interactive job), and one for every session, container or
-// job clicked in the list (xterm.js on the screen pty of an `ssh -t host
-// …`); and a preview for every file opened from the Files tab (text,
-// Markdown, a PDF, an image: preview.js). The questions ssh asks never
-// show here: they go down the controlling terminal, answered from the
-// keychain or the prompt window. A bar across the top of the window
-// holds the host's name, a menu of the hosts: the window switches to
-// the one picked, where it is and as big as it is (`console_switch`,
-// answered with `console-host`: the column reads that host and new tabs
-// open there, while the tabs already open stay, each on the host it
-// runs on, named on the tab when it is not the one shown). The window
-// has no title bar of its own: that bar is where it is dragged by.
-import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, steadyThumb, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, failed, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead, pointAnchor } from './shellder.js';
+// A Console window. Three columns, left to right. The left side bar has
+// a strip of buttons down its edge and shows one of two panels: Activity
+// (every terminal tab of every Console window, what it is doing) and
+// Targets (this machine and the hosts of the ssh config, each with its
+// status dot, lock and Connect switch: a click opens a shell there); the
+// strip's foot opens Settings, the Targets panel's head the Host Settings
+// window. In the middle, tabs in groups that split like an editor's (and
+// come back as they were when the window opens again): terminals (a shell
+// when the window opens, more from the + menu, one for every session,
+// container or job clicked in a list: xterm.js on the screen pty of an
+// `ssh -t host …`), a preview for every file opened from the Files panel
+// (text, Markdown, a PDF, an image: preview.js) and a diff tab for a file
+// or a commit of the Diff panel (diffview.js). The right side bar belongs
+// to the host the tab with the keyboard runs on, and follows it from tab
+// to tab: its head names that host and has a button per panel, Status
+// (what the host is doing — uptime and load, CPU, memory, swap, GPUs,
+// disks, the network, the busiest processes, who is logged in — read
+// every few seconds through its master or its session, each card only
+// while it is on screen), Files (the host's tree, uploads and downloads),
+// Sessions (tmux and screen), Jobs (Slurm and PBS), Containers, Ports and
+// Diff (the git tree the tab's directory is in: what changed, staged and
+// not, and the commits). The questions ssh asks never show here: they go
+// down the controlling terminal, answered from the keychain or the prompt
+// window. The window has no title bar of its own: the strip under the
+// traffic lights, the tab bars' blank and the right side bar's head are
+// where it is dragged by.
+import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, steadyThumb, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, isRunning, failed, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead, pointAnchor } from './shellder.js';
 import * as keys from './keys.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
 import { createFilesView, folderPicker, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
 import { createPorts } from './ports.js';
+import { createDiffView } from './diffview.js';
 import { ranked, used } from './palette.js';
 import { statusOf, quieted, grouped, busy, ageOf, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER } from './activity.js';
 
-let host = new URLSearchParams(location.search).get('host');   // the host shown: the column's, new tabs'
+let host = new URLSearchParams(location.search).get('host');   // the host of the tab with the keyboard: the right side bar's, new tabs'
+// The host the window opened on: its layout is kept under it, and a tab
+// on another host says which on the tab.
+let homeHost = host;
 // The quick terminal (windows.rs, `quick=1`): the same page with nothing
 // but one group of terminals, no bar, no column, no tab row; its layout
 // is not kept, Esc at the prompt and the keyboard going elsewhere hide
@@ -54,8 +56,11 @@ if (REAL_DPR < 2) { try { Object.defineProperty(window, 'devicePixelRatio', { ge
 const hostTitle = () => host === LOCAL ? t('Local') : host;
 const sourceOf = h => h === LOCAL ? { kind: 'local' } : { kind: 'host', host: h };
 const tabsBox = document.getElementById('tabs');
-const topbar = document.getElementById('topbar');
 const sideBody = document.getElementById('side-body');
+const leftEl = document.getElementById('left');
+const leftStrip = document.getElementById('ltabs');
+const leftBody = document.getElementById('left-body');
+const leftCol = document.querySelector('.lcol');
 const termBox = document.getElementById('term');
 const sideEl = document.querySelector('.side');
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -800,89 +805,68 @@ async function download(h, paths, name = null) {
 
 // MARK: the host
 
-/// The host menu: this machine (Local, as the Files window calls it),
-/// then the hosts of the ssh config, the one shown checked, a row each,
-/// as the Host Settings window's list has them: the dot and the state in words,
-/// the lock, the way to the host's page in the Host Settings window, and the
-/// Connect switch. A click on a row switches this window to its host (a
-/// host that already has a Console window is brought up instead: the app
-/// knows which); the controls of a row leave the menu open, and it is
-/// drawn again with every state while it is. Under the hosts: the Host
-/// Settings window, which is where the ssh config is read again or opened
-/// in the editor. A list longer than its room scrolls, its bar in sight
-/// for as long as the menu is open: nothing else says there are more
-/// hosts below.
-let hostMenuOpen = null;   // the menu while it is open: draws it again
-
-function hostMenu(anchor) {
-  const m = el('div.menu.hosts');
-  let close = null;
-  const go = alias => { close(); if (alias !== host) invoke('console_switch', { host: alias }).catch(e => toast(String(e), true)); };
+/// A row of the Targets panel: this machine, or a host of the ssh config
+/// as the Host Settings window's list has it, its dot and its name, its
+/// state in words in the tooltip and under the name when it is in
+/// trouble, and on the right: try again now, or take over an external
+/// master, when that is what it needs; the lock, while the pointer is
+/// on the row or it is on (a ControlMaster's matter, no longer the
+/// row's main control); and the + of a new session, which a click on
+/// the row is too, in the group with the keyboard (the right side bar
+/// follows the new tab there). Its menu has the rest: reconnect,
+/// disconnect, its page in the Host Settings window.
+function targetRow(s, alias) {
   const stay = f => e => { e.stopPropagation(); f(e); };
-  const row = (s, h) => {
-    const alias = h.alias, st = s.statuses[alias], locked = s.locked.includes(alias), on = s.enabled.includes(alias);
-    const color = hostColor(st, locked);
-    const bad = hostTrouble(s, alias);
-    const sub = failed(st) ? `${t('Failed')}: ${st.lastError}` : statusSummary(st);
-    const kind = st ? st.state.kind : 'off';
-    return el('div.item.hostrow', { class: alias === host ? 'current' : '', onclick: () => go(alias) },
-      el('span.dot', { class: color }),
-      el('div.text',
-        el('div.name', el('span', alias), alias === host ? icon('check') : null),
-        el('div.sub', { class: bad === 'red' ? 'bad' : '', title: sub }, sub)),
-      on && (kind === 'waiting' || kind === 'error') ? el('button.rowbtn', { title: t('Retry now: try again immediately instead of waiting for the back-off'), 'aria-label': t('Retry now'), onclick: stay(() => invoke('host_action', { host: alias, action: 'retry' })) }, icon('refresh')) : null,
-      el('button.rowbtn.settings', { title: t('Host settings: {alias}\'s page in the Host Settings window, its connection, credentials, reconnect rule and configuration', { alias }), 'aria-label': t('Host settings'), onclick: stay(() => { close(); invoke('open_window', { which: 'main', host: alias }); }) }, icon('gear')),
-      el('button.rowbtn.lock', { class: locked ? 'on' : '', 'aria-label': locked ? t('Unlock') : t('Lock'),
-        title: locked ? t('Locked: shellder reconnects this host after a drop and switches it on again when it starts. Switching it off, or a failed attempt, unlocks it.')
-                      : t('Lock: switch the host on if it is off, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. The lock goes with the switch: off, or a failed attempt, unlocks it.'),
-        onclick: stay(() => invoke('set_locked', { host: alias, on: !locked })) }, icon(locked ? 'lock' : 'unlock')),
-      el('label.switch', { title: t('Connect: one attempt. If it succeeds the master stays up until it drops or you switch it off. If it fails the switch goes back off. Jump hosts from this list are switched on with it, and switching a jump host off takes the hosts behind it down.'), onclick: e => e.stopPropagation() },
-        el('input', { type: 'checkbox', checked: on, onchange: e => invoke('set_enabled', { host: alias, on: e.target.checked }) }),
-        el('span.knob', { class: on ? (color === 'off' ? 'yellow' : color) : '' })));
+  const open = () => { leaveLeft(false); openTab('shell', '', null, false, { host: alias }); };
+  const shown = alias === host;
+  const plus = el('button.rowbtn.add', { title: t('New session'), 'aria-label': t('New session'), onclick: stay(open) }, icon('plus'));
+  if (alias === LOCAL) return el('div.trow', { class: shown ? 'current' : '', title: t('A shell on this machine'), onclick: open },
+    icon('laptop'), el('div.text', el('div.name', t('Local'))), plus);
+  const st = s.statuses[alias], locked = s.locked.includes(alias), on = s.enabled.includes(alias);
+  const color = hostColor(st, locked);
+  const bad = hostTrouble(s, alias);
+  const sub = failed(st) ? `${t('Failed')}: ${st.lastError}` : statusSummary(st);
+  const kind = st ? st.state.kind : 'off';
+  const act = a => stay(() => invoke('host_action', { host: alias, action: a }));
+  const running = st && isRunning(st.state);
+  const menuOf = e => {
+    e.preventDefault();
+    menuAt(e.clientX, e.clientY, [
+      { title: t('New session'), icon: 'plus', run: open },
+      { sep: true },
+      running ? { title: t('Reconnect'), icon: 'refresh', run: () => invoke('host_action', { host: alias, action: 'reconnect' }) } : null,
+      running || on ? { title: t('Disconnect'), icon: 'stop', run: () => invoke('host_action', { host: alias, action: 'disconnect' }) } : null,
+      running || on ? { sep: true } : null,
+      { title: t('Host Settings'), icon: 'gear', run: () => invoke('open_window', { which: 'main', host: alias }) }].filter(Boolean));
   };
-  const foot = (name, title, run, key) => el('div.item', { onclick: () => { close(); run(); } }, icon(name), el('span.label', title), key ? el('span.keyhint', key) : null);
-  let drawn = '';
-  const rows = el('div.rows');
-  const draw = () => {
-    const s = currentState();
-    const hosts = s ? s.hosts : [];
-    // Not while nothing of it changed: a switch redrawn under the
-    // pointer would lose its slide.
-    const now = JSON.stringify([host, hosts, s && s.statuses, s && s.locked, s && s.enabled, s && s.reloading]);
-    if (now === drawn) return;
-    drawn = now;
-    const at = rows.scrollTop;
-    clear(m);
-    clear(rows);
-    append(rows, hosts.map(h => row(s, h)));
-    append(m, [
-      el('div.item', { class: host === LOCAL ? 'current' : '', onclick: () => go(LOCAL) }, icon('laptop'), el('span.label', t('Local')), host === LOCAL ? icon('check') : null),
-      el('div.sep'),
-      hosts.length ? rows : el('div.note', t('No Host entries in ~/.ssh/config')),
-      el('div.sep'),
-      foot('server', t('Host settings…'), hostSettings, keyName('host-settings')),
-    ]);
-    rows.scrollTop = at;
-    bar();
-  };
-  // The list's bar, once the menu is on the page and has its place.
-  let placed = false;
-  const bar = () => { if (placed) steadyThumb(rows); };
-  draw();
-  const shut = popup(anchor, m);
-  if (!shut) return;
-  placed = true;
-  bar();
-  // The trouble the menu shows has been seen: the bar's dot goes.
-  troubleSeen = new Set(troubles(currentState()).map(x => x.key));
-  hostTroubleMark();
-  hostMenuOpen = draw;
-  close = () => { shut(); };
-  // Closed by a click elsewhere too, which `popup` does itself.
-  new MutationObserver((_, o) => { if (!m.isConnected) { o.disconnect(); steadyThumb(rows, false); if (hostMenuOpen === draw) hostMenuOpen = null; } }).observe(document.body, { childList: true });
+  return el('div.trow', { class: shown ? 'current' : '', title: `${alias}\n${sub}`, onclick: open, oncontextmenu: menuOf },
+    el('span.dot', { class: color }),
+    el('div.text',
+      el('div.name', alias),
+      bad ? el('div.sub', { class: bad === 'red' ? 'bad' : '' }, sub) : null),
+    kind === 'foreign' ? el('button.rowbtn', { title: t('Take over: close the external master and start one owned by shellder. Switches the host on.'), 'aria-label': t('Take over'), onclick: act('takeover') }, icon('hand'))
+      : on && (kind === 'waiting' || kind === 'error') ? el('button.rowbtn', { title: t('Retry now'), 'aria-label': t('Retry now'), onclick: act('retry') }, icon('refresh')) : null,
+    el('button.rowbtn.lock', { class: locked ? 'on' : '', 'aria-label': locked ? t('Unlock') : t('Lock'),
+      title: locked ? t('Locked: shellder reconnects this host after a drop and switches it on again when it starts. Switching it off, or a failed attempt, unlocks it.')
+                    : t('Lock: switch the host on if it is off, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. The lock goes with the switch: off, or a failed attempt, unlocks it.'),
+      onclick: stay(() => invoke('set_locked', { host: alias, on: !locked })) }, icon(locked ? 'lock' : 'unlock')),
+    plus);
 }
 
-/// The Host Settings window, on the page of the host this window shows.
+/// The Targets panel: its head, with the Host Settings window's button
+/// at its right, then this machine and the hosts.
+function targetsPanel() {
+  const s = currentState();
+  const hosts = s ? s.hosts : [];
+  const box = el('div.tlist');
+  box.append(el('div.lhead', el('span', t('Targets')), el('button.rowbtn', { title: `${t('Host Settings')} (${keyName('host-settings')})`, 'aria-label': t('Host Settings'), onclick: hostSettings }, icon('servercog'))));
+  box.append(targetRow(s, LOCAL));
+  for (const h of hosts) box.append(targetRow(s, h.alias));
+  if (!hosts.length) box.append(el('div.note', t('No Host entries in ~/.ssh/config')));
+  return box;
+}
+
+/// The Host Settings window, on the page of the host shown.
 const hostSettings = () => invoke('open_window', { which: 'main', host: host === LOCAL ? null : host });
 
 /// What is wrong with a host that was switched on: 'red' for an attempt
@@ -905,84 +889,59 @@ function troubles(s) {
     .map(x => ({ ...x, key: `${x.alias}\n${x.color}\n${x.st.lastError || (x.st.state.kind === 'error' ? x.st.state.message : '')}` }));
 }
 
-/// The dot beside the host's name in the bar: a host in trouble that the
-/// host menu has not shown yet (the hosts' states are in that menu now,
-/// not in a window that is open beside this one). Red before yellow.
+/// The dot on the Targets panel's button: a host in trouble that the
+/// panel has not shown yet. Red before yellow.
 let troubleSeen = new Set();
-const hostMark = el('span.dot.hosttrouble', { hidden: true });
 function hostTroubleMark() {
   const all = troubles(currentState());
   // A trouble that is over is forgotten: the next one of that host shows.
   troubleSeen = new Set(all.filter(x => troubleSeen.has(x.key)).map(x => x.key));
+  if (leftOn() && leftTab === 'targets') for (const x of all) troubleSeen.add(x.key);
   const unseen = all.filter(x => !troubleSeen.has(x.key));
-  hostMark.hidden = !unseen.length;
-  hostMark.className = 'dot hosttrouble ' + (unseen.some(x => x.color === 'red') ? 'red' : 'yellow');
-  hostMark.title = unseen.map(x => `${x.alias}: ${failed(x.st) ? x.st.lastError : statusSummary(x.st)}`).join('\n');
+  return { color: !unseen.length ? null : unseen.some(x => x.color === 'red') ? 'red' : 'yellow',
+    title: unseen.map(x => `${x.alias}: ${failed(x.st) ? x.st.lastError : statusSummary(x.st)}`).join('\n') };
 }
 
-/// The hosts' states changed: the menu when it is open, the bar's dot.
-function watchHosts() {
-  if (hostMenuOpen) hostMenuOpen();
-  if (hostMenuOpen) troubleSeen = new Set(troubles(currentState()).map(x => x.key));
-  hostTroubleMark();
-}
+/// The hosts' states changed: the Targets panel and its button's dot.
+function watchHosts() { renderLeft(); renderSide(); }
 
-const hostLabel = el('span.label', hostTitle());
-const hostButton = el('button.hostpick', { title: t('The hosts: switch this window to another host or to this machine, connect and lock them'), onclick: e => hostMenu(e.currentTarget) }, hostLabel, icon('chevrondown'));
-
-/// The window shows `h` from now on (the app's `console-host`, after a
-/// pick in the menu). The tabs stay as they are, each on the host it
-/// runs on; the column reads the new host, what it keeps per host (the
-/// tab open, the cards, the terminals' background) is the new host's,
-/// and new tabs open there. The layout is kept under the host shown.
-function switchHost(h) {
-  if (h === host) return;
-  // The quick terminal: its shells are hung up and start again on the
-  // new host; there is no column to switch.
-  if (quick) {
-    host = h;
-    setTitle(t('Quick terminal'));
-    for (const x of terms) {
-      if (!x.term) continue;
-      if (!x.ended && x.id !== null) invoke('term_close', { id: x.id }).catch(() => {});
-      x.id = null;
-      x.host = h;
-      x.name = '';
-      x.command = null;
-      x.again = null;
-      connect(x);
-    }
-    renderTerms();
-    return;
-  }
+/// The right side bar shows `h` from now on: the tab with the keyboard
+/// runs there. What it keeps per host (the Files panel's tree, the
+/// readings) is the new host's; whatever reading of the host before is
+/// under way, its answer is nobody's: the new host's is taken now.
+function follow(h) {
+  if (quick || !h || h === host) return;
   stop();
   keepFilesScroll();
   host = h;
   setTitle(hostTitle());
-  hostLabel.textContent = hostTitle();
   snap = null; prevTicks = null; cpuPercent = null; prevNet = {}; netRates = {}; error = null; listsAt = 0;
   wasUp = masterUp(currentState());
   files = filesTabs.get(host) || null;
+  diffLog = null;
   ports.dispose();
   ports = makePorts();
-  // Activity is no host's: it stays up through the switch.
-  if (side !== 'activity') side = savedSide();
   renderSide();
-  renderTerms();
-  // Whatever reading of the host before is under way, its answer is
-  // nobody's: the new host's is taken now.
+  renderLeft();
   restart();
 }
 
-/// The window switched to `h` (`console_switch`): true once it shows
-/// it, false when another window already showing the host was brought
-/// up instead.
-async function switchWindow(h) {
-  if (h === host) return true;
-  try { await invoke('console_switch', { host: h }); } catch (err) { toast(String(err), true); return false; }
-  // The switch comes back as `console-host`, a moment later.
-  for (let i = 0; i < 20 && host !== h; i++) await new Promise(r => setTimeout(r, 50));
-  return host === h;
+/// The quick terminal on `h` (a host picked in its palette): its shells
+/// are hung up and start again there.
+function switchQuick(h) {
+  if (h === host) return;
+  host = h;
+  for (const x of terms) {
+    if (!x.term) continue;
+    if (!x.ended && x.id !== null) invoke('term_close', { id: x.id }).catch(() => {});
+    x.id = null;
+    x.host = h;
+    x.name = '';
+    x.command = null;
+    x.again = null;
+    connect(x);
+  }
+  renderTerms();
 }
 
 // MARK: the host wheel
@@ -1402,7 +1361,7 @@ function openWheel(mods, press) {
     close();
     // The quick terminal has no host menu: there the wheel is what
     // switches, its shells starting again on the host picked.
-    if (quick) switchHost(h); else wheelShell(h);
+    if (quick) switchQuick(h); else wheelShell(h);
   };
   // A host gets a slice of its own, or gives it back: the slices are
   // drawn again, the list with them.
@@ -1541,6 +1500,7 @@ function setImmersive(on) {
   immersive = on;
   document.body.classList.toggle('immersive', on);
   if (!on && sideVisit) { sideVisit = false; document.body.classList.remove('sidevisit'); }
+  if (!on && leftVisit) { leftVisit = false; document.body.classList.remove('leftvisit'); }
   shownNow();
   // The terminals padded afresh (`fitTerm`: none in immersive mode), once
   // the bars have gone or come back.
@@ -1603,21 +1563,19 @@ function watchFirstClick() {
 
 // MARK: the column
 
-// The tab open, kept per host on this machine with the tabs of the terminals.
-const sideKey = () => `console-side-${host}`;
+// The right side bar's panel open, the same whichever host it shows,
+// kept on this machine.
+const sideKey = () => 'console-side';
 const savedSide = () => { try { return localStorage.getItem(sideKey()) || 'status'; } catch { return 'status'; } };
 let side = savedSide();
 
-/// The tabs of the column: Activity, which is no host's (the tabs of
-/// every window, `activityPanel`) and stands apart at the strip's top,
-/// then the ones of the host the window shows: Status, Files, Sessions,
-/// then Jobs and Containers where the host has them, Ports. Activity,
-/// Files and Ports need no reading, and Sessions is there before the
-/// first one and when a reading fails: the Status tab's trouble is its
-/// own.
+/// The panels of the right side bar, the host's: Status, Files,
+/// Sessions, then Jobs and Containers where the host has them, Ports
+/// and Diff. Files, Ports and Diff need no reading, and Sessions is
+/// there before the first one and when a reading fails: the Status
+/// panel's trouble is its own.
 function sideTabs() {
-  const out = [{ key: 'activity', title: t('Activity'), icon: 'activity', rows: activityPanel, empty: t('No activity'), apart: true }];
-  out.push({ key: 'status', title: t('Status'), icon: 'gauge' });
+  const out = [{ key: 'status', title: t('Status'), icon: 'gauge' }];
   out.push({ key: 'files', title: t('Files'), icon: 'folder' });
   out.push({ key: 'sessions', title: t('Sessions'), icon: 'terminal', rows: sessionRows,
     empty: !snap ? (error ? t('Could not read {host}: {error}', { host: hostName(host), error }) : t('Reading {host}…', { host: hostName(host) }))
@@ -1630,6 +1588,7 @@ function sideTabs() {
     out.push({ key: 'containers', title: t('Containers'), icon: 'box', rows: () => snap.docker.list.map(containerRow), empty: t('No container is running, or {tool} is not usable by this account.', { tool: snap.docker.tool }) });
   }
   out.push({ key: 'ports', title: t('Ports'), icon: 'network', rows: ports.rows });
+  out.push({ key: 'diff', title: t('Diff'), icon: 'gitcompare' });
   return out;
 }
 
@@ -1670,10 +1629,9 @@ function toggleSide() {
 let sideKbd = false;    // the keyboard is in the column
 let sidePeek = false;   // the column was unfolded for it, and folds when it leaves
 let sideVisit = false;  // an immersive window's column is out for the visit (body.sidevisit)
-let sideBack = null;    // the panel a column that came out for ⌘. had, and gets back when it goes
 const kbdRows = {};     // the row marked in each tab, by the tab's key
 
-const SIDE_ROWS = '.session:not(.inert), .arow';
+const SIDE_ROWS = '.session:not(.inert), .arow, .drow';
 const sideRows = () => sideKbd && side !== 'files' && side !== 'status' ? [...sideBody.querySelectorAll(SIDE_ROWS)] : [];
 
 /// The marked row drawn (after every render of the column).
@@ -1717,7 +1675,6 @@ function leaveSide(focus = true) {
   sideKbd = false;
   sideEl.classList.remove('kbd');
   for (const r of sideBody.querySelectorAll('.kbd')) r.classList.remove('kbd');
-  if (sideBack !== null) { if (sidePeek || sideVisit) side = sideBack; sideBack = null; }
   if (sidePeek) { sidePeek = false; setSideHidden(true, false); }
   if (sideVisit) { sideVisit = false; document.body.classList.remove('sidevisit'); shownNow(); }
   if (focus) { const x = activeTab(); if (x && x.term) x.term.focus(); else if (x && x.preview) x.preview.focus(); }
@@ -1727,8 +1684,6 @@ function leaveSide(focus = true) {
 function stepSideTab(step) {
   const all = sideTabs();
   const i = Math.max(0, all.findIndex(x => x.key === side));
-  // Another panel chosen during the visit is the one to keep.
-  sideBack = null;
   side = all[(i + step + all.length) % all.length].key;
   try { localStorage.setItem(sideKey(), side); } catch {}
   renderSideNow();
@@ -1789,7 +1744,7 @@ function shownNow() {
   const k = columnOn() ? openSide() : null;
   if (k === lastShown) return;
   lastShown = k;
-  if (k && k !== 'files' && k !== 'activity' && timer) poll();
+  if (k && k !== 'files' && k !== 'diff' && timer) poll();
 }
 
 function sideBusy() {
@@ -1814,10 +1769,10 @@ function sideInputs() {
     case 'jobs': shown = [snap && [snap.slurm, snap.pbs], open()]; break;
     case 'containers': shown = [snap && snap.docker, open()]; break;
     case 'ports': shown = [snap && [snap.listeners, snap.vnc]]; break;
-    // The ages move on: drawn again every few seconds while it is up.
-    case 'activity': { const x = activeTab(); shown = [activityAll, x ? x.uid : null, Math.floor(Date.now() / 5000)]; break; }
+    case 'diff': shown = diffInputs(); break;
   }
-  return JSON.stringify([host, key, sideHidden, has, shown, waitingCount()]);
+  const s = currentState();
+  return JSON.stringify([host, key, sideHidden, has, shown, s && s.statuses[host], s && s.locked.includes(host)]);
 }
 
 /// Watch for the end of what holds the column's drawing back.
@@ -1851,23 +1806,24 @@ function drawSide(now = false) {
   const all = sideTabs();
   const key = openSide();
   const current = all.find(x => x.key === key);
-  const waits = waitingCount();
+  // The head: the host, then a button per panel. The open panel's button
+  // folds the side bar away, to its buttons down the window's edge.
+  const s = currentState();
+  const name = el('div.sidehost', { title: host === LOCAL ? t('This machine') : `${host}\n${statusSummary(s && s.statuses[host])}`, 'data-tauri-drag-region': true },
+    host === LOCAL ? icon('laptop') : el('span.dot', { class: hostColor(s && s.statuses[host], !!s && s.locked.includes(host)) }),
+    el('span.label', hostTitle()));
+  const buttons = el('div.sidetabs');
   for (const x of all) {
-    // A strip down the left: an icon per tab, its name in the tooltip.
-    // The open tab's icon folds the column away. Activity's has the dot
-    // of the bar's button while a tab waits, and a line under it: the
-    // tabs below are the host's.
     const open = x === current && !sideHidden;
-    const dot = x.key === 'activity';
-    tabsBox.append(el('button.tab', { class: (open ? 'active' : '') + (dot && waits ? ' waiting' : ''), title: dot && waits ? `${x.title}\n${t('Waiting')}: ${waits}` : x.title, 'aria-label': x.title, onclick: () => {
+    buttons.append(el('button.tab', { class: open ? 'active' : '', title: x.title, 'aria-label': x.title, 'data-key': x.key, onclick: () => {
       if (open) { setSideHidden(true); return; }
       side = x.key;
       try { localStorage.setItem(sideKey(), side); } catch {}
       if (sideHidden) setSideHidden(false); else renderSide();
       if (x.key === 'ports') ports.refresh();
-    } }, icon(x.icon), dot ? el('span.dot') : null));
-    if (x.apart) tabsBox.append(el('span.apart'));
+    } }, icon(x.icon)));
   }
+  tabsBox.append(name, buttons);
   if (sideHidden) return;
   if (current.key === 'files') { filesTab(); return; }
   keepFilesScroll();
@@ -1878,6 +1834,7 @@ function drawSide(now = false) {
   clear(sideBody);
   sideBody.classList.remove('fill');
   if (current.key === 'status') renderStatus();
+  else if (current.key === 'diff') append(sideBody, diffPanel());
   else {
     if (current.head) sideBody.append(current.head());
     const rows = current.rows();
@@ -1886,6 +1843,329 @@ function drawSide(now = false) {
   }
   if (top) sideBody.scrollTop = top;
   applyKbdRow();
+}
+
+// MARK: the Diff panel
+
+// The git tree the tab with the keyboard is in, on its host: a shell's
+// directory (the shell integration says it), a preview's file's folder,
+// a diff tab's tree. Read while the panel is up, every few seconds and
+// when a command ends, through the host's master or session (git_status:
+// no lock taken). Changes lists what the next commit takes (Staged) and
+// what it does not (Changes), a file a row with its lines added and taken
+// out; History, the commits. A click opens the diff in a tab, which the
+// next one clicked takes over (italics); a double click keeps it.
+const DIFF_EVERY = 4000;
+let diffView = (() => { try { return localStorage.getItem('console-diff-view') === 'history' ? 'history' : 'changes'; } catch { return 'changes'; } })();
+let diffState = null;   // {key, dir, status} or {key, dir, error}: the last reading
+let diffLog = null;     // {root, commits} or {root, error}
+let diffReading = null; // the key being read
+let diffDue = false;    // another reading asked for while one is under way
+
+/// The directory the Diff panel reads: the tab with the keyboard's, when
+/// it runs on the host shown.
+function tabDir() {
+  const x = activeTab();
+  if (!x || x.host !== host) return null;
+  if (x.term) return x.cwd || null;
+  if (x.kind === 'preview') return x.name.replace(/\/[^/]*$/, '') || '/';
+  if (x.kind === 'diff') return x.root;
+  return null;
+}
+const diffKey = () => `${host}\n${tabDir() || ''}`;
+
+function diffInputs() {
+  const key = diffKey();
+  if (!diffState || diffState.key !== key) setTimeout(readDiff);
+  return [diffView, key, diffState, diffView === 'history' ? diffLog : null];
+}
+
+/// The tree read again, and its history when that is shown: the panel
+/// drawn with what came, and the diff tabs on screen of that tree read
+/// again when anything changed.
+async function readDiff() {
+  if (!showing('diff')) return;
+  const key = diffKey(), dir = tabDir(), h = host;
+  if (diffReading === key) { diffDue = true; return; }
+  if (!dir) { diffState = { key, dir: null }; renderSide(); return; }
+  diffReading = key;
+  let next;
+  try { next = { key, dir, status: await invoke('git_status', { host: h, dir }) }; } catch (e) { next = { key, dir, error: String(e) }; }
+  diffReading = null;
+  if (diffKey() === key) {
+    const changed = JSON.stringify(next) !== JSON.stringify(diffState);
+    diffState = next;
+    if (next.status && diffView === 'history' && (changed || !diffLog || diffLog.root !== next.status.root)) readLog(h, next.status.root);
+    if (changed) {
+      renderSide();
+      if (next.status) for (const g of groups()) {
+        const x = g.active;
+        if (x && x.kind === 'diff' && x.host === h && x.root === next.status.root && !x.spec.commit) x.preview.refresh();
+      }
+    }
+  }
+  if (diffDue) { diffDue = false; readDiff(); }
+}
+
+async function readLog(h, root) {
+  let next;
+  try { next = { root, commits: await invoke('git_log', { host: h, root }) }; } catch (e) { next = { root, error: String(e) }; }
+  if (h !== host) return;
+  diffLog = next;
+  renderSide();
+}
+
+function setDiffView(v) {
+  diffView = v;
+  try { localStorage.setItem('console-diff-view', v); } catch {}
+  if (v === 'history' && diffState && diffState.status) readLog(host, diffState.status.root);
+  renderSide();
+}
+
+/// A path's folder, faint, before its name.
+function diffPath(path) {
+  const i = path.lastIndexOf('/');
+  return el('span.dpath', { title: path }, i < 0 ? null : el('span.ddir', path.slice(0, i + 1)), path.slice(i + 1));
+}
+
+const DIFF_CODE = () => ({ M: t('Modified'), A: t('Added'), D: t('Deleted'), R: t('Renamed'), C: t('Copied'), T: t('Type changed'), U: t('Conflict'), '?': t('Untracked') });
+
+function changeRow(st, c, which) {
+  const spec = { host, root: st.root, path: c.path, which: c.code === '?' ? 'untracked' : which, title: c.path.split('/').pop() };
+  const full = `${st.root.replace(/\/$/, '')}/${c.path}`;
+  const counts = c.added === null || c.added === undefined ? null : el('span.dcount', el('span.add', `+${c.added}`), ' ', el('span.del', `−${c.deleted}`));
+  return el('div.drow', { title: `${DIFF_CODE()[c.code] || c.code}: ${c.orig ? `${c.orig} → ` : ''}${c.path}`,
+    onclick: () => openDiff(spec, false), ondblclick: () => openDiff(spec, true),
+    oncontextmenu: e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
+      { title: t('Open the diff'), icon: 'gitcompare', run: () => openDiff(spec, true) },
+      c.code === 'D' ? null : { title: t('Open the file'), icon: 'doc', run: () => openPreviewIn(focused, { path: full, name: spec.title, size: null }, true, true, host) },
+      c.code === 'D' ? null : { title: t('Open in Files'), icon: 'folder', run: () => revealInFiles(full) },
+      { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(full).catch(() => {}) }]); } },
+    el('span.dcode', { class: `c${c.code === '?' ? 'q' : c.code}` }, c.code), diffPath(c.path), counts);
+}
+
+function commitRow(st, c) {
+  const spec = { host, root: st.root, commit: c.hash, title: `${c.short} ${c.subject}` };
+  return el('div.drow.commit', { title: `${c.short} ${c.subject}\n${c.author}`, onclick: () => openDiff(spec, false), ondblclick: () => openDiff(spec, true),
+    oncontextmenu: e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
+      { title: t('Open the diff'), icon: 'gitcompare', run: () => openDiff(spec, true) },
+      { title: t('Copy hash'), icon: 'copy', run: () => clipboardWrite(c.hash).catch(() => {}) }]); } },
+    el('div.what',
+      el('div.subject', c.refs ? el('span.drefs', c.refs.replace(/^HEAD -> /, '')) : null, c.subject),
+      el('div.where', `${c.short} · ${c.author} · ${t('{time} ago', { time: ageOf(c.time * 1000, Date.now()) })}`)));
+}
+
+function diffPanel() {
+  const out = [];
+  if (!diffState || diffState.key !== diffKey()) return [el('div.dpanel', el('div.note', t('Reading…')))];
+  if (!diffState.dir) return [el('div.dpanel', el('div.note', t('No directory')))];
+  if (diffState.error) return [el('div.dpanel', el('div.dhead', icon('folder'), el('span.dpath.mono', { title: diffState.dir }, diffState.dir)), el('div.note', t(diffState.error)))];
+  const st = diffState.status;
+  const n = st.staged.length + st.changes.length;
+  out.push(el('div.dhead',
+    icon('gitbranch'),
+    el('span.dbranch', st.branch || (st.head ? t('detached at {commit}', { commit: st.head }) : t('no commit yet'))),
+    st.ahead ? el('span.dab', { title: t('{n} commits ahead of {upstream}', { n: st.ahead, upstream: st.upstream }) }, `↑${st.ahead}`) : null,
+    st.behind ? el('span.dab', { title: t('{n} commits behind {upstream}', { n: st.behind, upstream: st.upstream }) }, `↓${st.behind}`) : null,
+    el('span.spacer'),
+    el('span.dpath.mono', { title: st.root }, st.root.split('/').filter(Boolean).pop() || '/'),
+    el('button.rowbtn', { title: t('Read again'), 'aria-label': t('Read again'), onclick: () => { readDiff(); if (diffView === 'history') readLog(host, st.root); } }, icon('refresh'))));
+  out.push(el('div.seg',
+    el('button', { class: diffView === 'changes' ? 'on' : '', onclick: () => setDiffView('changes') }, t('Changes'), n ? el('span.n', String(n)) : null),
+    el('button', { class: diffView === 'history' ? 'on' : '', onclick: () => setDiffView('history') }, t('History'))));
+  if (diffView === 'changes') {
+    if (!n) out.push(el('div.note', t('No changes')));
+    if (st.staged.length) {
+      out.push(el('div.sect', t('Staged'), el('span.n', String(st.staged.length))));
+      for (const c of st.staged) out.push(changeRow(st, c, 'staged'));
+    }
+    if (st.changes.length) {
+      out.push(el('div.sect', t('Changes'), el('span.n', String(st.changes.length))));
+      for (const c of st.changes) out.push(changeRow(st, c, 'unstaged'));
+    }
+    if (st.cut) out.push(el('div.note', t('Cut short')));
+  } else {
+    if (!diffLog || diffLog.root !== st.root) out.push(el('div.note', t('Reading…')));
+    else if (diffLog.error) out.push(el('div.note', t(diffLog.error)));
+    else if (!diffLog.commits.length) out.push(el('div.note', t('No commit yet')));
+    else for (const c of diffLog.commits) out.push(commitRow(st, c));
+  }
+  return [el('div.dpanel', ...out)];
+}
+
+/// A diff in a tab of the group with the keyboard: a file's (`which`
+/// staged, unstaged or untracked) or a commit's. One click shows it in
+/// the group's temporary diff tab, `keep` gives it one of its own.
+function openDiff(spec, keep) {
+  const g = focused;
+  const id = spec.commit ? `commit ${spec.commit}` : `${spec.which} ${spec.path}`;
+  const same = y => y.kind === 'diff' && y.host === spec.host && y.root === spec.root && y.name === id;
+  let x = g.tabs.find(same);
+  if (!x && !keep) x = g.tabs.find(y => y.kind === 'diff' && y.temporary);
+  if (x && !same(x)) {
+    x.preview.dispose();
+    clear(x.box);
+    Object.assign(x, { host: spec.host, root: spec.root, name: id, title: spec.title, spec });
+    x.preview = diffIn(x);
+  } else if (!x) {
+    const box = el('div.termbox.preview.diffview');
+    x = { host: spec.host, kind: 'diff', name: id, title: spec.title, root: spec.root, spec, command: null, id: null, term: null, fit: null, box, ended: false, temporary: !keep, restore: false, uid: nextUid++ };
+    x.preview = diffIn(x);
+    terms.push(x);
+    addTab(g, x);
+  } else x.preview.refresh();
+  if (keep) x.temporary = false;
+  select(x, false);
+}
+
+const diffIn = x => createDiffView(x.box, { title: x.spec.commit ? x.title : x.spec.path,
+  load: () => x.spec.commit ? invoke('git_show', { host: x.host, root: x.root, commit: x.spec.commit })
+    : invoke('git_diff', { host: x.host, root: x.root, path: x.spec.path, which: x.spec.which }) });
+
+// MARK: the left side bar
+
+// Activity and Targets, one at a time, picked by the strip down the
+// window's edge; the strip's foot opens Settings. Folded away by the
+// open panel's button, a drag of its edge well under its minimum width
+// or ⌘B, the strip staying; kept on this machine.
+const LEFT_KEY = 'console-left';
+let leftTab = (() => { try { return localStorage.getItem(LEFT_KEY) === 'activity' ? 'activity' : 'targets'; } catch { return 'targets'; } })();
+let leftHidden = (() => { try { return localStorage.getItem('console-left-hidden') === '1'; } catch { return false; } })();
+let leftKbd = false;    // the keyboard is in the left side bar
+let leftPeek = false;   // it was unfolded for the visit, and folds when it leaves
+let leftVisit = false;  // an immersive window's is out for the visit (body.leftvisit)
+let leftBack = null;    // the panel it had before ⌘., which it gets back when the keyboard leaves
+let leftRow = 0;        // the row the keyboard marks
+let leftFrame = 0;
+let leftDrawn = null;
+let leftMouse = false;  // a button is down in it: a switch drawn anew would lose its slide
+
+const leftOn = () => !quick && !leftHidden && (!immersive || leftVisit);
+
+function setLeftHidden(hidden, remember = true) {
+  leftHidden = hidden;
+  if (remember) { try { localStorage.setItem('console-left-hidden', hidden ? '1' : '0'); } catch {} }
+  leftEl.classList.toggle('collapsed', hidden);
+  renderLeft();
+  renderTerms(false);
+}
+
+function toggleLeft() {
+  if (immersive) { if (leftVisit) leaveLeft(); else enterLeft(); return; }
+  setLeftHidden(!leftHidden);
+}
+
+function showLeftTab(key) {
+  leftTab = key;
+  try { localStorage.setItem(LEFT_KEY, key); } catch {}
+  leftRow = 0;
+  if (leftHidden && !leftKbd) setLeftHidden(false); else renderLeft();
+}
+
+function renderLeft() {
+  if (!leftFrame) leftFrame = requestAnimationFrame(() => { leftFrame = 0; drawLeft(); });
+}
+
+/// What the left side bar would be drawn from: nothing is drawn while
+/// it is the same, nor while a button is down in it.
+function leftInputs() {
+  const s = currentState();
+  const shown = !leftOn() ? null : leftTab === 'activity'
+    ? [activityAll, detachedList(), (activeTab() || {}).uid, Math.floor(Date.now() / 5000)]
+    : [s && s.hosts, s && s.statuses, s && s.locked, s && s.enabled];
+  return JSON.stringify([leftTab, leftHidden, host, shown, waitingCount(), hostTroubleMark(), leftKbd]);
+}
+
+function drawLeft() {
+  if (quick) return;
+  if (leftMouse) return;
+  const inputs = leftInputs();
+  if (inputs === leftDrawn) return;
+  leftDrawn = inputs;
+  leftEl.classList.toggle('collapsed', leftHidden);
+  clear(leftStrip);
+  const waits = waitingCount();
+  const trouble = hostTroubleMark();
+  const button = (key, name, title, mark, markTitle) => {
+    const open = leftTab === key && !leftHidden;
+    return el('button.tab', { class: (open ? 'active' : '') + (mark ? ` marked ${mark}` : ''), title: mark && markTitle ? `${title}\n${markTitle}` : title, 'aria-label': title,
+      onclick: () => { if (open) setLeftHidden(true); else showLeftTab(key); } }, icon(name), el('span.dot'));
+  };
+  leftStrip.append(
+    button('activity', 'activity', `${t('Activity')} (${keyName('activity')})`, waits ? 'waiting' : null, `${t('Waiting')}: ${waits}`),
+    button('targets', 'server', t('Targets'), trouble.color, trouble.title),
+    el('span.spacer'),
+    el('button.tab', { title: `${t('Settings')} (${keyName('settings')})`, 'aria-label': t('Settings'), onclick: () => invoke('open_window', { which: 'settings' }) }, icon('gear')));
+  if (!leftOn()) return;
+  const top = leftBody.scrollTop;
+  clear(leftBody);
+  if (leftTab === 'activity') {
+    const rows = activityPanel();
+    leftBody.append(el('div.lhead', el('span', t('Activity'))));
+    if (!rows.length) leftBody.append(el('div.note', t('No activity')));
+    else append(leftBody, rows);
+  } else leftBody.append(targetsPanel());
+  leftBody.scrollTop = top;
+  applyLeftRow();
+}
+
+const leftRows = () => leftKbd ? [...leftBody.querySelectorAll('.arow, .trow')] : [];
+function applyLeftRow() {
+  const rows = leftRows();
+  for (const r of leftBody.querySelectorAll('.kbd')) r.classList.remove('kbd');
+  if (!rows.length) return;
+  leftRow = Math.max(0, Math.min(rows.length - 1, leftRow));
+  rows[leftRow].classList.add('kbd');
+  rows[leftRow].scrollIntoView({ block: 'nearest' });
+}
+
+/// The keyboard in the left side bar, as in the right one: ⌘⌥← from the
+/// leftmost group or ⌘. (the Activity panel) take it there, ↑ ↓ mark a
+/// row, ↩ does what a click does, Tab goes to the other panel, Esc and
+/// ⌘⌥→ give it back to the terminal.
+function enterLeft() {
+  if (quick || leftKbd) return;
+  if (sideKbd) leaveSide(false);
+  if (leftHidden) { leftPeek = true; setLeftHidden(false, false); }
+  if (immersive && !leftVisit) { leftVisit = true; document.body.classList.add('leftvisit'); }
+  leftKbd = true;
+  leftEl.classList.add('kbd');
+  leftDrawn = null;
+  drawLeft();
+  leftBody.focus({ preventScroll: true });
+}
+
+function leaveLeft(focus = true) {
+  if (!leftKbd) return;
+  leftKbd = false;
+  leftEl.classList.remove('kbd');
+  if (leftBack !== null) { if (leftPeek || leftVisit) leftTab = leftBack; leftBack = null; }
+  if (leftPeek) { leftPeek = false; setLeftHidden(true, false); }
+  if (leftVisit) { leftVisit = false; document.body.classList.remove('leftvisit'); }
+  leftDrawn = null;
+  renderLeft();
+  if (focus) { const x = activeTab(); if (x && x.term) x.term.focus(); else if (x && x.preview) x.preview.focus(); }
+}
+
+function leftKeys(e) {
+  if (!leftKbd) return;
+  if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); leftBack = null; showLeftTab(leftTab === 'activity' ? 'targets' : 'activity'); leftDrawn = null; drawLeft(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); leaveLeft(); return; }
+  const rows = leftRows();
+  if (!rows.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); leftRow += e.key === 'ArrowDown' ? 1 : -1; applyLeftRow(); }
+  else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); leftRow = e.key === 'Home' ? 0 : rows.length - 1; applyLeftRow(); }
+  else if (e.key === 'Enter') { e.preventDefault(); rows[Math.min(leftRow, rows.length - 1)].click(); }
+}
+
+function watchLeft() {
+  leftEl.addEventListener('keydown', leftKeys);
+  leftEl.addEventListener('mousedown', () => { leftMouse = true; if (leftKbd) { leftKbd = false; leftEl.classList.remove('kbd'); leftPeek = false; leftBack = null; } }, true);
+  const up = () => { if (!leftMouse) return; leftMouse = false; setTimeout(renderLeft); };
+  window.addEventListener('mouseup', up, true);
+  window.addEventListener('blur', up);
+  document.addEventListener('mousemove', e => { if (leftMouse && !e.buttons) up(); }, true);
+  leftEl.addEventListener('focusout', e => { if (leftKbd && e.relatedTarget && !leftEl.contains(e.relatedTarget)) leaveLeft(false); });
 }
 
 /// A path as a word of the host's shell: quoted, a leading `~` left
@@ -2038,7 +2318,7 @@ function keptQuiet(x) {
   p.registerDcsHandler({ intermediates: '$', final: 'q' }, quiet);
 }
 
-const TSET_DEFAULT = { font: '', lineHeight: 1.15, cursor: 'block', cursorBlink: true, scrollback: 10000, themeLight: 'default', themeDark: 'default', opacity: 1, blurStrength: 0, padding: 2, copyOnSelect: false, pasteProtection: true, confirmClose: true, bell: 'flash', bellSound: '', notifications: true, noticeSound: '', notify: {}, longCommand: 10, shellIntegration: true, keepShells: false, webgl: false };
+const TSET_DEFAULT = { font: '', lineHeight: 1.15, cursor: 'block', cursorBlink: true, scrollback: 10000, themeLight: 'default', themeDark: 'default', opacity: 1, blurStrength: 0, padding: 2, copyOnSelect: false, pasteProtection: true, confirmClose: true, bell: 'flash', bellSound: '', notifications: true, noticeSound: '', notify: {}, longCommand: 10, shellIntegration: true, keepShells: true, webgl: false };
 const tset = () => (currentState() && currentState().settings && currentState().settings.terminal) || TSET_DEFAULT;
 const FONT_STACK = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const fontFamily = () => { const f = (tset().font || '').trim(); return f ? `${f}, ${FONT_STACK}` : FONT_STACK; };
@@ -2244,7 +2524,7 @@ let nextUid = 1;
 // title), else after its directory: the one it is in, when it says
 // (OSC 7, the shell integration), else the one it was started in.
 const titleOf = x => {
-  if (x.kind === 'preview') return x.title;
+  if (x.kind === 'preview' || x.kind === 'diff') return x.title;
   if (x.kind !== 'shell') return `${x.kind}: ${x.name}`;
   if (x.osc) return x.osc;
   const dir = x.cwd || x.name;
@@ -3120,9 +3400,9 @@ function openPathLink(e, x, p) {
   revealOnHost(x.host, path, p.endsWith('/'));
 }
 
-/// `path` on `h` in the column's Files tab: the window switched to `h`
-/// when it shows another host, and the Files window of `h` when another
-/// window has it.
+/// `path` on `h` in the right side bar's Files panel, which shows the
+/// host of the tab with the keyboard; on another host (this machine,
+/// for a path of ssh's own), in the Files window of `h`.
 async function revealOnHost(h, path, isDir) {
   // Not on the host: ssh's own words name this machine's files (its
   // ControlSocket, its config), so the path is looked for here next.
@@ -3131,7 +3411,7 @@ async function revealOnHost(h, path, isDir) {
     if (h !== LOCAL && await there(LOCAL)) { toast(t('Not on {host}: {path} is on this machine', { host: hostName(h), path })); h = LOCAL; }
     else { toast(t('{path} is not on {host}', { path, host: hostName(h) }), true); return; }
   }
-  if (!(await switchWindow(h))) { invoke('open_window', { which: 'files', host: h }).catch(err => toast(String(err), true)); return; }
+  if (h !== host) { invoke('open_window', { which: 'files', host: h }).catch(err => toast(String(err), true)); return; }
   if (isDir) { showInFiles(path.replace(/\/+$/, '') || '/'); return; }
   revealInFiles(path);
 }
@@ -3489,6 +3769,8 @@ function commandDone(x, m, told = false) {
   const failed = m.exit !== null && m.exit !== 0;
   const up = x.group.active === x;
   const watched = up && document.hasFocus() && !document.hidden;
+  // A command may have changed the tree the Diff panel shows.
+  if (x.host === host && showing('diff')) setTimeout(readDiff, 300);
   // For the Activity list: a failure, or the end of a command that took
   // a while, in a tab nobody was looking at.
   if (!seen(x) && (failed || secs >= longCommand())) { x.finished = { ok: !failed, exit: m.exit, cmd: m.cmd, at: Date.now() }; activitySoon(); }
@@ -3845,7 +4127,7 @@ const waitingCount = () => activityAll.filter(i => i.state === 'waiting').length
 /// The dot on the panel's tab, the panel when it is up, and the quick
 /// terminal's list when it is open.
 function drawActivity() {
-  renderSide();
+  renderLeft();
   if (activityOpen) activityOpen.draw();
 }
 
@@ -3859,7 +4141,7 @@ const activityNames = () => ({ watched: t('Watched'), waiting: t('Waiting'), wor
 /// one at rest says no more than what and where.
 function activityRow(i, marked, run, menu = null) {
   const mine = i.window === MY_WINDOW;
-  const on = mine && i.host === host ? null : i.host === LOCAL ? t('Local') : i.host;
+  const on = mine && i.host === homeHost ? null : i.host === LOCAL ? t('Local') : i.host;
   const where = [mine ? t('This window') : null, on, i.place].filter(Boolean).join(' · ');
   const age = i.state === 'idle' ? '' : ageOf(i.since, Date.now());
   return el('div.arow', { class: i.state + (marked ? ' at' : ''), onclick: run, oncontextmenu: menu },
@@ -3890,7 +4172,7 @@ const detachedDrop = d => detachedSave(detachedList().filter(o => o.host !== d.h
 /// A detached shell in a tab again, in the group with the keyboard.
 function attachKept(d) {
   detachedDrop(d);
-  leaveSide(false);
+  leaveLeft(false);
   openTabIn(focused, 'shell', '', null, false, { host: d.host, keep: d.name });
 }
 
@@ -3908,18 +4190,17 @@ function activityGo(i) {
   if (i.window !== MY_WINDOW) { invoke('activity_go', { target: i.window, tab: i.tab }).catch(() => {}); return; }
   const x = terms.find(y => y.uid === i.tab);
   if (!x) return;
-  // The keyboard goes with it, out of the column when it was there.
-  leaveSide(false);
+  // The keyboard goes with it, out of the side bar when it was there.
+  leaveLeft(false);
   select(x);
 }
 
-/// The Activity panel, the column's first tab: every terminal tab of
-/// every window, whatever host this window shows. The ones that wait,
+/// The Activity panel, the left side bar's first: every terminal tab of
+/// every window, whatever host it runs on. The ones that wait,
 /// the ones at work, the ones that ended unseen, and the ones at rest,
 /// so that the panel is all there is to go to; the row of the tab that
 /// is up here is marked. A click on a row (↩ on the one the keyboard
-/// marks) brings its tab up, in this window or its own, and moves
-/// nothing else: the window stays on its host.
+/// marks) brings its tab up, in this window or its own.
 function activityPanel() {
   const groups = grouped([...activityAll, ...detachedList().map(d => ({ window: null, tab: null, state: 'detached', title: d.title, host: d.host, place: null, message: null, since: d.at, progress: null, detached: d }))], MY_WINDOW, true);
   if (!groups.length) return [];
@@ -3976,18 +4257,19 @@ function activityAct(x, action, remote) {
 }
 
 /// ⌘.: the Activity panel with the keyboard in it, and again, the
-/// keyboard back in the terminal. A column folded away, or an immersive
-/// window's, comes out for it as for any visit of the keyboard's and
-/// goes again with the panel it had (`sideBack`). The quick terminal
-/// has no column: the Activity list there.
+/// keyboard back in the terminal. A side bar folded away, or an
+/// immersive window's, comes out for it as for any visit of the
+/// keyboard's and goes again with the panel it had (`leftBack`). The
+/// quick terminal has no side bar: the Activity list there.
 function toggleActivity() {
   if (activityOpen) { activityOpen.close(); return; }
   if (quick) { activityList(); return; }
-  if (sideKbd && side === 'activity') { leaveSide(); return; }
-  if (!sideKbd && !columnOn()) sideBack = side;
-  else { try { localStorage.setItem(sideKey(), 'activity'); } catch {} }
-  side = 'activity';
-  if (sideKbd) { renderSideNow(); focusSideContent(); } else enterSide();
+  if (leftKbd && leftTab === 'activity') { leaveLeft(); return; }
+  if (!leftKbd && !leftOn()) leftBack = leftTab;
+  else { try { localStorage.setItem(LEFT_KEY, 'activity'); } catch {} }
+  leftTab = 'activity';
+  leftRow = 0;
+  if (leftKbd) { leftDrawn = null; drawLeft(); } else enterLeft();
 }
 
 /// The Activity list, the quick terminal's, at its window's top right:
@@ -4075,10 +4357,14 @@ function paletteItems() {
   const cur = activeTab();
   for (const g of groups()) for (const x of g.tabs) {
     if (x === cur) continue;
-    out.push({ id: `tab:${x.uid}`, kind: t('Tab'), icon: x.preview ? 'doc' : 'terminal', title: titleOf(x), more: `${hostName(x.host)} ${x.cwd || ''}`,
+    out.push({ id: `tab:${x.uid}`, kind: t('Tab'), icon: x.kind === 'diff' ? 'gitcompare' : x.preview ? 'doc' : 'terminal', title: titleOf(x), more: `${hostName(x.host)} ${x.cwd || ''}`,
       sub: x.host !== host ? hostName(x.host) : null, run: () => select(x) });
   }
-  if (!quick) for (const tab of sideTabs()) out.push({ id: `side:${tab.key}`, kind: t('Panel'), icon: tab.icon, title: tab.title, more: tab.key, run: () => showSideTab(tab.key) });
+  if (!quick) {
+    out.push({ id: 'left:activity', kind: t('Panel'), icon: 'activity', title: t('Activity'), more: 'activity', run: () => showLeftTab('activity') });
+    out.push({ id: 'left:targets', kind: t('Panel'), icon: 'server', title: t('Targets'), more: 'targets hosts', run: () => showLeftTab('targets') });
+    for (const tab of sideTabs()) out.push({ id: `side:${tab.key}`, kind: t('Panel'), icon: tab.icon, title: tab.title, more: tab.key, run: () => showSideTab(tab.key) });
+  }
   for (const a of keys.list()) {
     if (PALETTE_SKIP.has(a.id) || /^tab-\d$/.test(a.id)) continue;
     const terminal = cur && cur.term && !cur.ended;
@@ -4092,8 +4378,7 @@ function paletteItems() {
   for (const h of [LOCAL, ...(s ? s.hosts.map(h => h.alias) : [])]) {
     const name = hostName(h), icon = h === LOCAL ? 'laptop' : 'server';
     // The quick terminal has one shell, which a host picked takes over.
-    if (quick) { if (h !== host) out.push({ id: `host:${h}`, kind: t('Host'), icon, title: t('The quick terminal on {host}', { host: name }), more: h, run: () => switchHost(h) }); continue; }
-    if (h !== host) out.push({ id: `host:${h}`, kind: t('Host'), icon, title: t('Switch this window to {host}', { host: name }), more: h, run: () => invoke('console_switch', { host: h }).catch(e => toast(String(e), true)) });
+    if (quick) { if (h !== host) out.push({ id: `host:${h}`, kind: t('Host'), icon, title: t('The quick terminal on {host}', { host: name }), more: h, run: () => switchQuick(h) }); continue; }
     out.push({ id: `shell:${h}`, kind: t('Host'), icon: 'terminal', title: t('A shell on {host}', { host: name }), more: h, run: () => wheelShell(h) });
   }
   return out;
@@ -4389,6 +4674,7 @@ function hidePasteAsk(x) {
 function duplicateInto(x, g) {
   if (!x || (x.term && !x.restore && !x.wheel)) return openTabIn(g, 'shell', '', null);
   if (x.term) return openTabIn(g, x.kind, x.kind === 'shell' && x.cwd ? x.cwd : x.name, x.again || x.command, false, { again: x.again, host: x.host });
+  if (x.kind === 'diff') { const f = focused; focused = g; openDiff(x.spec, true); focused = f; return g.active; }
   return openPreviewIn(g, { path: x.name, name: x.title, size: x.size }, true, true, x.host);
 }
 
@@ -4416,7 +4702,8 @@ function focusNeighbourGroup(step) {
 /// an arrow): the nearest of those facing it across that edge, the one
 /// sharing the most of the edge when several are as near.
 function focusTowards(dx, dy) {
-  if (sideKbd) { if (dx > 0) leaveSide(); return; }
+  if (sideKbd) { if (dx < 0) leaveSide(); return; }
+  if (leftKbd) { if (dx > 0) leaveLeft(); return; }
   if (zoomed) setZoom(null);
   const r = focused.el.getBoundingClientRect();
   let best = null, bestGap = 0, bestOverlap = 0;
@@ -4429,7 +4716,8 @@ function focusTowards(dx, dy) {
     if (!best || gap < bestGap - 1 || (gap <= bestGap + 1 && overlap > bestOverlap)) { best = g; bestGap = gap; bestOverlap = overlap; }
   }
   if (best) focusGroup(best);
-  else if (dx < 0) enterSide();
+  else if (dx < 0) enterLeft();
+  else if (dx > 0) enterSide();
 }
 
 /// The group shown alone in the window, the others hidden (⌘⇧↩), or
@@ -4692,15 +4980,16 @@ function splitMenu(anchor, g) {
 
 
 /// A tab's tooltip.
-const tabTip = x => x.kind === 'preview' ? (x.temporary ? t('{path} — shown for a look: the next file clicked takes this tab. A double click keeps it.', { path: x.name }) : x.name)
+const tabTip = x => x.kind === 'diff' ? (x.temporary ? t('{path} — shown for a look: the next diff clicked takes this tab. A double click keeps it.', { path: x.spec.commit ? x.title : x.spec.path }) : x.spec.commit ? x.title : x.spec.path)
+  : x.kind === 'preview' ? (x.temporary ? t('{path} — shown for a look: the next file clicked takes this tab. A double click keeps it.', { path: x.name }) : x.name)
   : x.ended ? t('{name} is closed. Return in it connects again.', { name: titleOf(x) })
   : x.temporary ? t('{name} — attached for a look: the next session clicked takes this tab (this one detaches). A double click keeps it.', { name: titleOf(x) }) : x.command || (x.host === LOCAL ? t('A shell on this machine') : `ssh ${x.host}`);
 
 function tabEl(x, g) {
   const tip = tabTip(x);
-  // A tab of another host than the one shown (the window switched since
-  // it opened) says which on the tab.
-  const where = x.host === host ? null : el('span.where', { title: t('On {host}, not the host this window shows', { host: hostName(x.host) }) }, x.host === LOCAL ? t('Local') : x.host);
+  // A tab of another host than the one the window opened on says which
+  // on the tab.
+  const where = x.host === homeHost ? null : el('span.where', { title: t('On {host}', { host: hostName(x.host) }) }, x.host === LOCAL ? t('Local') : x.host);
   // What happened in the tab while it was not up: the bell, a command
   // done (green) or failed (red), new output; gone when it is selected.
   const mark = x.bell ? el('span.mark.bell', { title: t('The bell rang here') })
@@ -4710,8 +4999,8 @@ function tabEl(x, g) {
   const label = el('span.label', titleOf(x));
   const tab = el('div.ttab', { class: (x === g.active ? 'active' : '') + (x.ended ? ' ended' : '') + (x.temporary ? ' temporary' : ''), title: tip, draggable: true,
     onclick: () => select(x), ondblclick: () => keepTab(x), oncontextmenu: e => tabMenu(e, x) },
-    icon(x.kind === 'shell' ? 'terminal' : x.kind === 'preview' ? 'doc' : 'play'), where, label, mark,
-    el('button.close', { title: x.ended || x.kind === 'preview' ? `${t('Close')} (${keyName('close-tab')})` : t('Close this tab ({key}): hang up on it (a session lives on)', { key: keyName('close-tab') }), onclick: e => { e.stopPropagation(); closeTab(x); } }, icon('close')));
+    icon(x.kind === 'shell' ? 'terminal' : x.kind === 'preview' ? 'doc' : x.kind === 'diff' ? 'gitcompare' : 'play'), where, label, mark,
+    el('button.close', { title: x.ended || !x.term ? `${t('Close')} (${keyName('close-tab')})` : t('Close this tab ({key}): hang up on it (a session lives on)', { key: keyName('close-tab') }), onclick: e => { e.stopPropagation(); closeTab(x); } }, icon('close')));
   tab.ondragstart = e => { clearTimeout(dragForgets); dragged = x; e.dataTransfer.setData(TABDRAG, String(x.uid)); e.dataTransfer.effectAllowed = 'move'; };
   // The native drop can come after the source's dragend: the tab is
   // forgotten a moment later.
@@ -4750,6 +5039,9 @@ function renameTabs() {
 /// every change, since every change comes here (`save` false: the
 /// change was the tabs' words only).
 function renderTerms(save = true) {
+  // The right side bar follows the tab with the keyboard to its host.
+  const cur = activeTab();
+  if (cur) follow(cur.host);
   for (const g of groups()) {
     clear(g.tabsEl);
     clear(g.ends);
@@ -4768,8 +5060,25 @@ function renderTerms(save = true) {
     if (active && g.tabsEl.scrollWidth > g.tabsEl.clientWidth) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   lightGroups();
+  clearLights();
   if (save) saveLayout();
 }
+
+/// On a Mac the traffic lights sit over the window's top left corner,
+/// above the left side bar; folded away, its strip is narrower than
+/// they are, and a tab bar that reaches the window's top under them
+/// keeps clear of them.
+function clearLights() {
+  if (!document.documentElement.classList.contains('mac')) return;
+  requestAnimationFrame(() => {
+    for (const g of groups()) {
+      const r = g.el.getBoundingClientRect();
+      const pad = r.top < 2 && !immersive ? Math.max(0, LIGHTS_WIDTH - r.left) : 0;
+      g.row.style.paddingLeft = pad ? `${pad + 6}px` : '';
+    }
+  });
+}
+const LIGHTS_WIDTH = 74;
 
 // MARK: what the window brings back
 
@@ -4779,9 +5088,8 @@ function renderTerms(save = true) {
 // running its command (a shell in its directory, a session attached),
 // the previews show their files. Tabs of one-off actions are not kept
 // (`restore`), and of a group's plain shells only one comes back
-// (`oneShell`). A window switched to another host keeps its tabs and
-// saves them under that host from then on.
-const layoutKey = () => `console-layout-${host}`;
+// (`oneShell`).
+const layoutKey = () => `console-layout-${homeHost}`;
 
 function serialize(node) {
   if (node.tabs) {
@@ -4919,6 +5227,7 @@ function runAction(a, e) {
     case 'screen-next': if (!quick) invoke('window_screen', { step: 1 }).catch(err => toast(String(err), true)); break;
     case 'refresh': if (error) restart(); else poll(); break;
     case 'toggle-side': toggleSide(); break;
+    case 'toggle-left': toggleLeft(); break;
     case 'side-focus': if (sideKbd) leaveSide(); else enterSide(); break;
     case 'settings': invoke('open_window', { which: 'settings' }); break;
     case 'host-settings': hostSettings(); break;
@@ -4941,12 +5250,9 @@ function runAction(a, e) {
 async function init() {
   await startPage();
   setTitle(hostTitle());
-  topbar.append(hostButton, hostMark, el('div.spacer', { 'data-tauri-drag-region': true }),
-    el('button.keysbtn', { title: t('Settings'), onclick: () => invoke('open_window', { which: 'settings' }) }, icon('gear')));
   if (quick) { document.body.classList.add('quick'); setTitle(t('Quick terminal')); }
   // The system's look changed: the groups that follow it do too.
   dark.addEventListener('change', () => { for (const g of groups()) if (!g.theme || !g.previews) applyGroupTheme(g); });
-  await listen('console-host', ({ host: h }) => switchHost(h));
   // A notification of a tab clicked: the window is up (windows.rs
   // `bring_up`), the tab comes up in it.
   await listen('notice-clicked', ({ tab }) => { const x = terms.find(y => y.uid === tab); if (x) select(x); });
@@ -4954,7 +5260,8 @@ async function init() {
   await listen('activity-act', a => { const x = a && terms.find(y => y.uid === a.tab); if (x) activityAct(x, a.action, true); });
   invoke('activity_list').then(items => { activityAll = items || []; drawActivity(); }).catch(() => {});
   // The panel's ages move on with it.
-  setInterval(() => { reportActivity(); if (showing('activity')) renderSide(); }, 1000);
+  setInterval(() => { reportActivity(); if (leftOn() && leftTab === 'activity') renderLeft(); }, 1000);
+  setInterval(() => { if (!document.hidden) readDiff(); }, DIFF_EVERY);
   await listen('files-renamed', ({ source, from, to }) => previewsRenamed(source, from, to));
   // A theme file written or deleted (the settings window, an editor):
   // the colours read again, the terminals redrawn.
@@ -4977,7 +5284,11 @@ async function init() {
   // No narrower than the Usage card's title (the interval and its
   // buttons) on one line, the Files tab's buttons, and the processes'
   // columns with their last one's head.
-  resizableWidth(sideEl, 'console-side-width', 280, 640, { collapse: setSideHidden, collapsed: () => sideHidden });
+  resizableWidth(sideEl, 'console-side-width', 280, 640, { collapse: setSideHidden, collapsed: () => sideHidden, edge: 'left' });
+  resizableWidth(leftCol, 'console-left-width', 180, 420, { collapse: setLeftHidden, collapsed: () => leftHidden });
+  leftBody.tabIndex = -1;
+  leftEl.classList.toggle('collapsed', leftHidden);
+  watchLeft();
   // The window's keys (`keys.js`): what the terminal did not take.
   // The letters' size is the window's too, so it works from the column.
   document.addEventListener('keydown', e => {
@@ -5004,7 +5315,7 @@ async function init() {
   watchSideHold();
   sideEl.addEventListener('keydown', sideKeys);
   sideEl.addEventListener('focusout', e => { if (sideKbd && !(e.relatedTarget && sideEl.contains(e.relatedTarget)) && e.relatedTarget) leaveSide(false); });
-  sideEl.addEventListener('mousedown', () => { if (sideKbd) { sideKbd = false; sideEl.classList.remove('kbd'); for (const r of sideBody.querySelectorAll('.kbd')) r.classList.remove('kbd'); sidePeek = false; sideBack = null; } });
+  sideEl.addEventListener('mousedown', () => { if (sideKbd) { sideKbd = false; sideEl.classList.remove('kbd'); for (const r of sideBody.querySelectorAll('.kbd')) r.classList.remove('kbd'); sidePeek = false; } });
   watchState(applyTerminalSettings);
   watchState(watchStored);
   watchState(watchMaster);
@@ -5039,6 +5350,7 @@ async function init() {
   }
   renderLayout();
   renderSide();
+  renderLeft();
   pageReady();
   if (!quick) start();
   // Whatever a page before this one left in the window goes first, and

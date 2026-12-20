@@ -172,6 +172,17 @@
     checkpoints: dir({ 'run-42.pt': { size: 48234496, modified: T0 } }),
     Makefile: file(MAKEFILE), 'README.md': file(README), 'train.py': file(TRAIN),
   });
+  const GIT_DIFFS = {
+    'unstaged train.py': 'diff --git a/train.py b/train.py\nindex 1a2b3c4..5d6e7f8 100644\n--- a/train.py\n+++ b/train.py\n@@ -10,11 +10,13 @@ def main():\n     parser = argparse.ArgumentParser()\n-    parser.add_argument("--epochs", type=int, default=3)\n+    parser.add_argument("--epochs", type=int, default=5)\n+    parser.add_argument("--lr", type=float, default=3e-4)\n     args = parser.parse_args()\n-    model = Model()\n+    model = Model(lr=args.lr)\n     for epoch in range(1, args.epochs + 1):\n         started = time.time()\n         loss, acc = model.fit(batches("data/train"))\n+        log.info("epoch %d done", epoch)\n         print(f"epoch {epoch}/{args.epochs}  loss {loss:.3f}  acc {acc:.3f}  {time.time() - started:.0f}s")\n',
+    'staged src/data.py': 'diff --git a/src/data.py b/src/data.py\nindex 2b3c4d5..6e7f8a9 100644\n--- a/src/data.py\n+++ b/src/data.py\n@@ -1,8 +1,10 @@\n from pathlib import Path\n \n \n-def batches(root, size=64):\n+def batches(root, size=64, shuffle=False):\n     """The files under `root`, `size` at a time."""\n     files = sorted(Path(root).glob("*.pt"))\n+    if shuffle:\n+        random.shuffle(files)\n     for i in range(0, len(files), size):\n',
+    'unstaged docs/report.md': 'diff --git a/docs/report.md b/docs/report.md\nindex 3c4d5e6..7f8a9b0 100644\n--- a/docs/report.md\n+++ b/docs/report.md\n@@ -1,3 +1,9 @@\n # Report\n \n See [the run](../README.md).\n+\n+## Run 42\n+\n+Three epochs, 0.936 accuracy at the end.\n+\n+Next: five epochs with a lower rate.\n',
+    'untracked notes.txt': 'diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+try lr 1e-4\n+ask about the second GPU\n',
+  };
+  const GIT_LOG = [
+    { hash: '4f2a9c1e0d7b6a5c4e3f2a1b0c9d8e7f6a5b4c3d', short: '4f2a9c1', author: 'you', time: Math.floor(T0) - 3600, refs: 'HEAD -> main', subject: 'Save a checkpoint every epoch' },
+    { hash: '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b', short: '9b8a7c6', author: 'you', time: Math.floor(T0) - 86400, refs: '', subject: 'Read the data in batches' },
+    { hash: '1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d', short: '1c2d3e4', author: 'bob', time: Math.floor(T0) - 3 * 86400, refs: 'origin/main', subject: 'Add the model and the training loop' },
+  ];
   const fs = {
     host: dir({
       home: dir({ [USER]: dir({ notes: dir({ 'todo.md': file(TODO) }), project: project(), 'figure.png': { size: 0, modified: T0, picture: true }, '.bashrc': file('export EDITOR=vim\nalias ll="ls -l"\n') }) }),
@@ -676,7 +687,18 @@
 
     console_snapshot: ({ host, parts }) => reading(host, parts),
     console_tree: () => ({ rows: [] }),
-    console_switch: ({ host }, label) => { setTimeout(() => emitTo(label, 'console-host', { host }), 30); },
+    // The project folder on a host is a git tree: what changed in it,
+    // its diffs and its commits, the same whatever is done in the demo.
+    git_status: ({ dir }) => {
+      const root = `/home/${USER}/project`;
+      if (!dir || !(dir === root || dir.startsWith(root + '/'))) throw 'Not a git repository.';
+      return { root, branch: 'main', head: '4f2a9c1e0', upstream: 'origin/main', ahead: 2, behind: 0, cut: false,
+        staged: [{ path: 'src/data.py', orig: null, code: 'M', added: 3, deleted: 1 }],
+        changes: [{ path: 'train.py', orig: null, code: 'M', added: 4, deleted: 2 }, { path: 'docs/report.md', orig: null, code: 'M', added: 6, deleted: 0 }, { path: 'notes.txt', orig: null, code: '?', added: null, deleted: null }] };
+    },
+    git_diff: ({ path, which }) => ({ cut: false, text: GIT_DIFFS[`${which} ${path}`] || '' }),
+    git_log: () => GIT_LOG,
+    git_show: ({ commit }) => ({ cut: false, text: `commit ${commit}\nAuthor: ${USER} <${USER}@example.invalid>\nDate:   Wed Nov 26 11:05:00 2026 +0100\n\n    ${(GIT_LOG.find(c => c.hash === commit) || GIT_LOG[0]).subject}\n\n${GIT_DIFFS['unstaged train.py']}` }),
     console_forwards: ({ host }) => forwards[host] || [],
     console_forward: ({ host, direction, local, remote }) => {
       const f = { direction, local: local ?? Math.floor(rnd(49152, 65000)), remote: remote ?? Math.floor(rnd(32768, 60000)) };

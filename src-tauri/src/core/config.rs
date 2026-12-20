@@ -83,9 +83,18 @@ pub const RELAUNCH_ENV: &str = "SHELLDER_RELAUNCH";
 /// SHELLDER_UPDATE_API points the updater at a local release JSON.
 pub fn get() -> &'static Config {
     CONFIG.get_or_init(|| {
-        let home = env::var_os("HOME")
+        let user_home = env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/"));
+        // An iPhone app's HOME is its container, whose top a device does
+        // not let the app write in (the simulator does): `~`, and so
+        // `~/.ssh` with its keys, is the container's Library there, which
+        // nothing shows (Documents is what the Files app may be given).
+        let home = if cfg!(target_os = "ios") {
+            user_home.join("Library")
+        } else {
+            user_home.clone()
+        };
         let ssh_dir = home.join(".ssh");
         let (ssh_config_file, config_overridden) = match env::var_os("SHELLDER_SSH_CONFIG") {
             Some(p) => (PathBuf::from(p), true),
@@ -94,7 +103,7 @@ pub fn get() -> &'static Config {
         let state_dir_overridden = env::var_os("SHELLDER_STATE_DIR").is_some();
         let state_dir = env::var_os("SHELLDER_STATE_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|| default_state_dir(&home));
+            .unwrap_or_else(|| default_state_dir(&user_home));
         let self_path = env::current_exe()
             .ok()
             .and_then(|p| p.canonicalize().ok())
@@ -156,7 +165,9 @@ pub fn uuid(id: &[u8; 16]) -> String {
 }
 
 fn default_state_dir(home: &Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
+    // An iPhone app's home is its own container, with a Library as a
+    // Mac's.
+    if cfg!(target_vendor = "apple") {
         home.join("Library/Application Support").join(APP)
     } else {
         env::var_os("XDG_STATE_HOME")

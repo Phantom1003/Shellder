@@ -28,15 +28,16 @@
 //! before anything else, and the page opens the tab as a plain shell.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Write};
-use std::process::{ChildStdin, Command, Stdio};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use super::super::prompt::{Origin, PromptHandler};
 use super::super::tmuxcc::{self, Event, Parser};
-use super::super::{log, shellint, ssh};
+use super::super::{log, platform, shellint, ssh};
+use super::channel::Chan;
 use super::{login_shell, Terminal};
 
 /// The tmux server the kept shells are on, by its socket's name.
@@ -124,7 +125,8 @@ enum Want {
 
 /// The client's way in, and what is known of its session.
 pub(super) struct Control {
-    stdin: Option<ChildStdin>,
+    /// The client's stdin: a pipe to its process, or its channel.
+    stdin: Option<Box<dyn Write + Send>>,
     /// The commands sent and not answered yet, in their order: tmux
     /// answers in that order.
     wants: VecDeque<Want>,
@@ -249,77 +251,111 @@ impl Terminal {
             return Err("this is no name for a shell".into());
         }
         let local = ssh::is_local(host);
-        let mut cmd = if local {
-            // The shell integration's setup script starts the shell, as
-            // in a plain terminal; its directory is tmux's to set.
-            let shell = if integration {
-                match shellint::local_setup() {
-                    Ok((dir, script)) => Some(format!(
-                        "env SHELLDER_SI_DIR={} SHELLDER_SI_KEEP=1 /bin/sh {}",
-                        quoted(&dir.to_string_lossy()),
-                        quoted(&script.to_string_lossy())
-                    )),
-                    Err(e) => {
-                        log::warn(format!("shell integration not set up: {e}"));
-                        None
-                    }
-                }
-            } else {
-                None
-            };
-            let dir = dir.filter(|d| std::path::Path::new(d).is_dir());
-            // Through the login shell, for its PATH: an app started from
-            // the Finder has none that finds a tmux of Homebrew's.
-            let mut c = Command::new(login_shell());
-            c.arg("-l")
-                .args(["-c", &client_command(socket, name, shell.as_deref(), dir)]);
-            if let Some(home) = std::env::var_os("HOME") {
-                c.current_dir(home);
-            }
-            if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
-                c.env("LANG", "en_US.UTF-8");
-            }
-            c
-        } else {
-            let shell = match (integration, dir) {
-                (true, dir) => Some(shellint::remote_command(dir)),
-                (false, Some(d)) => Some(shellint::plain_command(d)),
-                (false, None) => None,
-            };
-            ssh::Client::new(host)
-                .log_level("ERROR")
-                .options(["-T"])
-                .remote([client_command(socket, name, shell.as_deref(), None)])
-                .command()
-        };
-        cmd.env("TERM", "xterm-256color")
-            .env("COLORTERM", "truecolor")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let (mut child, asking) = if local {
-            let child = cmd.spawn().map_err(|e| {
-                format!("cannot start {}: {e}", cmd.get_program().to_string_lossy())
-            })?;
-            (child, None)
-        } else {
-            let (child, asking) = ssh::spawn_asking(cmd, host, Origin::Terminal, handler)?;
-            (child, Some(asking))
-        };
-        let pid = child.id();
-        let what = if local { "shell" } else { "ssh" };
-        log::info(format!(
-            "{host}: terminal opened for the kept shell {name} ({what} pid {pid})"
-        ));
         let tail = Arc::new(Mutex::new(ssh::Tail::default()));
-        if let Some(err) = child.stderr.take() {
-            ssh::line_pipe(host.to_string(), err, Some(tail.clone()), None);
-        }
-        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("no pipes to the shell".into());
+        let (mut client, stdin, stdout, asking, chan) = if !local && platform::embedded_ssh() {
+            // A channel of the host's connection, without a pty, as
+            // `ssh -T` is.
+            let chan = Chan::start(
+                host,
+                Some(client_command(
+                    socket,
+                    name,
+                    remote_shell(integration, dir).as_deref(),
+                    None,
+                )),
+                false,
+                cols,
+                rows,
+                handler,
+            );
+            log::info(format!(
+                "{host}: terminal opened for the kept shell {name} (in process)"
+            ));
+            let stdin: Box<dyn Write + Send> = Box::new(chan.writer());
+            let stdout: Box<dyn Read + Send> = Box::new(chan.reader());
+            (
+                Client::Channel(chan.clone()),
+                stdin,
+                stdout,
+                None,
+                Some(chan),
+            )
+        } else {
+            let mut cmd = if local {
+                // The shell integration's setup script starts the shell, as
+                // in a plain terminal; its directory is tmux's to set.
+                let shell = if integration {
+                    match shellint::local_setup() {
+                        Ok((dir, script)) => Some(format!(
+                            "env SHELLDER_SI_DIR={} SHELLDER_SI_KEEP=1 /bin/sh {}",
+                            quoted(&dir.to_string_lossy()),
+                            quoted(&script.to_string_lossy())
+                        )),
+                        Err(e) => {
+                            log::warn(format!("shell integration not set up: {e}"));
+                            None
+                        }
+                    }
+                } else {
+                    None
+                };
+                let dir = dir.filter(|d| std::path::Path::new(d).is_dir());
+                // Through the login shell, for its PATH: an app started from
+                // the Finder has none that finds a tmux of Homebrew's.
+                let mut c = Command::new(login_shell());
+                c.arg("-l")
+                    .args(["-c", &client_command(socket, name, shell.as_deref(), dir)]);
+                if let Some(home) = std::env::var_os("HOME") {
+                    c.current_dir(home);
+                }
+                if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
+                    c.env("LANG", "en_US.UTF-8");
+                }
+                c
+            } else {
+                ssh::Client::new(host)
+                    .log_level("ERROR")
+                    .options(["-T"])
+                    .remote([client_command(
+                        socket,
+                        name,
+                        remote_shell(integration, dir).as_deref(),
+                        None,
+                    )])
+                    .command()
+            };
+            cmd.env("TERM", "xterm-256color")
+                .env("COLORTERM", "truecolor")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            let (mut child, asking) = if local {
+                let child = cmd.spawn().map_err(|e| {
+                    format!("cannot start {}: {e}", cmd.get_program().to_string_lossy())
+                })?;
+                (child, None)
+            } else {
+                let (child, asking) = ssh::spawn_asking(cmd, host, Origin::Terminal, handler)?;
+                (child, Some(asking))
+            };
+            let what = if local { "shell" } else { "ssh" };
+            log::info(format!(
+                "{host}: terminal opened for the kept shell {name} ({what} pid {})",
+                child.id()
+            ));
+            if let Some(err) = child.stderr.take() {
+                ssh::line_pipe(host.to_string(), err, Some(tail.clone()), None);
+            }
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("no pipes to the shell".into());
+            };
+            let stdin: Box<dyn Write + Send> = Box::new(stdin);
+            let stdout: Box<dyn Read + Send> = Box::new(stdout);
+            (Client::Process(child), stdin, stdout, asking, None)
         };
+        let pid = client.pid();
         let control = Arc::new(Mutex::new(Control {
             stdin: Some(stdin),
             wants: VecDeque::new(),
@@ -450,33 +486,19 @@ impl Terminal {
                     on_output(&out);
                 }
                 hang_up(&ctl);
-                let code = loop {
-                    {
-                        let mut gone = flag.lock().unwrap_or_else(|e| e.into_inner());
-                        let reaped = match child.try_wait() {
-                            Ok(Some(s)) => Some(s.code().unwrap_or(-1)),
-                            Ok(None) => None,
-                            Err(_) => Some(-1),
-                        };
-                        if let Some(code) = reaped {
-                            *gone = true;
-                            break code;
-                        }
-                    }
-                    thread::sleep(Duration::from_millis(20));
-                };
+                let (code, why) = client.reap(&flag);
                 // ssh's last words (why it could not log in, why the
                 // connection went) are on no screen here: said in the
                 // terminal.
                 if code != 0 && code != NO_TMUX {
                     // The stderr reader may be a moment behind the exit.
                     thread::sleep(Duration::from_millis(50));
-                    let said = tail.lock().ok().and_then(|t| t.last_line());
+                    let said = why.or_else(|| tail.lock().ok().and_then(|t| t.last_line()));
                     if let Some(said) = said {
                         on_output(format!("\r\n\x1b[31m{said}\x1b[0m\r\n").as_bytes());
                     }
                 }
-                log::info(format!("{h}: terminal closed ({what} exited rc={code})"));
+                log::info(format!("{h}: terminal closed (client exited rc={code})"));
                 on_exit(code);
             })
             .map_err(|e| e.to_string())?;
@@ -485,9 +507,64 @@ impl Terminal {
             pid,
             screen: None,
             control: Some(control),
+            channel: chan,
             _asking: asking,
             gone,
         })
+    }
+}
+
+/// What the session's window runs on a host when it is made: the shell
+/// integration's setup, the shell in its directory, or the login shell.
+fn remote_shell(integration: bool, dir: Option<&str>) -> Option<String> {
+    match (integration, dir) {
+        (true, dir) => Some(shellint::remote_command(dir)),
+        (false, Some(d)) => Some(shellint::plain_command(d)),
+        (false, None) => None,
+    }
+}
+
+/// The session's client: a process (tmux here, or ssh), or a channel of
+/// the host's connection.
+enum Client {
+    Process(Child),
+    Channel(Arc<Chan>),
+}
+
+impl Client {
+    fn pid(&self) -> u32 {
+        match self {
+            Client::Process(c) => c.id(),
+            Client::Channel(_) => 0,
+        }
+    }
+
+    /// Once its output has ended: its exit status, reaped under `gone`
+    /// (see `Terminal::gone`), and for a channel that never opened, why.
+    fn reap(&mut self, gone: &Mutex<bool>) -> (i32, Option<String>) {
+        let child = match self {
+            Client::Process(c) => c,
+            Client::Channel(chan) => {
+                let r = chan.finish();
+                *gone.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                return r;
+            }
+        };
+        loop {
+            {
+                let mut gone = gone.lock().unwrap_or_else(|e| e.into_inner());
+                let reaped = match child.try_wait() {
+                    Ok(Some(s)) => Some(s.code().unwrap_or(-1)),
+                    Ok(None) => None,
+                    Err(_) => Some(-1),
+                };
+                if let Some(code) = reaped {
+                    *gone = true;
+                    return (code, None);
+                }
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 

@@ -22,11 +22,15 @@ use std::thread;
 use std::time::Duration;
 
 use super::log;
+use super::platform;
 use super::prompt::{Origin, PromptHandler};
 use super::pty::Pty;
 use super::{shellint, ssh};
 
+mod channel;
 pub mod kept;
+
+use channel::Chan;
 
 /// What a terminal runs: a command (a `tmux attach`, a `docker exec`), or
 /// the account's shell, in `dir` when given, with the shell integration
@@ -49,6 +53,9 @@ pub struct Terminal {
     /// A kept shell's client (`kept`): no screen, tmux's control mode
     /// on pipes.
     control: Option<Arc<Mutex<kept::Control>>>,
+    /// Where ssh is in this process: the channel the program runs in,
+    /// which `pid` is not (it is 0 then).
+    channel: Option<Arc<Chan>>,
     /// The controlling terminal's slave side, held for the process's
     /// lifetime (see `pty`); none for a shell on this machine, whose
     /// controlling terminal is the screen.
@@ -140,9 +147,6 @@ impl Terminal {
         mut on_output: impl FnMut(&[u8]) + Send + 'static,
         on_exit: impl FnOnce(i32) + Send + 'static,
     ) -> Result<Terminal, String> {
-        let screen = Pty::open()?;
-        let size = winsize(cols, rows);
-        unsafe { libc::ioctl(screen.master.as_raw_fd(), libc::TIOCSWINSZ, &size) };
         let local = ssh::is_local(host);
         // What ssh runs on the host: the command, the shell integration's
         // setup with the shell in it, or the plain shell in its directory
@@ -160,6 +164,14 @@ impl Terminal {
             } => Some(shellint::plain_command(d)),
             Launch::Shell { dir: None, .. } => None,
         };
+        if !local && platform::embedded_ssh() {
+            return Ok(Self::on_channel(
+                host, launch, command, cols, rows, handler, on_output, on_exit,
+            ));
+        }
+        let screen = Pty::open()?;
+        let size = winsize(cols, rows);
+        unsafe { libc::ioctl(screen.master.as_raw_fd(), libc::TIOCSWINSZ, &size) };
         let command = command.as_deref();
         let mut cmd = if local {
             // The login shell, as a terminal application starts it: `-l`
@@ -315,15 +327,78 @@ impl Terminal {
             pid,
             screen: Some(screen),
             control: None,
+            channel: None,
             _asking: asking,
             gone,
         })
+    }
+
+    /// `open` where ssh is in this process: the program in a channel of
+    /// the host's connection (see `channel`).
+    #[allow(clippy::too_many_arguments)]
+    fn on_channel(
+        host: &str,
+        launch: Launch<'_>,
+        command: Option<String>,
+        cols: u16,
+        rows: u16,
+        handler: Arc<dyn PromptHandler>,
+        mut on_output: impl FnMut(&[u8]) + Send + 'static,
+        on_exit: impl FnOnce(i32) + Send + 'static,
+    ) -> Terminal {
+        log::info(format!(
+            "{host}: terminal opened for {} (in process)",
+            match launch {
+                Launch::Command(c) => format!("`{c}`"),
+                Launch::Shell { .. } => "the shell".into(),
+            }
+        ));
+        let chan = Chan::start(host, command, true, cols, rows, handler);
+        let gone = Arc::new(Mutex::new(false));
+        let flag = gone.clone();
+        let reading = chan.clone();
+        let h = host.to_string();
+        let spawned = thread::Builder::new()
+            .name(format!("term-{host}"))
+            .spawn(move || {
+                let mut r = reading.reader();
+                let mut buf = [0u8; 16384];
+                loop {
+                    match r.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => on_output(&buf[..n]),
+                    }
+                }
+                let (code, why) = reading.finish();
+                if let Some(why) = why {
+                    on_output(format!("\x1b[31m{why}\x1b[0m\r\n").as_bytes());
+                }
+                *flag.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                log::info(format!("{h}: terminal closed (channel ended rc={code})"));
+                on_exit(code);
+            });
+        if let Err(e) = spawned {
+            log::error(format!("{host}: no thread for the terminal: {e}"));
+            chan.close();
+        }
+        Terminal {
+            host: host.to_string(),
+            pid: 0,
+            screen: None,
+            control: None,
+            channel: Some(chan),
+            _asking: None,
+            gone,
+        }
     }
 
     /// Keys typed in the window.
     pub fn write(&self, bytes: &[u8]) -> std::io::Result<()> {
         if let Some(control) = &self.control {
             return kept::write(control, bytes);
+        }
+        if let Some(chan) = &self.channel {
+            return chan.write(bytes);
         }
         let Some(screen) = &self.screen else {
             return Ok(());
@@ -335,6 +410,10 @@ impl Terminal {
     pub fn resize(&self, cols: u16, rows: u16) {
         if let Some(control) = &self.control {
             kept::resize(control, cols, rows);
+            return;
+        }
+        if let Some(chan) = &self.channel {
+            chan.resize(cols, rows);
             return;
         }
         let Some(screen) = &self.screen else {
@@ -375,6 +454,10 @@ impl Terminal {
     pub fn close(&self) {
         if let Some(control) = &self.control {
             kept::hang_up(control);
+        }
+        if let Some(chan) = &self.channel {
+            chan.close();
+            return;
         }
         let gone = self.gone.lock().unwrap_or_else(|e| e.into_inner());
         if !*gone {

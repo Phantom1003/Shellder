@@ -496,20 +496,48 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .menu .note { padding: 3px 8px; color: var(--secondary); font-size: 11px; white-space: normal; max-width: 360px; }
 
 /* console window */
-/* A bar across the top of the window, the same whichever way the column
-   is: the host menu at its left (after the traffic lights on macOS), the
-   rest drags the window. Under it, left to right: the strip of the
-   column's tabs, the column, the terminals. */
-.console .topbar { position: absolute; top: 0; left: 0; right: 0; height: 34px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--bg-bar); border-bottom: 1px solid var(--border); overflow: hidden; }
-html.mac .console .topbar { padding-left: 78px; }
-.console .hostpick { background: none; padding: 2px 4px 2px 7px; gap: 3px; font-size: 12px; font-weight: 500; color: var(--text); flex: 0 1 auto; min-width: 36px; max-width: 240px; }
-.console .hostpick .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.console .hostpick .icon { width: 12px; height: 12px; color: var(--secondary); }
-.console .hostpick:hover { background: var(--bg-chip); }
-/* The keyboard button at the top right opens the keys panel. */
-.console .keysbtn { background: none; padding: 3px 5px; flex: none; color: var(--secondary); }
-.console .keysbtn:hover { color: var(--text); background: var(--bg-chip); }
-.console .keysbtn .icon { width: 16px; height: 16px; }
+/* Left to right: the left side bar (the strip under the traffic lights,
+   its buttons down the edge, the Activity or the Targets panel), the
+   terminals, the right side bar (its head: the host and a button per
+   panel). The strip, the head and every tab bar are one height, so that
+   the window's top is one line. */
+.console .left { display: flex; flex-direction: column; flex: none; min-height: 0; background: var(--bg-sidebar); border-right: 1px solid var(--border); }
+.console .left .lights { height: 34px; box-sizing: border-box; flex: none; background: var(--bg-bar); border-bottom: 1px solid var(--border); }
+.console .leftbody { flex: 1; min-height: 0; display: flex; }
+.console .left .tabstrip .spacer { flex: 1; }
+.console .lcol { position: relative; width: 240px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: none; }
+.console .lcol .scroll { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; min-height: 0; outline: none; }
+.console .left.collapsed .lcol { display: none; }
+.console .left.kbd .lcol { box-shadow: inset 0 0 0 1px var(--accent); }
+.console .left .tabstrip { border-right: 1px solid var(--border); }
+.console .left.collapsed .tabstrip { border-right: none; }
+.console .tabstrip .tab.marked .dot { display: block; }
+.console .tabstrip .tab.marked.red .dot { background: var(--red); }
+.console .tabstrip .tab.marked.yellow .dot { background: var(--yellow); }
+.console .left .note { padding: 8px 12px; color: var(--secondary); font-size: 11px; }
+/* A panel's head in the left side bar: its name, a button at its right. */
+.console .lhead { display: flex; align-items: center; gap: 4px; min-height: 30px; box-sizing: border-box; padding: 4px 6px 2px 12px; font-size: 11px; font-weight: 600; color: var(--secondary); }
+.console .lhead > span { flex: 1; }
+.console .rowbtn { background: none; padding: 3px; flex: none; color: var(--secondary); border-radius: 5px; line-height: 0; }
+.console .rowbtn:hover { background: var(--bg-chip-pressed); color: var(--text); }
+.console .rowbtn .icon { width: 14px; height: 14px; }
+/* The Targets panel: this machine and the hosts, a row each. */
+.console .tlist { padding: 0 6px 10px; }
+.console .trow { display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; border-radius: 6px; cursor: default; }
+.console .trow:hover { background: var(--bg-chip); }
+.console .trow.kbd { box-shadow: inset 0 0 0 2px var(--accent); }
+.console .trow > .icon { width: 14px; height: 14px; flex: none; color: var(--secondary); margin: 0 -2px; }
+.console .trow .dot { width: 8px; height: 8px; }
+.console .trow .text { flex: 1 1 auto; min-width: 0; }
+.console .trow .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .trow.current .name { font-weight: 600; }
+.console .trow .sub { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .trow .sub.bad { color: var(--red); }
+.console .trow .rowbtn .icon { width: 13px; height: 13px; }
+.console .trow .rowbtn.lock:not(.on) { visibility: hidden; }
+.console .trow:hover .rowbtn, .console .trow .rowbtn:focus-visible { visibility: visible; }
+.console .trow .rowbtn.lock.on { color: var(--accent); }
+.console .trow .rowbtn.add { color: var(--text); }
 /* The Activity button: a dot at its picture's corner while a tab waits,
    in any window, ringed in the bar's colour so that it stands off the
    picture's line; and its list, a popup of rows, each a tab. */
@@ -548,7 +576,6 @@ html.mac .console .topbar { padding-left: 78px; }
 .console .tabstrip .tab .dot { display: none; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 1.5px var(--bg); }
 .console .tabstrip .tab.waiting .dot { display: block; }
 .console .tabstrip .tab.active .dot { box-shadow: 0 0 0 1.5px var(--bg-chip); }
-.console .tabstrip .apart { flex: none; width: 18px; height: 1px; background: var(--border); margin: 2px 0; }
 @keyframes activity-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .alist .arow.working > .icon { animation: none; } }
 .menu.keys { min-width: 460px; max-width: 560px; padding: 8px 6px; }
@@ -641,11 +668,11 @@ html.mac .consoleprefs .pages { padding-top: 40px; }
 .keys .krow .key .x { opacity: 0; }
 .keys .krow .key:hover .x { opacity: 1; }
 /* The quick terminal (console.js, `quick`) and a Console in its immersive mode (⌘⇧I): the terminals and nothing else. */
-body.console.quick .topbar, .console.quick .tabstrip, .console.quick .side, .console.quick .termtabs,
-body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive .termtabs { display: none; }
+body.console.quick .left, .console.quick .side, .console.quick .termtabs,
+body.console.immersive .termtabs, .console.immersive .left .lights, .console.immersive .left .tabstrip { display: none; }
+.console.immersive:not(.leftvisit) .left { display: none; }
 /* The immersive window's column comes out for a visit (⌘⇧L, `sidevisit`) and goes back with the keyboard. */
 .console.immersive:not(.sidevisit) .side { display: none; }
-.console.quick .console-split, .console.immersive .console-split { top: 0; }
 /* The host wheel (⌘⇧ held, ⌘⇧↑ ⌘⇧↓): the hosts round a centre over the dimmed terminals, no ring drawn; the one marked lit by a soft beam of the accent from the centre, its state under its name; in the middle a ✕, in a red glow while nothing is marked. */
 .console .wheelback { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.4); animation: wheelback 0.14s ease-out; -webkit-font-smoothing: antialiased; }
 @keyframes wheelback { from { opacity: 0; } }
@@ -698,32 +725,6 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 @keyframes jumpframe { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 /* A column tab's head: the name and a + for what it can start. */
 .console .side .sect.tabhead { padding: 8px 8px 4px 12px; font-size: 12px; min-height: 28px; }
-/* The host menu: this machine, a row per host of the ssh config (its
-   dot, its state in words, the lock, the way to its page, its switch),
-   then the Host Settings window and the ssh config. The rows hold controls with
-   colours of their own, so the pointer greys a row and does not paint
-   it in the accent as a plain menu's item. */
-.menu.hosts { min-width: 320px; max-width: min(440px, calc(100vw - 16px)); }
-.menu.hosts .item .label { flex: 1; }
-.menu.hosts .item .icon { width: 13px; height: 13px; }
-.menu.hosts .item:hover { background: var(--bg-chip); color: inherit; }
-.menu.hosts .rows { max-height: 60vh; overflow-y: auto; }
-/* The switch keeps clear of the list's bar, which takes a press in the
-   edge's last pixels. */
-.menu.hosts .rows.scrolls .hostrow { padding-right: 16px; }
-.menu.hosts .hostrow { flex-flow: row nowrap; gap: 8px; padding: 5px 8px 5px 10px; }
-.menu.hosts .hostrow .text { flex: 1 1 auto; min-width: 0; }
-.menu.hosts .hostrow .name { display: flex; flex-flow: row nowrap; align-items: center; gap: 5px; font-weight: 500; white-space: nowrap; }
-.menu.hosts .hostrow .name span { overflow: hidden; text-overflow: ellipsis; }
-.menu.hosts .hostrow .name .icon { flex: none; color: var(--secondary); }
-.menu.hosts .hostrow .sub { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.menu.hosts .hostrow .sub.bad { color: var(--red); }
-.menu.hosts .hostrow .rowbtn { background: none; padding: 3px; flex: none; color: var(--secondary); border-radius: 5px; line-height: 0; }
-.menu.hosts .hostrow .rowbtn:hover { background: var(--bg-chip-pressed); color: var(--text); }
-.menu.hosts .hostrow .rowbtn.settings, .menu.hosts .hostrow .rowbtn.lock:not(.on) { visibility: hidden; }
-.menu.hosts .hostrow:hover .rowbtn, .menu.hosts .hostrow .rowbtn:focus-visible { visibility: visible; }
-.menu.hosts .hostrow .rowbtn.lock.on { color: var(--accent); }
-/* Beside the host's name in the bar: a host in trouble the menu has not shown yet. */
 /* The command palette (console.js `togglePalette`): a field and the
    rows that match, in the window's middle. */
 .menu.palette { max-width: calc(100vw - 24px); padding: 6px; }
@@ -739,18 +740,81 @@ body.console.immersive .topbar, .console.immersive .tabstrip, .console.immersive
 .menu.palette .prow .sub { flex: none; color: var(--secondary); font-size: 11.5px; }
 .menu.palette .prow .spacer { flex: 1 1 8px; }
 .menu.palette .prow .keyhint, .menu.palette .prow .kind { flex: none; color: var(--secondary); font-size: 11.5px; white-space: nowrap; }
-.menu.hosts .item .keyhint { margin-left: auto; padding-left: 16px; color: var(--secondary); font-size: 11.5px; }
-.console .hosttrouble { width: 7px; height: 7px; flex: none; }
-.console-split { position: absolute; top: 34px; left: 0; right: 0; bottom: 0; display: flex; }
+.console-split { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; }
 /* The strip: an icon per tab of the column, always there. */
 .console .tabstrip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; flex: none; border-right: 1px solid var(--border); background: var(--bg); }
 .console .tabstrip .tab { background: none; color: var(--secondary); width: 30px; height: 30px; padding: 0; justify-content: center; flex: none; }
 .console .tabstrip .tab .icon { width: 17px; height: 17px; }
 .console .tabstrip .tab:hover { color: var(--text); }
 .console .tabstrip .tab.active { background: var(--bg-chip); color: var(--text); }
-/* The column: folded away, it is gone, the strip stays. */
-.console .side { position: relative; width: 340px; flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--bg-sidebar); }
-.console .side.collapsed { display: none; }
+/* The right side bar: folded away, its buttons stay, down the window's
+   right edge. */
+.console .side { position: relative; width: 340px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--bg-sidebar); }
+.console .side.collapsed { width: auto !important; }
+.console .side.collapsed .scroll, .console .side.collapsed .sidehost { display: none; }
+.console .sidehead { height: 34px; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; background: var(--bg-bar); border-bottom: 1px solid var(--border); }
+.console .side.collapsed .sidehead { height: auto; flex-direction: column; padding: 4px; border-bottom: none; background: var(--bg); flex: 1; justify-content: flex-start; }
+.console .sidehost { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
+.console .sidehost .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .sidehost .icon { width: 14px; height: 14px; color: var(--secondary); flex: none; }
+.console .sidehost .dot { width: 8px; height: 8px; }
+.console .sidetabs { display: flex; gap: 1px; flex: none; }
+.console .side.collapsed .sidetabs { flex-direction: column; gap: 4px; }
+.console .sidetabs .tab { background: none; color: var(--secondary); width: 28px; height: 26px; padding: 0; justify-content: center; flex: none; }
+.console .side.collapsed .sidetabs .tab { width: 30px; height: 30px; }
+.console .sidetabs .tab .icon { width: 16px; height: 16px; }
+.console .sidetabs .tab:hover { color: var(--text); }
+.console .sidetabs .tab.active { background: var(--bg-chip); color: var(--text); }
+.col-handle.left { left: -3px; right: auto; }
+/* The Diff panel: the branch, Changes and History, a row per file or commit. */
+.console .dpanel { padding-bottom: 10px; }
+.console .dpanel .dhead { display: flex; align-items: center; gap: 6px; padding: 8px 6px 4px 12px; font-size: 12px; min-width: 0; }
+.console .dpanel .dhead > .icon { width: 14px; height: 14px; color: var(--secondary); flex: none; }
+.console .dpanel .dbranch { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.console .dpanel .dab { color: var(--secondary); font-size: 11px; flex: none; }
+.console .dpanel .dhead .dpath { flex: 0 1 auto; color: var(--secondary); font-size: 11px; }
+.console .dpanel .seg { display: flex; margin: 4px 10px 6px; padding: 2px; border-radius: 7px; background: var(--bg-chip); }
+.console .dpanel .seg button { flex: 1; background: none; justify-content: center; padding: 3px 0; font-size: 12px; color: var(--secondary); border-radius: 5px; }
+.console .dpanel .seg button.on { background: var(--bg); color: var(--text); box-shadow: 0 0 0 0.5px var(--border), 0 1px 2px rgba(0,0,0,0.08); }
+.console .dpanel .seg .n, .console .dpanel .sect .n { margin-left: 5px; font-weight: 400; font-size: 10.5px; color: var(--secondary); }
+.console .dpanel .drow { display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; padding: 3px 10px 3px 12px; font-size: 12px; cursor: default; }
+.console .dpanel .drow:hover { background: var(--bg-chip); }
+.console .dpanel .drow.kbd { box-shadow: inset 0 0 0 2px var(--accent); }
+.console .dpanel .dcode { width: 12px; flex: none; text-align: center; font: 600 11px var(--mono); color: var(--secondary); }
+.console .dpanel .dcode.cM, .console .dpanel .dcode.cT { color: var(--orange); }
+.console .dpanel .dcode.cA { color: var(--green); }
+.console .dpanel .dcode.cD, .console .dpanel .dcode.cU { color: var(--red); }
+.console .dpanel .dcode.cR, .console .dpanel .dcode.cC { color: var(--accent); }
+.console .dpanel .dpath { flex: 1 1 auto; min-width: 0; font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .dpanel .ddir { color: var(--secondary); }
+.console .dpanel .dcount, .console .diffview .dcount { flex: none; font: 11px var(--mono); }
+.console .dpanel .add, .console .diffview .add { color: var(--green); }
+.console .dpanel .del, .console .diffview .del { color: var(--red); }
+.console .dpanel .drow.commit { align-items: flex-start; padding: 5px 10px 5px 12px; }
+.console .dpanel .drow .what { flex: 1 1 auto; min-width: 0; }
+.console .dpanel .drow .subject { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .dpanel .drow .where { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .dpanel .drefs { font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-right: 5px; }
+/* The diff tab: a bar per file, its hunks' lines with their numbers. */
+.console .diffview .top .caption { font: 11px var(--mono); }
+.console .diffview .top > .icon { width: 13px; height: 13px; color: var(--secondary); }
+.console .diffview .diffbody { font: 12px/1.5 var(--mono); user-select: text; -webkit-user-select: text; }
+.console .diffview pre.dmsg { margin: 0; padding: 10px 12px; font: inherit; white-space: pre-wrap; border-bottom: 1px solid var(--border); }
+.console .diffview .dfile { position: sticky; top: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12px; background: var(--bg-bar); border-bottom: 1px solid var(--border); }
+.console .diffview .dlines + .dfile, .console .diffview pre.dmsg + .dfile { border-top: 1px solid var(--border); }
+.console .diffview .dfile .dpath { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .diffview .dfile .dstate { color: var(--secondary); font-size: 11px; }
+.console .diffview .dfile .spacer { flex: 1; }
+.console .diffview .dlines { width: max-content; min-width: 100%; padding: 2px 0 8px; }
+.console .diffview .dline, .console .diffview .dhunk { display: flex; white-space: pre; }
+.console .diffview .dno { flex: none; width: 5ch; padding-right: 6px; text-align: right; color: var(--secondary); opacity: 0.7; user-select: none; -webkit-user-select: none; }
+.console .diffview .dtext { flex: 1 0 auto; padding: 0 16px 0 6px; }
+.console .diffview .dhunk { color: var(--secondary); background: var(--bg-chip); margin: 4px 0 2px; }
+.console .diffview .dline.add { background: rgba(46,160,67,0.16); }
+.console .diffview .dline.del { background: rgba(248,81,73,0.16); }
+.console .diffview .dline.add .dno, .console .diffview .dline.del .dno { opacity: 1; }
+.console .diffview .dline.eof .dtext { color: var(--secondary); font-style: italic; }
+.console .diffview .note { margin: 8px 12px; }
 .console .side .scroll { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 .side .note { padding: 8px 12px; color: var(--secondary); font-size: 11px; }
 .sect { display: flex; align-items: center; gap: 4px; padding: 6px 8px 3px 12px; font-size: 11px; font-weight: 600; color: var(--secondary); }

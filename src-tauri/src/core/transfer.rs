@@ -139,6 +139,22 @@ impl TransferRun {
                 self.watch(job.clone(), t, before, progress);
             }
         }
+        if super::platform::embedded_ssh() {
+            let me = self.clone();
+            let out = super::embedded::copy(
+                std::slice::from_ref(&job.source),
+                &job.from,
+                &job.destination,
+                &job.to,
+                resume,
+                &move || me.is_cancelled(),
+            );
+            self.inner
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .finished = true;
+            return out;
+        }
         let inner = self.inner.clone();
         let mut on_start = move |pid: u32| {
             let stop = {

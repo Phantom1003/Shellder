@@ -1,6 +1,6 @@
 # Terminal settings
 
-The terminals' settings are five pages of the [Settings window](settings.md), after the app's own two: *Terminal*, *Manners*, *Quick terminal*, *Theme* and *Keys*, picked from the page bar at the window's top. The settings button (the gear at the top bar's right) opens the window, and so does ⌘,. The settings are the app's: they are the same in every Console window, and a change reaches the terminals open now. The window opens on the page shown last.
+The terminals' settings are five pages of the [Settings window](settings.md), after the app's own two: *Terminal*, *Manners*, *Quick terminal*, *Theme* and *Keys*, picked from the page bar at the window's top. The settings button (the gear at the foot of the left side bar) opens the window, and so does ⌘,. The settings are the app's: they are the same in every Console window, and a change reaches the terminals open now. The window opens on the page shown last.
 
 {{#include figures/console-settings.html}}
 
@@ -23,7 +23,7 @@ How the terminals look.
 
 **Palettes.** Each of the two palette rows offers the window's own two colour sets (*Default*), the built-in palettes (Solarized, One, GitHub, Catppuccin, Gruvbox, Tokyo Night, Nord, Dracula) and your theme files. A group's [background button](console-tabs.md) picks between the two palettes chosen here. The *Theme* page chooses the same two palettes with a view of their colours.
 
-**Opacity.** The Console windows follow the slider as it moves: they are transparent windows, so the opacity reaches them all at once. The top bar, the side bar and the terminals take it alike, as Ghostty's `background-opacity` does.
+**Opacity.** The Console windows follow the slider as it moves: they are transparent windows, so the opacity reaches them all at once. The side bars, the tab bars and the terminals take it alike, as Ghostty's `background-opacity` does.
 
 **Background blur.** Off and five steps, a tick at each, sharp at the left end and blurred at the right. It is the window server's own blur of the backdrop, as Ghostty and iTerm2 have it, and it applies to a window that is see-through. It is off unless asked for, since a blur is redrawn with every frame and can make typing feel slow.
 
@@ -45,7 +45,7 @@ How the terminals behave.
 | *A command waits for input*, *A command failed*, *A command finished*, *The bell rings*, *A program sends its own* (under *Notifications*) | How each kind of event is told: *Notify*, *Notify without the sound* or *Do not notify* | *Notify* |
 | *A command is long after* (under *Notifications*) | How many seconds a command has run for its end to be told, and to be listed as ended in the Activity panel when it ended in a tab nobody was looking at | 10 |
 | *Shell integration* | Whether a shell started from the Console gets the shell integration | on |
-| *Keep shells in tmux* | Whether a new shell tab is a [kept shell](console-terminals.md#kept-shells) | off |
+| *Keep shells in tmux* | Whether a new shell tab is a [kept shell](console-terminals.md#kept-shells) | on |
 | *Draw with WebGL* | The terminals drawn with WebGL instead of the DOM renderer | off |
 
 The paste question, the terminal bell, the notifications and the shell integration are described in [The terminals](console-terminals.md).

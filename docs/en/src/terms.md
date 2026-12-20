@@ -12,7 +12,7 @@ Words that mean the same in every window.
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
 | **this machine** | 本机 | The computer Shellder runs on. The interface's own label for it is *Local*. | Local, this machine, here |
-| **host** | 主机 | A `Host` entry of the ssh config. Where a host is chosen (the host menu, the host wheel, the host picker), this machine counts as a host too, listed first as *Local*. |  |
+| **host** | 主机 | A `Host` entry of the ssh config. Where a host is chosen (the Targets panel, the host wheel, the host picker), this machine counts as a host too, listed first as *Local*. |  |
 | **master** | 主连接 | The `ssh -M` connection Shellder keeps open for a host. | master (left in English in the Chinese interface) |
 | **socket** | 套接字 | The master's control socket (`ControlPath`), which other ssh commands reuse. | socket (left in English) |
 | **credential** | 凭据 | A password, key passphrase or TOTP secret stored for a host. Prose says *credential*, not *secret*. | secret, credential; 密钥 for secret, key and host key alike |
@@ -27,7 +27,7 @@ Words that mean the same in every window.
 | **card** | 卡片 | A rounded box with a title that groups rows about one thing. | card |
 | **row** | 行 | One line of a card, a list or a table. |  |
 | **section** | 分区 | A titled part of a settings page or of a panel, its title the *section title*. | section, part, head, label |
-| **panel** | 面板 | A region of a window that shows one thing and can be put away: the Host Settings window's log panel, the Console side bar's panels. | tab, panel; 面板 also for tmux panes |
+| **panel** | 面板 | A region of a window that shows one thing and can be put away: the Host Settings window's log panel, the panels of the Console's side bars. | tab, panel; 面板 also for tmux panes |
 | **pane** | 窗格 | One of several equal views side by side: the Files window's two panes, a tmux pane. | pane; 栏, 面板 |
 | **copy** | 复制 | A file or folder carried from one machine to another, and the act. Also what ⌘C does. One word in Chinese: 复制. | copy, transfer; 拷贝, 拷, 复制, 传输 |
 | **duplicate** | 创建副本 | A second copy of a thing beside the first (a palette). | Duplicate; 复制 |
@@ -43,7 +43,7 @@ The host list on the left, the selected host's page on the right, the log panel 
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **Host Settings window** | 主机设置窗口 | The window with the host list and each host's page, titled *Host Settings*; opened from a Console's host menu, the app itself opening with a Console. | main window; 主窗口; the window's label is `main` in the code |
+| **Host Settings window** | 主机设置窗口 | The window with the host list and each host's page, titled *Host Settings*; opened from the Console's Targets panel, the app itself opening with a Console. | main window; 主窗口; the window's label is `main` in the code |
 | **host list** | 主机列表 | The left column: every host of the ssh config, one row each. | host list, the list; `sidebar` in the code |
 | **host row** | 主机行 | A host in the host list: its status dot, its name, its Connect switch, and the Console button while the pointer is on it. | the host's row, list entry |
 | **status dot** | 状态点 | The coloured dot that says how the host's connection is: grey off, yellow trying, green up, blue up and locked, cyan a master that is not Shellder's, red failed. | the dot |
@@ -95,27 +95,28 @@ The file tree is drawn in two places: in each pane of the Files window and in th
 
 ## The Console window
 
-A top bar, a side bar on the left that shows one panel at a time, and the tab area on the right. *Tab* is a word for the right side only.
+The left side bar (Activity, Targets, the Settings button), the tab area in the middle, and the right side bar, whose panels are the host of the tab with the keyboard. *Tab* is a word for the tab area only.
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
 | **Console** | 控制台 | A host's window of readings and terminals. | Console; 监控台, Console |
-| **top bar** | 顶栏 | The bar across the top of the window; its blank drags the window. | the bar, the top bar |
-| **host menu** | 主机菜单 | The host's name in the top bar: a menu of this machine and the hosts, a row each with its status dot, lock and Connect switch, that switches the window to another host. | the host's name, a menu; `hostpick` |
 | **command palette** | 命令面板 | The search field with a list under it that ⌘⇧P opens in a Console: the window's tabs, the panels, the hosts and every action, found by typing. |  |
-| **Activity panel** | 活动面板 | The first panel of the side bar, which belongs to no host: every terminal tab of every Console window, the watched ones (their ready bell on) first, then the ones that wait for you, are running, ended while not looked at or are idle, each an *activity row* (活动行) that brings its tab up. |  |
-| **Activity list** | 活动列表 | The activity rows of the Activity panel without the idle ones, in a menu that ⌘. opens in the quick terminal, which has no side bar. |  |
-| **settings button** | 设置按钮 | The gear at the top bar's right, which opens the Settings window. | the gear, the keyboard button; `keysbtn` |
-| **side bar** | 侧栏 | The left region, which shows one panel and can be folded away. | the column; 左栏, 侧栏, 左侧栏 |
-| **panel switcher** | 面板切换条 | The strip of icons down the window's left edge. | a strip of icons, the column's tabs; `tabstrip` |
-| **panel button** | 面板按钮 | An icon of the panel switcher: it shows its panel, and the shown panel's button folds the side bar. | tab; `.tabstrip .tab` |
+| **Activity panel** | 活动面板 | A panel of the left side bar, which belongs to no host: every terminal tab of every Console window, the watched ones (their ready bell on) first, then the ones that wait for you, are running, ended while not looked at or are idle, each an *activity row* (活动行) that brings its tab up. |  |
+| **Activity list** | 活动列表 | The activity rows of the Activity panel without the idle ones, in a menu that ⌘. opens in the quick terminal, which has no side bars. |  |
+| **left side bar** | 左侧栏 | The region at the window's left: its panel switcher under the traffic lights and one panel, the Activity panel or the Targets panel; it folds away (⌘B), the switcher staying. | the side bar, the column; 左栏, 侧栏 |
+| **Targets panel** | 目标面板 | The left side bar's list of this machine and the hosts, a row each with its status dot, lock and + (a new session there, as a click on the row); its context menu reconnects, disconnects and opens the host's page. The button at its top right opens the Host Settings window. | the host menu; 主机菜单 |
+| **settings button** | 设置按钮 | The gear at the foot of the left side bar's panel switcher, which opens the Settings window. | the gear in the top bar; `keysbtn` |
+| **right side bar** | 右侧栏 | The region at the window's right: the host of the tab with the keyboard, its panel buttons, and one panel of that host; it folds away (⌘⇧S), the buttons staying. | the column, the side bar |
+| **panel switcher** | 面板切换条 | The left side bar's strip of icons, and the right side bar's row of them beside the host's name. | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
+| **panel button** | 面板按钮 | An icon of a panel switcher: it shows its panel, and the shown panel's button folds its side bar. | tab; `.tabstrip .tab` |
 | **Status panel** | 状态面板 | The host's readings, in cards. | the Status tab; 状态页, “状态”标签页 |
 | **Files panel** | 文件面板 | The host's file tree, with its copies strip. | the Files tab; “文件”标签页 |
 | **Sessions panel** | 会话面板 | The host's tmux and screen sessions. | the Sessions tab |
 | **Jobs panel** | 作业面板 | Your Slurm and PBS jobs, on a host that has a scheduler. | the Jobs tab |
 | **Containers panel** | 容器面板 | The Docker or Podman containers. | the Containers tab |
 | **Ports panel** | 端口面板 | The forwards, the direct connections and the host's own ports. | the Ports tab |
-| **side bar visit** | 侧栏访问 | The keyboard focus taken into the side bar and back (⌘⇧L); a folded side bar comes out for it. | a visit, the keyboard to the column |
+| **Diff panel** | 差异面板 | The git tree of the tab with the keyboard: its branch, *Changes* (what is staged and what is not, a row per file) and *History* (the commits); a row opens a diff tab. |  |
+| **side bar visit** | 侧栏访问 | The keyboard focus taken into the right side bar and back (⌘⇧L), or into the left one (⌘.); a folded side bar comes out for it. | a visit, the keyboard to the column |
 
 ## The Status panel
 
@@ -150,7 +151,7 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 | **tab area** | 标签区 | The right region of the Console: one group, or several split apart. | the terminals, terminals in tabs |
 | **group** | 分组 | A set of tabs with its own tab bar, showing one of them. | group; 分组, 组 |
 | **tab bar** | 标签栏 | The row of a group's tabs with the group buttons at its right. | tab row; 标签行 |
-| **tab** | 标签页 | One thing open in a group: a terminal or a preview. | tab; 标签, 标签页 |
+| **tab** | 标签页 | One thing open in a group: a terminal, a preview or a diff. | tab; 标签, 标签页 |
 | **new-tab button** | 新建按钮 | The + after the last tab: a new shell on the host. | the + |
 | **group buttons** | 分组按钮 | The buttons at a tab bar's right: the group's ready bell, the background button and the split button. | the ends |
 | **background button** | 背景按钮 | Gives the group's terminals, or its previews, a dark or a light background. | the sun and moon, the light/dark button, the group's button |
@@ -166,11 +167,12 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 |---|---|---|---|
 | **terminal tab** | 终端标签页 | A tab that is a terminal. By what runs in it: a *shell tab* (shell 标签页), a *session tab* (会话标签页), a *job tab* (作业标签页), a *container tab* (容器标签页). | terminal tab, shell tab |
 | **preview tab** | 预览标签页 | A tab that shows a file of the Files panel. | a preview tab, the previews |
+| **diff tab** | 差异标签页 | A tab that shows a file's changes, or a commit's, from the Diff panel. |  |
 | **temporary tab** | 临时标签页 | A tab opened by a single click, its name in italics: the next single click takes it over. | temporary tab |
 | **kept tab** | 固定标签页 | A tab that stays: opened by a double click, or a temporary tab double-clicked. To *keep* a tab is 固定. | keeps the tab; 保留, 固定 |
 | **ended tab** | 已结束的标签页 | A terminal tab whose command ended badly: it says so, and Return in it connects again. | (no name) |
 | **tab mark** | 标签标记 | The dot on a tab that is not shown: new output, the terminal bell or ready bell (orange), a command done (green) or failed (red). | a dot, the mark |
-| **host label** | 主机标注 | The host's name at the start of a tab that runs on another host than the window shows. |  |
+| **host label** | 主机标注 | The host's name at the start of a tab that runs on another host than the one the window opened on. |  |
 | **tab progress** | 标签进度条 | The thin bar along a tab's foot while its program reports progress. | a thin bar along its tab's foot |
 
 ## Inside a terminal
@@ -193,10 +195,10 @@ A top bar, a side bar on the left that shows one panel at a time, and the tab ar
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **host wheel** | 主机轮盘 | The ring of hosts drawn over the tab area while ⌘⇧ is held, or the mouse's left and right buttons together; letting go opens a shell on the *chosen host* (选中的主机), and the window stays on the host it shows. A host's place on it is a *slice* (格). | the host wheel, the mark; 主机转盘, 转轮 |
+| **host wheel** | 主机轮盘 | The ring of hosts drawn over the tab area while ⌘⇧ is held, or the mouse's left and right buttons together; letting go opens a shell on the *chosen host* (选中的主机). A host's place on it is a *slice* (格). | the host wheel, the mark; 主机转盘, 转轮 |
 | **wheel list** | 轮盘列表 | The list under the host wheel's bottom slice, when the host list has more hosts than the wheel has slices: a search field, the hosts without a slice, then the pinned hosts. | the list of the rest, more |
 | **pinned host** | 钉住的主机 | A host given a slice of its own on the host wheel, with the pin on its row of the wheel list. | pin; 固定 |
-| **immersive mode** | 沉浸模式 | The terminals alone: no top bar, side bar or tab bars (⌘⇧I). | immersive mode |
+| **immersive mode** | 沉浸模式 | The terminals alone: no side bars or tab bars (⌘⇧I). | immersive mode |
 | **quick terminal** | 快捷终端 | The terminal a key of its own brings in from an edge of the screen (the top, unless another is chosen), in any application. | quick terminal |
 | **reopen** | 恢复关闭的标签页 | Bring the tab closed last back (⌘⇧T). |  |
 

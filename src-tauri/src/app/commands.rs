@@ -7,12 +7,14 @@ use tauri::{AppHandle, State};
 
 use super::files::{self, FileSort, Pane, ReplaceAnswer};
 use super::model::{self, Model, PromptResponse, Snapshot};
-use super::{activity, notices, sound, terminals, updater, windows};
+#[cfg(desktop)]
+use super::updater;
+use super::{activity, notices, sound, terminals, windows};
 use crate::core::config;
 use crate::core::keychain::SecretKind;
 use crate::core::reconnect;
 use crate::core::ssh::{FileSource, IdleMode};
-use crate::core::{forward, monitor};
+use crate::core::{forward, hostedit, keygen, monitor};
 
 type M<'a> = State<'a, Arc<Model>>;
 
@@ -76,6 +78,120 @@ pub async fn set_host_reconnect(
 pub async fn reload_config(model: M<'_>) -> Result<(), String> {
     model.reload_catalog(true);
     Ok(())
+}
+
+// MARK: the phone's hosts and keys
+
+/// The ssh config's own block for a host (`core::hostedit`), for the
+/// phone's form; none for a host it cannot change.
+#[tauri::command]
+pub async fn host_spec(host: String) -> Result<Option<hostedit::HostSpec>, String> {
+    let text = hostedit::read(&config::get().ssh_config_file)?;
+    Ok(hostedit::get_host(&text, &host))
+}
+
+/// The phone's form written into the ssh config: `old` the name the host
+/// had, none for a new one. A name another host has is refused.
+#[tauri::command]
+pub async fn host_save(
+    model: M<'_>,
+    old: Option<String>,
+    spec: hostedit::HostSpec,
+) -> Result<(), String> {
+    spec.check()?;
+    let renamed = old.as_deref() != Some(spec.alias.as_str());
+    if renamed && model.snapshot().hosts.iter().any(|h| h.alias == spec.alias) {
+        return Err(format!("there is a host named {} already", spec.alias));
+    }
+    let path = config::get().ssh_config_file.clone();
+    let text = hostedit::read(&path)?;
+    hostedit::write(&path, &hostedit::set_host(&text, old.as_deref(), &spec))?;
+    crate::core::log::info(format!("{}: written into the ssh config", spec.alias));
+    model.reload_catalog(true);
+    Ok(())
+}
+
+/// A host taken out of the ssh config, switched off first.
+#[tauri::command]
+pub async fn host_remove(model: M<'_>, host: String) -> Result<(), String> {
+    model.set_locked(&host, false);
+    model.set_enabled(&host, false);
+    let path = config::get().ssh_config_file.clone();
+    let text = hostedit::read(&path)?;
+    hostedit::write(&path, &hostedit::remove_host(&text, &host))?;
+    crate::core::log::info(format!("{host}: taken out of the ssh config"));
+    model.reload_catalog(true);
+    Ok(())
+}
+
+/// Lines of an ssh config pasted in or read from a file, merged into
+/// the app's own (`hostedit::merge`: a block takes the place of the one
+/// with the same `Host` line).
+#[tauri::command]
+pub async fn config_import(model: M<'_>, text: String) -> Result<(), String> {
+    if text.len() > 1024 * 1024 || text.contains('\0') {
+        return Err("this is no ssh config".into());
+    }
+    let path = config::get().ssh_config_file.clone();
+    let now = hostedit::merge(&hostedit::read(&path)?, &text)?;
+    hostedit::write(&path, &now)?;
+    crate::core::log::info("ssh config lines imported");
+    model.reload_catalog(true);
+    Ok(())
+}
+
+/// The kept shells the phone's page knows of, the ones it shows and the
+/// ones it does not, as it gave them (`phone.js`): kept in the state
+/// directory, since a phone ends an app it put away without warning and
+/// a web view's own storage may not have written its last change by
+/// then.
+fn kept_file() -> std::path::PathBuf {
+    config::get().state_dir.join("kept-shells.json")
+}
+
+#[tauri::command]
+pub async fn kept_list() -> serde_json::Value {
+    std::fs::read_to_string(kept_file())
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .filter(serde_json::Value::is_array)
+        .unwrap_or_else(|| serde_json::json!([]))
+}
+
+#[tauri::command]
+pub async fn kept_save(list: serde_json::Value) -> Result<(), String> {
+    if !list.is_array() {
+        return Err("not a list".into());
+    }
+    let text = list.to_string();
+    if text.len() > 256 * 1024 {
+        return Err("too long a list".into());
+    }
+    config::ensure_dirs();
+    let p = kept_file();
+    let tmp = p.with_extension("json.new");
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &p).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+#[tauri::command]
+pub async fn keys_list() -> Vec<keygen::Key> {
+    keygen::list()
+}
+
+#[tauri::command]
+pub async fn key_generate(name: String) -> Result<keygen::Key, String> {
+    keygen::generate(&name, "shellder")
+}
+
+#[tauri::command]
+pub async fn key_import(name: String, text: String) -> Result<keygen::Key, String> {
+    keygen::import(&name, &text)
+}
+
+#[tauri::command]
+pub async fn key_remove(name: String) -> Result<(), String> {
+    keygen::remove(&name)
 }
 
 /// Run `f` with the model on a thread that may wait: the keychain may
@@ -266,22 +382,6 @@ pub async fn open_window(
 }
 
 // MARK: console windows
-
-/// The Console window shows another host from now on: the page is told
-/// (`console-host`) and its column reads that host, while the tabs open
-/// stay, each on the host it runs on. A window already showing the host
-/// is brought up instead.
-#[tauri::command]
-pub async fn console_switch(
-    app: AppHandle,
-    window: tauri::Window,
-    host: String,
-) -> Result<(), String> {
-    let label = window.label().to_string();
-    let a = app.clone();
-    let _ = app.run_on_main_thread(move || windows::switch_console(&a, &label, &host));
-    Ok(())
-}
 
 /// What the host is doing right now: the page polls this while it is
 /// open, naming the parts of the Status tab it shows (`monitor::PARTS`)
@@ -1043,13 +1143,19 @@ pub async fn open_shell(app: AppHandle, host: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn check_update(app: AppHandle, model: M<'_>) -> Result<(), String> {
+    #[cfg(desktop)]
     updater::check(&app, &model, true);
+    #[cfg(mobile)]
+    let _ = (app, model);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn install_update(app: AppHandle, model: M<'_>) -> Result<(), String> {
+    #[cfg(desktop)]
     updater::install(&app, &model);
+    #[cfg(mobile)]
+    let _ = (app, model);
     Ok(())
 }
 
@@ -1337,6 +1443,35 @@ pub async fn files_read(
     .map_err(|e| e.to_string())?
 }
 
+/// A folder's files, for the phone's list, which keeps no model of its
+/// own: `path` none is the home folder. The folder's path comes back
+/// with them, the home's when that was asked for.
+#[derive(serde::Serialize)]
+pub struct Listing {
+    path: String,
+    items: Vec<crate::core::remotefs::FileItem>,
+}
+
+#[tauri::command]
+pub async fn files_list(source: FileSource, path: Option<String>) -> Result<Listing, String> {
+    use crate::core::remotefs::fs;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = match path {
+            Some(p) => p,
+            None => fs::home(&source).map_err(|e| e.to_string())?,
+        };
+        let mut items = fs::list(&source, &path).map_err(|e| e.to_string())?;
+        items.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        Ok(Listing { path, items })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn files_copy_selection(host: String, pane: String) -> Result<(), String> {
     files::for_host(&host).copy_selection(self::pane(&pane)?);
@@ -1375,4 +1510,48 @@ pub async fn files_transfer(
         other => return Err(format!("unknown action {other}")),
     }
     Ok(())
+}
+
+/// The Console's Diff panel: the git tree `dir` is in, on the host.
+#[tauri::command]
+pub async fn git_status(host: String, dir: String) -> Result<crate::core::git::Status, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::core::git::status(&host, &dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// A file's diff in the tree whose top is `root`: `which` is "staged",
+/// "unstaged" or "untracked".
+#[tauri::command]
+pub async fn git_diff(
+    host: String,
+    root: String,
+    path: String,
+    which: String,
+) -> Result<crate::core::git::Diff, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::core::git::diff(&host, &root, &path, &which)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The commits that lead to the head of the tree whose top is `root`.
+#[tauri::command]
+pub async fn git_log(host: String, root: String) -> Result<Vec<crate::core::git::Commit>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::core::git::log(&host, &root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// A commit's message and diff.
+#[tauri::command]
+pub async fn git_show(
+    host: String,
+    root: String,
+    commit: String,
+) -> Result<crate::core::git::Diff, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::core::git::show(&host, &root, &commit))
+        .await
+        .map_err(|e| e.to_string())?
 }

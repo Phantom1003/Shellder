@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalog::{self, ResolvedHost};
 use super::config;
+use super::embedded;
 use super::log;
 use super::platform;
 use super::prompt::{Origin, PromptHandler};
@@ -278,6 +279,9 @@ pub fn run_fed(args: &[&str], input: String, deadline: Option<Duration>) -> Outp
 /// Resolved client configuration for `host` (`ssh -G`): lower-cased keys,
 /// every value in order of appearance (identityfile repeats).
 pub fn config(host: &str) -> Result<HashMap<String, Vec<String>>, String> {
+    if !platform::ssh_binary() {
+        return Ok(super::sshconfig::resolve(host));
+    }
     let r = run(&["-G", host]);
     if r.status != 0 {
         let msg = r.stderr.trim();
@@ -744,31 +748,48 @@ impl Tail {
     }
 }
 
-/// A master process: the child, its pty, and what it said. Dropping it
-/// closes the pty's slave side, which ends the reader thread.
+/// A master: the ssh process, its pty, and what it said; or, where ssh is
+/// in this process (`platform::embedded_ssh`), the connection
+/// `core::embedded` keeps. Dropping it closes the pty's slave side, which
+/// ends the reader thread, or logs the connection out.
 pub struct MasterProc {
-    child: Child,
+    body: Body,
+    /// The process's; 0 for a connection in this process.
     pub pid: u32,
     pub tail: Arc<Mutex<Tail>>,
     /// ssh said "Authenticated to host": the connection is up. What a
     /// master without a socket has instead of `ssh -O check`.
     authenticated: Arc<AtomicBool>,
-    exit: Option<ExitStatus>,
-    _slave: OwnedFd,
+}
+
+enum Body {
+    Process {
+        child: Child,
+        exit: Option<ExitStatus>,
+        _slave: OwnedFd,
+    },
+    Embedded(Arc<embedded::Master>),
 }
 
 impl MasterProc {
     pub fn authenticated(&self) -> bool {
-        self.authenticated.load(Ordering::SeqCst)
+        match &self.body {
+            Body::Process { .. } => self.authenticated.load(Ordering::SeqCst),
+            Body::Embedded(m) => m.authenticated(),
+        }
     }
 
     pub fn is_running(&mut self) -> bool {
-        if self.exit.is_some() {
+        let (child, exit) = match &mut self.body {
+            Body::Process { child, exit, .. } => (child, exit),
+            Body::Embedded(m) => return m.is_running(),
+        };
+        if exit.is_some() {
             return false;
         }
-        match self.child.try_wait() {
+        match child.try_wait() {
             Ok(Some(s)) => {
-                self.exit = Some(s);
+                *exit = Some(s);
                 false
             }
             Ok(None) => true,
@@ -778,20 +799,44 @@ impl MasterProc {
 
     pub fn exit_code(&mut self) -> i32 {
         self.is_running();
-        self.exit.map(status_code).unwrap_or(-1)
+        match &self.body {
+            Body::Process { exit, .. } => exit.map(status_code).unwrap_or(-1),
+            Body::Embedded(m) => m.exit_code(),
+        }
     }
 
     pub fn terminate(&self) {
-        unsafe { libc::kill(self.pid as i32, libc::SIGTERM) };
+        match &self.body {
+            Body::Process { .. } => unsafe {
+                libc::kill(self.pid as i32, libc::SIGTERM);
+            },
+            Body::Embedded(m) => m.stop(),
+        }
     }
 
     pub fn kill(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        match &mut self.body {
+            Body::Process { child, .. } => {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            Body::Embedded(m) => m.stop(),
+        }
     }
 
     pub fn last_line(&self) -> Option<String> {
+        if let Body::Embedded(m) = &self.body {
+            return m.last_line();
+        }
         self.tail.lock().ok()?.last_line()
+    }
+}
+
+impl Drop for MasterProc {
+    fn drop(&mut self) {
+        if let Body::Embedded(m) = &self.body {
+            m.stop();
+        }
     }
 }
 
@@ -920,6 +965,9 @@ pub fn run_on_terminal(
     origin: Origin,
     handler: Arc<dyn PromptHandler>,
 ) -> Output {
+    if !is_local(host) && platform::embedded_ssh() {
+        return embedded::run_on_terminal(host, command, origin, handler);
+    }
     let mut cmd = if is_local(host) {
         let mut c = Command::new("/bin/sh");
         c.args(["-c", command]);
@@ -970,6 +1018,15 @@ pub fn spawn_master(
     mode: IdleMode,
     handler: Arc<dyn PromptHandler>,
 ) -> Result<MasterProc, String> {
+    if platform::embedded_ssh() {
+        log::info(format!("{host}: logging in in process"));
+        return Ok(MasterProc {
+            body: Body::Embedded(embedded::Master::start(host, resolved, handler)),
+            pid: 0,
+            tail: Arc::new(Mutex::new(Tail::default())),
+            authenticated: Arc::new(AtomicBool::new(false)),
+        });
+    }
     let socket = multiplexed(resolved);
     if socket {
         let cp = resolved.control_path.as_deref().unwrap_or_default();
@@ -1034,12 +1091,14 @@ pub fn spawn_master(
         }
     ));
     Ok(MasterProc {
-        child,
+        body: Body::Process {
+            child,
+            exit: None,
+            _slave: slave,
+        },
         pid,
         tail,
         authenticated,
-        exit: None,
-        _slave: slave,
     })
 }
 
@@ -1170,10 +1229,13 @@ pub fn copy(
 
 /// A copy with a host side whose master is not up logs in on its own.
 pub fn copy_logs_in(from: &FileSource, to: &FileSource) -> bool {
-    [from, to]
-        .into_iter()
-        .filter_map(|s| s.host())
-        .any(|h| !master_reusable(h))
+    [from, to].into_iter().filter_map(|s| s.host()).any(|h| {
+        if platform::embedded_ssh() {
+            embedded::master(h).is_none()
+        } else {
+            !master_reusable(h)
+        }
+    })
 }
 
 /// The lines an sftp copy reads: one `put` or `get` per path, into

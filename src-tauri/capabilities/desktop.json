@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop",
+  "description": "What the windows may call on a desktop only: the updater, which a phone has none of (its store updates it)",
+  "platforms": [
+    "macOS",
+    "linux",
+    "windows"
+  ],
+  "windows": [
+    "main",
+    "prompt",
+    "files-*",
+    "console-*",
+    "quick",
+    "termprefs",
+    "tray"
+  ],
+  "permissions": [
+    "updater:default"
+  ]
+}

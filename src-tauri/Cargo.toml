@@ -3,13 +3,16 @@ name = "shellder"
 version = "2.6.1"
 description = "Keeps ssh ControlMaster connections alive and answers their prompts"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.89"
 default-run = "shellder"
 
 [lib]
 name = "shellder"
 path = "src/lib.rs"
 bench = false
+# A static library too, which the iOS app's Xcode project links: a phone
+# runs no binary of ours (`mobile_main` in lib.rs).
+crate-type = ["staticlib", "rlib"]
 
 [[bin]]
 name = "shellder"
@@ -32,9 +35,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-opener = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libc = "0.2"
@@ -44,19 +45,34 @@ sha1 = "0.10"
 sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 url = "2"
-trash = "5"
 base64 = "0.22"
 tauri-plugin-dialog = "2.7.3"
 tauri-plugin-notification = "2"
-tauri-plugin-global-shortcut = "2"
 fontdb = "0.24"
 tauri-plugin-clipboard-manager = "2"
 png = "0.17"
+# The embedded transport (`core::embedded`): ssh in process, for the
+# platforms with no ssh binary to run. The ring backend, which Tauri's
+# own TLS already brings in, rather than aws-lc-rs.
+russh = { version = "0.66", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "cipher-aes-cbc", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+russh-sftp = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+
+# What a phone has none of: the Trash, an updater of the app's own (the
+# store updates it), global keys and windows to place.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-global-shortcut = "2"
+trash = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+# The keychain, on a Mac and on an iPhone.
+[target.'cfg(target_vendor = "apple")'.dependencies]
 core-foundation = "0.10"
 core-foundation-sys = "0.8"
-objc2 = "0.6"
 security-framework-sys = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]

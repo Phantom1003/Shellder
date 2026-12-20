@@ -71,4 +71,28 @@ fn the_host_asks_on_the_terminal_and_the_output_comes_back() {
     );
     assert_eq!(out.status, 3, "{:?}", out);
     assert_eq!(out.stdout.trim(), "nope", "{:?}", out);
+
+    // The same where ssh is in this process, as on a phone: the command
+    // in a channel with a pty, the reader on its socket. The host key
+    // is known by now.
+    std::env::set_var("SHELLDER_EMBEDDED_SSH", "1");
+    let handler = Arc::new(Answers(Mutex::new(vec![])));
+    let h: Arc<dyn PromptHandler> = handler.clone();
+    let out = ssh::run_on_terminal("shjt-action", ASKS, Origin::Action, h);
+    let seen = handler.0.lock().unwrap();
+    assert_eq!(out.status, 0, "{} / {:?}", out.text(), seen);
+    let kinds: Vec<Kind> = seen.iter().map(|(k, _)| *k).collect();
+    assert_eq!(kinds, [Kind::Passphrase, Kind::Password]);
+    assert_eq!(out.stdout.trim(), "got pw", "{:?}", out.stdout);
+    drop(seen);
+    let h: Arc<dyn PromptHandler> = Arc::new(Answers(Mutex::new(vec![])));
+    let out = ssh::run_on_terminal(
+        "shjt-action",
+        "sh -c 'echo nope >&2; exit 3'",
+        Origin::Action,
+        h,
+    );
+    assert_eq!(out.status, 3, "{:?}", out);
+    assert_eq!(out.stdout.trim(), "nope", "{:?}", out);
+    std::env::remove_var("SHELLDER_EMBEDDED_SSH");
 }
