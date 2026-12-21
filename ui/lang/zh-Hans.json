@@ -861,5 +861,17 @@
  "System keyboard": "系统键盘",
  "Shift": "Shift",
  "Space": "空格",
- "Return": "回车"
+ "Return": "回车",
+ "Add swap": "添加交换区",
+ "Cards": "卡片",
+ "Eject": "弹出",
+ "Eject {drive}": "弹出 {drive}",
+ "Forward": "转发",
+ "Listening": "监听中",
+ "Move to new session": "移到新会话",
+ "New tab": "新标签页",
+ "New tab…": "新标签页…",
+ "No containers": "没有容器",
+ "No jobs": "没有作业",
+ "Nothing found": "没有找到"
 }

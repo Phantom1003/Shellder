@@ -46,14 +46,26 @@ been compiled yet (it needs the NDK). A phone has a page of its own
 instead of the Console, `ui/phone.html` (`platform::phone_ui`: iOS and
 Android, or `SHELLDER_PHONE=1` on the desktop), one window labelled
 `phone`, a stack of views on a tab bar, its words those of
-`docs/terms.py` as the Console's are: *Activity* (every terminal tab
-by what it is doing, as the Activity panel groups them, and the kept
-shells no tab shows), *Hosts* (with the lock), a host's page (Status,
-which is readings and nothing else, Files with the preview, Ports,
-Sessions, the host's tabs and kept shells and then its tmux and screen
-sessions, and *New session*) and *Settings* (the SSH keys, kept
-shells, the font size). A kept shell is said nowhere to be one: it is
-how a shell tab runs. A terminal is the whole screen with a bar of
+`docs/terms.py` as the Console's are: *Activity* (the sessions, each
+a group of tabs as a Console's group is, the newest first, a tab a row
+with what it is doing, and the kept shells no tab shows), *Hosts* (with
+the lock), a host's page (its panels, the Console's right side bar's:
+Status, the Console's cards, swap files, disks' buttons and signals to
+processes included, Files, Sessions, the host's tabs and kept shells
+and then its tmux and screen sessions, Jobs and Containers where the
+host has them (`readLists`, `panelsOf`), Ports with what listens there,
+and Diff; and *New session*) and *Settings* (the SSH keys, kept
+shells, the font size). A tab is a terminal, a file's preview or a
+diff (`openPage`, its box kept in `#terms` with the terminals' while
+another tab is shown, its content made the first time it is on
+screen); a session is a group (`place`, `groups`), and a tab's More
+(`tabMenu`) opens its host's page on a panel with `from` the tab: what
+that page opens (a file, a diff, a shell, a session) goes into the
+tab's group next to it and takes its place on screen (`openFrom`), the
+Diff panel reads the tab's folder (`tabDir`: a shell's from OSC 7), and
+a page opened from Hosts opens a session of its own. A kept shell is
+said nowhere to be one: it is how a shell tab runs. A terminal is the
+whole screen with a bar of
 keys over the keyboard (esc, tab, ctrl and alt held for the next key,
 arrows that repeat). The keyboard a tap on the terminal brings is the
 page's own, English, under that bar (`keyboard`: letters, 123, #+=, a
@@ -68,9 +80,11 @@ focuses again gets none. A touch on a key cancels its `touchstart`
 what is drawn in a key takes no pointer, since a press that draws it
 anew left that touch with a target off the page. A key of a keyboard
 attached takes the page's away (`hard`). A sideways swipe anywhere
-on it but the keys
+on a tab but the keys
 (`swipeTabs`, the screen following the finger) goes to the next or
-the previous tab, one up or down scrolls (`scrollBy`, going on for a
+the previous tab of its group (on a page, once what is under the
+finger cannot scroll that way any more: `scrollsSideways`), one up or
+down a terminal scrolls (`scrollBy`, going on for a
 while when let go moving: xterm.js 6 scrolls nothing by touch) and a
 pinch sets the font size. What scrolls is the history on the normal
 screen (a kept shell's is all of its pane's, from the capture), a

@@ -1,8 +1,11 @@
 // The phone's page: one window, one view at a time. Three roots under a
 // tab bar (the activity, the hosts, the settings) and views pushed over
-// them with a back button: a terminal full screen, a host's page with
-// its status, files, ports and sessions, a host's form, the keys. A
-// question ssh asks (`state.prompt`) comes up as a sheet from the bottom
+// them with a back button: a tab full screen, a host's page with its
+// panels (the Console's right side bar: Status, Files, Sessions, Jobs,
+// Containers, Ports, Diff), a host's form, the keys. The tabs are in
+// groups, as a Console's are: a session is a group, a sideways swipe goes
+// through its tabs, and a tab is a terminal, a file's preview or a diff.
+// A question ssh asks (`state.prompt`) comes up as a sheet from the bottom
 // over whatever is shown. The terminals are the Console's, the same
 // commands and events (`term_open`, `term-data`, …); a shell is kept in
 // tmux on its host where the settings say so and tmux is there, so that
@@ -10,9 +13,10 @@
 
 import {
   invoke, listen, startPage, pageReady, watchState, currentState, t, el, clear, icon,
-  hostColor, stateLabel, isUp, failed, fmtBytes, clipboardWrite, LOCAL,
+  hostColor, stateLabel, isUp, failed, fmtBytes, fmtDuration, fmtFileDate, clipboardWrite, LOCAL,
 } from './shellder.js';
 import { createPreview } from './preview.js';
+import { createDiffView } from './diffview.js';
 
 const app = document.getElementById('app');
 const holder = document.getElementById('terms');
@@ -35,10 +39,16 @@ function root(kind) { stack = [{ kind }]; draw(); }
 function draw() {
   if (leaving) { const l = leaving; leaving = null; l(); }
   const v = top();
-  document.body.classList.toggle('in-term', v.kind === 'term');
+  document.body.classList.toggle('in-term', v.kind === 'tab');
   clear(app);
   const page = VIEWS[v.kind](v);
   app.append(page);
+}
+
+/// What a view lets go of when it goes, after what it had already.
+function onLeave(fn) {
+  const prev = leaving;
+  leaving = prev ? () => { fn(); prev(); } : fn;
 }
 
 const bar = (...parts) => el('div.bar', ...parts);
@@ -61,6 +71,9 @@ function asTyped(e) {
 const row = (attrs, ...kids) => el('div.row', attrs, ...kids);
 const main = (title, sub) => el('div.main', el('b', title), sub ? el('small', sub) : null);
 const dot = cls => el('span.dot', { class: cls || '' });
+const chevron = () => el('span.end', icon('chevron'));
+/// A row's own button: its tap is not the row's.
+const rowButton = (name, label, run) => el('button.tap.rb', { 'aria-label': label, onclick: e => { e.stopPropagation(); run(); } }, icon(name));
 
 // MARK: sheets
 
@@ -71,25 +84,44 @@ function sheet(build, { sticky = false, onCancel = null } = {}) {
   const close = () => veil.remove();
   // `drawer`, not `sheet`: a PDF in the preview is a `.sheet` of pages.
   const box = el('div.drawer', el('div.grab'));
-  box.append(...[build(close)].flat());
+  box.append(...[build(close)].flat().filter(Boolean));
   veil.append(box);
   veil.addEventListener('click', e => { if (e.target === veil && !sticky) { close(); if (onCancel) onCancel(); } });
   document.body.append(veil);
   return close;
 }
 
-/// A menu in a sheet: `{title, run, danger}` rows.
-function menuSheet(items) {
-  sheet(close => el('div.choices', el('div.list', items.map(i =>
-    row({ class: i.danger ? 'danger' : 'action', onclick: () => { close(); i.run(); } }, el('div.main', el('b', i.title)))))));
+/// The rows of a menu: `{title, run, danger}`, null left out.
+const menuRows = (items, close) => el('div.list', items.filter(Boolean).map(i =>
+  row({ class: i.danger ? 'danger' : 'action', onclick: () => { close(); i.run(); } }, el('div.main', el('b', i.title)))));
+
+/// A menu in a sheet, under `title` when given.
+function menuSheet(items, title = null) {
+  sheet(close => [title ? el('h3.mtitle', title) : null, el('div.choices', menuRows(items, close))]);
 }
 
-function confirmSheet(title, action, run) {
+function confirmSheet(title, action, run, message = null) {
   sheet(close => [
     el('h3', title),
+    message ? el('div.note', message) : null,
     el('div.two', el('button', { onclick: close }, t('Cancel')),
       el('button.primary.destructive', { onclick: () => { close(); run(); } }, action)),
   ]);
+}
+
+/// A sheet with fields: `{name, label, value, placeholder, numeric}`;
+/// `check(values)` names what is wrong, or null.
+function formSheet({ title, message = null, fields, action, check = () => null, run }) {
+  sheet(close => {
+    const inputs = fields.map(f => asTyped(el('input', { type: 'text', value: f.value || '', placeholder: f.placeholder || '', inputMode: f.numeric ? 'decimal' : null })));
+    const err = el('div.error');
+    const values = () => Object.fromEntries(fields.map((f, i) => [f.name, inputs[i].value.trim()]));
+    const ok = () => { const v = values(); const bad = check(v); if (bad) { err.textContent = bad; return; } close(); run(v); };
+    setTimeout(() => inputs[0] && inputs[0].focus(), 80);
+    return [el('h3', title), message ? el('div.note', message) : null,
+      el('div.fields', fields.map((f, i) => el('label.lf', el('span', f.label), inputs[i]))), err,
+      el('div.two', el('button', { onclick: close }, t('Cancel')), el('button.primary', { onclick: ok }, action))];
+  });
 }
 
 function say(text, bad = false) {
@@ -132,14 +164,43 @@ function drawPrompt(s) {
 }
 
 const hostName = h => h === LOCAL ? t('this machine') : h;
+const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
-// MARK: terminals
+// MARK: tabs and groups
 
-/// The terminals open on the phone: `{uid, host, keep, id, term, box,
-/// title, lastOut, lastKey, question, ended, exit, lost}`.
+/// The tabs open on the phone, in the order they were opened: terminals
+/// (`term`: `{uid, host, keep, id, term, box, title, cwd, lastOut,
+/// lastKey, question, ended, exit, lost}`) and pages (`kind` 'preview',
+/// a file's, or 'diff': `{uid, host, file | spec, box, face, title}`).
+/// Each is in a group (`x.group`), the session it belongs to: a swipe
+/// goes through a group's tabs, and Activity lists the groups.
 const tabs = [];
-let nextUid = 1;
+const groups = [];   // `{gid, tabs}`, the newest first
+let nextUid = 1, nextGid = 1;
 let fontSize = Number(localStorage.getItem(FONT_KEY)) || 13;
+
+/// A tab put into `group` (a new one when none, or one since emptied),
+/// after the tab `after` or at its end.
+function place(x, group = null, after = null) {
+  let g = group && groups.includes(group) ? group : null;
+  if (!g) { g = { gid: nextGid++, tabs: [] }; groups.unshift(g); }
+  x.group = g;
+  const i = after && g.tabs.includes(after) ? g.tabs.indexOf(after) + 1 : g.tabs.length;
+  g.tabs.splice(i, 0, x);
+}
+
+function unplace(x) {
+  const g = x.group;
+  g.tabs.splice(g.tabs.indexOf(x), 1);
+  if (!g.tabs.length) groups.splice(groups.indexOf(g), 1);
+}
+
+/// A tab taken out of its group into a session of its own.
+function moveToNew(x) {
+  unplace(x);
+  place(x);
+  termHead();
+}
 
 function keepShells() {
   const s = currentState();
@@ -161,11 +222,12 @@ function decode(b64) {
 
 const noKeep = new Set();
 
-/// A new tab on `host`: a kept shell (`keep`, a name to come back to), a
-/// plain one, or `command` run in it.
-function openTab(host, { keep = undefined, command = null, title = '' } = {}) {
+/// A new terminal on `host`: a kept shell (`keep`, a name to come back
+/// to), a plain one, or `command` run in it; in `dir` when given. It goes
+/// into `group` after `after`, or a session of its own.
+function openTab(host, { keep = undefined, command = null, title = '', dir = null, group = null, after = null } = {}) {
   const x = {
-    uid: nextUid++, host, command, title, id: null, gen: 0,
+    uid: nextUid++, kind: 'term', host, command, title, dir, id: null, gen: 0, cwd: null,
     keep: keep !== undefined ? keep : (!command && keepShells() && !noKeep.has(host) ? keepName() : null),
     lastOut: 0, lastKey: 0, question: null, ended: false, exit: null, lost: false, armed: { ctrl: false, alt: false },
   };
@@ -190,15 +252,53 @@ function openTab(host, { keep = undefined, command = null, title = '' } = {}) {
   // answer the same question a second time, typed into the shell.
   const quiet = () => !!x.keep;
   for (const id of [{ final: 'c' }, { prefix: '>', final: 'c' }, { final: 'n' }, { prefix: '?', final: 'n' }, { prefix: '>', final: 'q' }]) x.term.parser.registerCsiHandler(id, quiet);
+  // The shell integration's word on the directory: the Diff panel's.
+  x.term.parser.registerOscHandler(7, url => {
+    try { const u = new URL(url); if (u.protocol === 'file:') x.cwd = decodeURIComponent(u.pathname) || '/'; } catch {}
+    return true;
+  });
   x.term.onTitleChange(s => { x.title = s; saveOpen(); });
   // Output that moves the history moves the bar while it shows.
   x.term.onScroll(() => barShow(x, true));
   x.term.onData(d => keys(x, d));
   x.term.onBinary(d => keys(x, d));
   tabs.push(x);
+  place(x, group, after);
   saveOpen();
   connect(x);
   return x;
+}
+
+/// A page in a tab: a file's preview (`file`) or a diff (`spec`). Its box
+/// is kept with the terminals' while another tab is shown, so that a
+/// swipe back finds it as it was; its content is made the first time it
+/// is on screen (`face`), where it can measure itself.
+function openPage(host, { file = null, spec = null }, { group = null, after = null } = {}) {
+  const x = { uid: nextUid++, kind: file ? 'preview' : 'diff', host, file, spec, title: file ? file.name : spec.title, face: null };
+  x.box = el('div.xbox.pbox');
+  x.inner = el('div.preview', { class: spec ? 'diffview' : '' });
+  x.box.append(el('div.console', x.inner));
+  holder.append(x.box);
+  tabs.push(x);
+  place(x, group, after);
+  return x;
+}
+
+function pageFace(x) {
+  if (x.kind === 'preview') return createPreview(x.inner, { source: { kind: 'host', host: x.host }, path: x.file.path, name: x.file.name, size: x.file.size });
+  const s = x.spec;
+  return createDiffView(x.inner, { title: s.commit ? s.title : s.path,
+    load: () => s.commit ? invoke('git_show', { host: x.host, root: s.root, commit: s.commit })
+      : invoke('git_diff', { host: x.host, root: s.root, path: s.path, which: s.which }) });
+}
+
+/// The folder a tab is in: a shell's (the shell integration says), a
+/// file's, a diff's tree.
+function tabDir(x) {
+  if (!x) return null;
+  if (x.term) return x.cwd || x.dir || null;
+  if (x.kind === 'preview') return x.file.path.replace(/\/[^/]*$/, '') || '/';
+  return x.spec.root;
 }
 
 async function connect(x) {
@@ -210,7 +310,7 @@ async function connect(x) {
   fit(x);
   const sent = { cols: x.term.cols, rows: x.term.rows };
   try {
-    const id = await invoke('term_open', { host: x.host, command: x.command, dir: null, keep: x.keep || null, ...sent });
+    const id = await invoke('term_open', { host: x.host, command: x.command, dir: x.dir || null, keep: x.keep || null, ...sent });
     if (gen !== x.gen) { invoke('term_close', { id, leave: true }).catch(() => {}); return; }
     x.id = id;
     const held = early.get(id);
@@ -286,7 +386,7 @@ function send(x, d) {
 
 function fit(x) {
   const term = x.term, box = x.box;
-  if (!term.element || !box.isConnected || !box.clientWidth) return;
+  if (!term || !term.element || !box.isConnected || !box.clientWidth) return;
   const cell = term._core._renderService.dimensions.css.cell;
   if (!cell.width || !cell.height) return;
   const cols = Math.max(2, Math.floor(box.clientWidth / cell.width)), rows = Math.max(1, Math.floor(box.clientHeight / cell.height));
@@ -295,17 +395,29 @@ function fit(x) {
   if (x.id !== null) invoke('term_resize', { id: x.id, cols, rows }).catch(() => {});
 }
 
-/// Hang up on the tab: `leave` keeps its shell on the host, listed under
-/// Detached; without, a kept shell is ended with it.
+/// Close the tab: a terminal is hung up on, `leave` keeping its shell on
+/// the host, listed under Detached, and without it a kept shell is ended
+/// with it; a page lets go of what it shows.
 function closeTab(x, leave) {
-  x.gen++;
-  if (x.id !== null) invoke('term_close', { id: x.id, leave }).catch(() => {});
-  else if (x.keep && !leave) invoke('kept_end', { host: x.host, name: x.keep }).catch(() => {});
-  if (leave && x.keep) detachedAdd({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() });
-  x.term.dispose();
+  if (x.term) {
+    x.gen++;
+    if (x.id !== null) invoke('term_close', { id: x.id, leave }).catch(() => {});
+    else if (x.keep && !leave) invoke('kept_end', { host: x.host, name: x.keep }).catch(() => {});
+    if (leave && x.keep) detachedAdd({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() });
+    x.term.dispose();
+  } else if (x.face && x.face.dispose) x.face.dispose();
   x.box.remove();
   tabs.splice(tabs.indexOf(x), 1);
-  saveOpen();
+  unplace(x);
+  if (x.term) saveOpen();
+}
+
+/// The tab shown closed (or detached): the next one of its group comes
+/// in its place, and with none left the view goes.
+function closeShown(x, leave = false) {
+  const g = x.group, i = g.tabs.indexOf(x);
+  closeTab(x, leave);
+  if (g.tabs.length) { slideIn = 0; showTab(g.tabs[Math.min(i, g.tabs.length - 1)], true); } else back();
 }
 
 // The kept shells no tab shows (Detached) and the ones the tabs are on,
@@ -325,24 +437,24 @@ function detachedSave(list) { detached = list.slice(-100); saveOpen(); }
 const detachedAdd = d => detachedSave([...detached.filter(o => o.host !== d.host || o.name !== d.name), d]);
 const detachedDrop = d => detachedSave(detached.filter(o => o.host !== d.host || o.name !== d.name));
 
-function attach(d) {
+function attach(d, where = {}) {
   detachedDrop(d);
-  const x = openTab(d.host, { keep: d.name, title: d.title });
-  showTerm(x, true);
+  return openTab(d.host, { keep: d.name, title: d.title, ...where });
 }
 
-function showTerm(x, replace = false) {
-  if (replace && top().kind === 'term') stack.pop();
+function showTab(x, replace = false) {
+  if (replace && top().kind === 'tab') stack.pop();
   if (x.lost) connect(x);
-  go({ kind: 'term', uid: x.uid });
+  go({ kind: 'tab', uid: x.uid });
 }
 
 // MARK: what a tab is doing
 
-/// Its state as the session list groups it: 'waiting' (a question on its
+/// Its state as the session list says it: 'waiting' (a question on its
 /// last line, the program quiet since), 'working' (writing, not as the
-/// echo of a key), 'lost', 'ended', or 'idle'.
+/// echo of a key), 'lost', 'ended', or 'idle', which a page always is.
 function stateOf(x, now) {
+  if (!x.term) return 'idle';
   if (x.lost) return 'lost';
   if (x.ended) return 'ended';
   if (x.question && now - x.lastOut > 400) return 'waiting';
@@ -356,8 +468,8 @@ function redrawSoon() {
   redrawTimer = setTimeout(() => {
     redrawTimer = null;
     const v = top();
-    if (v.kind === 'activity' || (v.kind === 'host' && v.seg === 'sessions')) draw();
-    if (v.kind === 'term') termHead();
+    if (v.kind === 'activity' || (v.kind === 'host' && v.seg === 'sessions')) drawSoon();
+    if (v.kind === 'tab') termHead();
   }, 300);
 }
 setInterval(() => { if (top().kind === 'activity') redrawSoon(); }, 2000);
@@ -369,77 +481,95 @@ function ago(ms) {
   return `${Math.floor(s / 3600)}h`;
 }
 
-function tabRow(x, now) {
+const tabName = x => x.term ? (x.title || (x.command ? x.command : t('Shell'))) : x.title;
+const PAGE_ICON = { preview: 'doc', diff: 'gitcompare' };
+
+function tabRow(x, now, onclick = () => showTab(x)) {
   const st = stateOf(x, now);
-  const what = x.title || (x.command ? x.command : t('Shell'));
   const sub = [hostName(x.host)];
-  if (st === 'waiting') sub.push(x.question.line);
+  if (!x.term) sub.push(tabDir(x));
+  else if (st === 'waiting') sub.push(x.question.line);
   else if (st === 'working') sub.push(t('Running'));
   else if (st === 'lost') sub.push(t('Connection lost'));
   else if (st === 'ended') sub.push(x.exit === 0 ? t('Ended') : `${t('Ended')} · ${x.exit}`);
-  return row({ onclick: () => showTerm(x) }, dot(st), main(what, sub.join(' · ')), el('span.end', icon('chevron')));
+  return row({ onclick }, x.term ? dot(st) : el('span.picon', icon(PAGE_ICON[x.kind])), main(tabName(x), sub.join(' · ')), chevron());
 }
 
-function detachedRow(d) {
-  return row({ onclick: () => attach(d) }, dot(), main(d.title || t('Shell'), `${hostName(d.host)} · ${ago(Date.now() - (d.at || Date.now()))}`), el('span.end', icon('chevron')));
+function detachedRow(d, onclick = () => showTab(attach(d))) {
+  return row({ onclick }, dot(), main(d.title || t('Shell'), `${hostName(d.host)} · ${ago(Date.now() - (d.at || Date.now()))}`), chevron());
 }
 
-const GROUPS = [['waiting', 'Waiting'], ['working', 'Running'], ['idle', 'Idle'], ['lost', 'Connection lost'], ['ended', 'Ended']];
+/// A group's heading: its hosts, and how many tabs it has.
+function groupTitle(g) {
+  const hosts = [...new Set(g.tabs.map(x => hostName(x.host)))];
+  return [hosts.join(', '), g.tabs.length > 1 ? String(g.tabs.length) : null].filter(Boolean).join(' · ');
+}
 
-function sessionsList(filter = () => true) {
+/// The groups as lists of their tabs, the ones that wait first in each;
+/// `only(host)` keeps the tabs of the hosts it says yes to, and `open`
+/// is what a row's tap does.
+function groupLists(only = () => true, open = x => showTab(x)) {
   const now = Date.now();
   const out = [];
-  for (const [state, label] of GROUPS) {
-    const xs = tabs.filter(x => filter(x.host) && stateOf(x, now) === state);
-    if (xs.length) out.push(el('div.sec', `${t(label)} · ${xs.length}`), el('div.list', xs.map(x => tabRow(x, now))));
+  for (const g of groups) {
+    const xs = g.tabs.filter(x => only(x.host));
+    if (xs.length) out.push(el('div.sec', groupTitle(g)), el('div.list', xs.map(x => tabRow(x, now, () => open(x)))));
   }
-  const det = detachedList().filter(d => filter(d.host) && !tabs.some(x => x.keep === d.name)).reverse();
-  if (det.length) out.push(el('div.sec', `${t('Detached')} · ${det.length}`), el('div.list', det.map(detachedRow)));
   return out;
+}
+
+function detachedLists(only = () => true, open = d => showTab(attach(d))) {
+  const det = detachedList().filter(d => only(d.host) && !tabs.some(x => x.keep === d.name)).reverse();
+  return det.length ? [el('div.sec', `${t('Detached')} · ${det.length}`), el('div.list', det.map(d => detachedRow(d, () => open(d))))] : [];
 }
 
 // MARK: the activity view
 
 function activityView() {
-  const list = sessionsList();
+  const list = [...groupLists(), ...detachedLists()];
   return el('div.view',
-    bar(el('h1', t('Activity')), el('button.tap', { 'aria-label': t('New session'), onclick: pickHost }, icon('plus'))),
+    bar(el('h1', t('Activity')), el('button.tap', { 'aria-label': t('New session'), onclick: () => pickHost() }, icon('plus'))),
     el('div.scroll', list.length ? list : el('div.empty', icon('terminal'), t('No activity'))),
     tabbar('activity'));
 }
 
-/// The + of the activity: a terminal on a host chosen from a sheet.
-function pickHost() {
+/// A terminal on a host chosen from a sheet: a session of its own, or a
+/// tab of `group` after `after`.
+function pickHost({ group = null, after = null, first = null } = {}) {
   const s = currentState();
-  const hosts = (s ? s.hosts : []).map(h => h.alias);
+  let hosts = (s ? s.hosts : []).map(h => h.alias);
   if (!hosts.length) { root('hosts'); return; }
+  if (first && hosts.includes(first)) hosts = [first, ...hosts.filter(h => h !== first)];
   sheet(close => el('div.choices', el('div.list', hosts.map(h => {
     const st = s.statuses[h];
-    return row({ onclick: () => { close(); showTerm(openTab(h)); } }, dot(hostColor(st, s.locked.includes(h))), main(h, sub(s, h)));
+    return row({ onclick: () => { close(); showTab(openTab(h, { group, after }), !!group); } }, dot(hostColor(st, s.locked.includes(h))), main(h, sub(s, h)));
   }))));
 }
 
-// MARK: the terminal view
+// MARK: the tab view
 
 let termHead = () => {};
 
-function termView(v) {
+function tabView(v) {
   const x = tabs.find(y => y.uid === v.uid);
   if (!x) { setTimeout(back); return el('div.view'); }
   const name = el('div.name');
-  const d = dot();
-  const head = bar(backButton(), d, name, el('button.tap', { 'aria-label': t('More'), onclick: () => termMenu(x) }, icon('list')));
+  const d = x.term ? dot() : el('span.picon', icon(PAGE_ICON[x.kind]));
+  const add = el('button.tap', { 'aria-label': t('New tab'), onclick: () => showTab(openTab(x.host, { group: x.group, after: x }), true) }, icon('plus'));
+  const head = bar(backButton(), d, name, add, el('button.tap', { 'aria-label': t('More'), onclick: () => tabMenu(x) }, icon('list')));
   const pages = el('div.pages');
   termHead = () => {
-    clear(name).append(...[el('b', x.title || hostName(x.host)), x.title ? el('small', hostName(x.host)) : null].filter(Boolean));
-    d.className = 'dot ' + (x.lost || x.ended ? 'red' : x.id !== null ? 'green' : 'yellow');
-    clear(pages).append(...tabs.map(y => el('span', { class: y === x ? 'on' : '' })));
-    pages.classList.toggle('hidden', tabs.length < 2);
+    clear(name).append(...[el('b', x.term ? (x.title || hostName(x.host)) : x.title), x.term && !x.title ? null : el('small', hostName(x.host))].filter(Boolean));
+    if (x.term) d.className = 'dot ' + (x.lost || x.ended ? 'red' : x.id !== null ? 'green' : 'yellow');
+    const all = x.group.tabs;
+    clear(pages).append(...all.map(y => el('span', { class: y === x ? 'on' : '' })));
+    pages.classList.toggle('hidden', all.length < 2);
   };
   termHead();
   const fill = el('div.fill');
   fill.append(x.box);
   x.box.classList.add('up');
+  if (!x.term && !x.face) x.face = pageFace(x);
   // Come to by a swipe: slid in from the side it came from.
   if (slideIn) {
     const from = slideIn;
@@ -451,6 +581,14 @@ function termView(v) {
       fill.addEventListener('transitionend', () => { fill.style.transition = ''; }, { once: true });
     }));
   }
+  if (!x.term) {
+    const view = el('div.view.pageview', head, fill, pages);
+    swipeTabs(view, fill, x);
+    leaving = () => { x.box.classList.remove('up'); holder.append(x.box); termHead = () => {}; };
+    return view;
+  }
+  // The host's lists, for the panels its menu offers (Jobs, Containers).
+  readLists(x.host);
   x.sbar = el('div.sbar');
   fill.append(x.sbar);
   const view = el('div.view.termview', head, fill, pages, keyBar(x), keyboard(x));
@@ -478,9 +616,27 @@ function termView(v) {
   requestAnimationFrame(() => { fit(x); x.term.scrollToBottom(); });
   const ro = new ResizeObserver(() => fit(x));
   ro.observe(fill);
-  const prev = leaving;
-  leaving = () => { ro.disconnect(); prev(); };
+  onLeave(() => ro.disconnect());
   return view;
+}
+
+/// The tab's menu, the More of its bar: the host's panels first, the
+/// Console's right side bar, each opening the host's page there, then
+/// what is done to the tab.
+function tabMenu(x) {
+  const items = [];
+  if (x.term) {
+    if (x.lost || x.ended) items.push({ title: t('Reconnect'), run: () => connect(x) });
+    items.push({ title: t('Paste'), run: async () => { try { const text = await invoke('plugin:clipboard-manager|read_text'); if (text) send(x, text); } catch {} } });
+  }
+  items.push({ title: t('New tab…'), run: () => pickHost({ group: x.group, after: x, first: x.host }) });
+  if (x.group.tabs.length > 1) items.push({ title: t('Move to new session'), run: () => moveToNew(x) });
+  if (x.term && x.keep && !x.ended) items.push({ title: t('Detach'), run: () => closeShown(x, true) });
+  items.push({ title: t('Close'), danger: true, run: () => closeShown(x) });
+  sheet(close => [
+    el('div.panels', panelsOf(x.host).map(p => el('button', { onclick: () => { close(); go({ kind: 'host', host: x.host, seg: p.key, from: x.uid }); } }, icon(p.icon), el('span', t(p.title))))),
+    el('div.choices', menuRows(items, close)),
+  ]);
 }
 
 /// A finger's way up or down a terminal, `px` (down, into what came
@@ -602,31 +758,45 @@ function stopFling(x) {
   x.flinging = null;
 }
 
-/// The side the next terminal view slides in from: 1 the right, -1 the
-/// left, 0 none.
+/// The side the next tab view slides in from: 1 the right, -1 the left,
+/// 0 none.
 let slideIn = 0;
 
-/// A finger on a terminal (its bar or its screen, not the keys), heard
-/// before xterm.js hears it, once it has gone further one way than the
-/// other: drawn sideways it goes to the next tab or the one before, the
-/// screen following the finger and springing back when it went too short
-/// a way or there is no other tab; drawn up or down the screen it scrolls
-/// (`scrollBy`), and goes on scrolling for a while when let go moving.
+/// What a sideways finger on a page would scroll first: the box under it
+/// that can still go that way (a long line of code, a wide picture).
+function scrollsSideways(target, stop, dx) {
+  for (let e = target; e && e !== stop; e = e.parentElement) {
+    if (e.scrollWidth <= e.clientWidth + 1) continue;
+    const o = getComputedStyle(e).overflowX;
+    if (o !== 'auto' && o !== 'scroll') continue;
+    if (dx < 0 ? e.scrollLeft + e.clientWidth < e.scrollWidth - 1 : e.scrollLeft > 0) return true;
+  }
+  return false;
+}
+
+/// A finger on a tab (its bar or its content, not the keys), heard before
+/// what is under it hears it, once it has gone further one way than the
+/// other: drawn sideways it goes to the next tab of the group or the one
+/// before, the content following the finger and springing back when it
+/// went too short a way or the group has no other tab. Up or down, a
+/// terminal's screen scrolls (`scrollBy`), and goes on scrolling for a
+/// while when let go moving; a page scrolls as it does by itself, and so
+/// does one that can still go sideways where the finger is.
 function swipeTabs(view, fill, x) {
   let start = null, mode = null, lastY = 0, track = [], held = null;
   const SURE = 12, FAR = 0.22;
+  const term = !!x.term;
   const onKeys = e => e.target.closest && e.target.closest('.keys, .kbd');
   const onScreen = e => e.target.closest && e.target.closest('.xbox, .sbar');
   const letBar = () => { if (held) held.end(); held = null; };
   view.addEventListener('touchstart', e => {
-    stopFling(x);
-    letBar();
+    if (term) { stopFling(x); letBar(); }
     if (e.touches.length !== 1 || onKeys(e)) { start = null; return; }
     const p = e.touches[0];
-    start = { x: p.clientX, y: p.clientY, at: Date.now() };
+    start = { x: p.clientX, y: p.clientY, at: Date.now(), target: e.target };
     mode = null;
     // The scroll bar showing, a finger on the edge it is on holds it.
-    if (onScreen(e) && (held = barHold(x, p.clientX, p.clientY))) {
+    if (term && onScreen(e) && (held = barHold(x, p.clientX, p.clientY))) {
       mode = 'bar';
       e.stopPropagation();
     }
@@ -644,14 +814,15 @@ function swipeTabs(view, fill, x) {
     const dx = p.clientX - start.x, dy = p.clientY - start.y;
     if (!mode) {
       if (Math.abs(dy) > SURE && Math.abs(dy) >= Math.abs(dx)) {
-        if (!onScreen(e)) { start = null; return; }
+        if (!term || !onScreen(e)) { start = null; return; }
         mode = 'scroll';
         lastY = start.y;
         track = [];
       } else if (Math.abs(dx) < SURE) return;
+      else if (!term && scrollsSideways(start.target, fill, dx)) { start = null; return; }
       else mode = 'side';
     }
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     e.stopPropagation();
     if (mode === 'scroll') {
       x.touchAt = { x: p.clientX, y: p.clientY };
@@ -662,8 +833,8 @@ function swipeTabs(view, fill, x) {
       while (track.length > 2 && now - track[0].at > 100) track.shift();
       return;
     }
-    // With no other tab the screen moves a little and no further.
-    const move = tabs.length < 2 ? dx / 4 : dx;
+    // With no other tab the content moves a little and no further.
+    const move = x.group.tabs.length < 2 ? dx / 4 : dx;
     fill.style.transition = '';
     fill.style.transform = `translateX(${move}px)`;
   }, { capture: true, passive: false });
@@ -684,14 +855,15 @@ function swipeTabs(view, fill, x) {
       if (a && b && b.at > a.at && Date.now() - b.at < 80) fling(x, (b.y - a.y) / (b.at - a.at));
       return;
     }
+    const all = x.group.tabs;
     const dx = e.changedTouches[0].clientX - was.x;
     const quick = Date.now() - was.at < 300 && Math.abs(dx) > 40;
-    if (tabs.length < 2 || !(Math.abs(dx) > fill.clientWidth * FAR || quick)) { springBack(); return; }
+    if (all.length < 2 || !(Math.abs(dx) > fill.clientWidth * FAR || quick)) { springBack(); return; }
     const dir = dx < 0 ? 1 : -1;
-    const i = tabs.indexOf(x), j = (i + dir + tabs.length) % tabs.length;
+    const i = all.indexOf(x), j = (i + dir + all.length) % all.length;
     fill.style.transition = 'transform .15s ease-in';
     fill.style.transform = `translateX(${-dir * 100}%)`;
-    setTimeout(() => { slideIn = dir; showTerm(tabs[j], true); }, 150);
+    setTimeout(() => { slideIn = dir; showTab(all[j], true); }, 150);
   };
   view.addEventListener('touchend', end, { capture: true });
   view.addEventListener('touchcancel', () => { if (start && mode === 'side') springBack(); letBar(); start = null; }, { capture: true });
@@ -704,16 +876,7 @@ function swipeTabs(view, fill, x) {
 function setFont(size) {
   fontSize = size;
   try { localStorage.setItem(FONT_KEY, String(size)); } catch {}
-  for (const x of tabs) { x.term.options.fontSize = size; fit(x); }
-}
-
-function termMenu(x) {
-  const items = [];
-  if (x.lost || x.ended) items.push({ title: t('Reconnect'), run: () => connect(x) });
-  if (x.keep && !x.ended) items.push({ title: t('Detach'), run: () => { closeTab(x, true); back(); } });
-  items.push({ title: t('Paste'), run: async () => { try { const text = await invoke('plugin:clipboard-manager|read_text'); if (text) send(x, text); } catch {} } });
-  items.push({ title: t('Close'), danger: true, run: () => { closeTab(x, false); back(); } });
-  menuSheet(items);
+  for (const x of tabs) if (x.term) { x.term.options.fontSize = size; fit(x); }
 }
 
 /// The keys a phone's keyboard lacks, over it: Esc, Tab, Ctrl and Alt for
@@ -967,24 +1130,76 @@ function hostsView() {
 
 // MARK: a host's page
 
+// The host's lists of the other panels (sessions, jobs, containers,
+// listeners), read with the page and again once they are a minute old:
+// Jobs and Containers are panels only where the host has them.
+const lists = new Map();   // host → {at, snap} or {at, error}
+const LISTS_EVERY = 60000;
+
+function readLists(h, force = false) {
+  const had = lists.get(h);
+  if (had && had.reading) return had.reading;
+  if (had && !force && Date.now() - had.at < LISTS_EVERY) return Promise.resolve(had);
+  const reading = invoke('console_snapshot', { host: h, parts: ['sessions', 'jobs', 'containers', 'ports'] })
+    .then(snap => ({ at: Date.now(), snap }), e => ({ at: Date.now(), error: String(e), snap: had && had.snap }))
+    .then(got => { lists.set(h, got); return got; });
+  lists.set(h, { ...(had || { at: 0 }), reading });
+  return reading;
+}
+
+/// The panels of a host's page, as the Console's right side bar has them.
+function panelsOf(h) {
+  const l = lists.get(h);
+  const snap = l && l.snap;
+  const out = [{ key: 'status', title: 'Status', icon: 'gauge' }, { key: 'files', title: 'Files', icon: 'folder' }, { key: 'sessions', title: 'Sessions', icon: 'terminal' }];
+  if (snap && (snap.slurm != null || snap.pbs != null)) out.push({ key: 'jobs', title: 'Jobs', icon: 'clock' });
+  if (snap && snap.docker != null) out.push({ key: 'containers', title: 'Containers', icon: 'box' });
+  out.push({ key: 'ports', title: 'Ports', icon: 'network' }, { key: 'diff', title: 'Diff', icon: 'gitcompare' });
+  return out;
+}
+
+/// The tab the page was opened from (its menu), when it is still open.
+const fromTab = v => (v.from ? tabs.find(x => x.uid === v.from) || null : null);
+
+/// A tab made from a host's page (`make(where)`), shown: opened from a
+/// tab's menu it goes into that tab's group, next to it, and takes its
+/// place on screen; otherwise it is a session of its own.
+function openFrom(v, make) {
+  const f = fromTab(v);
+  if (f) {
+    const x = make({ group: f.group, after: f });
+    stack.pop();
+    showTab(x, true);
+  } else showTab(make({}));
+}
+
 function hostView(v) {
   const s = currentState();
   const h = v.host;
-  if (!s.hosts.some(e => e.alias === h)) { setTimeout(back); return el('div.view'); }
+  if (!s.hosts.some(e => e.alias === h) && h !== LOCAL) { setTimeout(back); return el('div.view'); }
   const locked = s.locked.includes(h);
   const st = s.statuses[h];
-  const seg = (key, label) => el('button', { class: v.seg === key ? 'on' : '', onclick: () => { v.seg = key; draw(); } }, t(label));
+  const panels = panelsOf(h);
+  if (!panels.some(p => p.key === v.seg)) v.seg = 'status';
+  const seg = el('div.seg', panels.map(p => el('button', { class: v.seg === p.key ? 'on' : '', onclick: () => { v.seg = p.key; draw(); } }, t(p.title))));
   const body = el('div.scroll');
   const page = el('div.view',
     bar(backButton(), dot(hostColor(st, locked)), titled(h, failed(st) ? st.lastError : stateLabel(st && st.state)),
       el('button.tap', { 'aria-label': locked ? t('Unlock') : t('Lock'), onclick: () => invoke('set_locked', { host: h, on: !locked }) }, icon(locked ? 'lock' : 'unlock')),
       el('button.tap', { 'aria-label': t('More'), onclick: () => hostMenu(h) }, icon('list'))),
-    el('div.seg', seg('status', 'Status'), seg('files', 'Files'), seg('ports', 'Ports'), seg('sessions', 'Sessions')),
-    body);
-  ({ status: statusPart, files: filesPart, ports: portsPart, sessions: sessionsPart })[v.seg](v, body);
+    seg, body);
+  // The segment chosen in sight, when the bar scrolls sideways.
+  requestAnimationFrame(() => { const on = seg.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' }); });
+  PANELS[v.seg](v, body);
   if (v.seg !== 'files') {
-    page.append(el('div.foot', el('button.primary.wide', { onclick: () => showTerm(openTab(h)) }, icon('plus'), t('New session'))));
+    const f = fromTab(v);
+    page.append(el('div.foot', el('button.primary.wide', { onclick: () => openFrom(v, where => openTab(h, where)) },
+      icon('plus'), f ? t('New tab') : t('New session'))));
   }
+  // A panel that appears with the lists (Jobs, Containers) is offered
+  // once they are read.
+  const had = panels.map(p => p.key).join();
+  readLists(h).then(() => { if (top() === v && panelsOf(h).map(p => p.key).join() !== had && !pressed) draw(); });
   return page;
 }
 
@@ -1001,71 +1216,307 @@ function hostMenu(h) {
   ]);
 }
 
-// The readings of the host shown, every five seconds while its Status
-// is up; the CPU's share from two readings' ticks where the host gives
-// those.
-let readingTimer = null;
-const readings = new Map();
+/// A panel's reading again every `ms` while it is on screen.
+function every(ms, fn) {
+  const timer = setInterval(fn, ms);
+  onLeave(() => clearInterval(timer));
+}
+
+/// An action on the host whose answer is `{cancelled, said}`: the host's
+/// first line said, or `done`; a question it asks (sudo's, polkit's)
+/// comes as ssh's do.
+async function hostAction(command, args, done, then) {
+  try {
+    const r = await invoke(command, args);
+    if (!r.cancelled) say((r.said || '').split('\n')[0] || done);
+  } catch (e) { say(String(e), true); }
+  if (then) then();
+}
+
+// MARK: the Status panel
+
+// What the host is doing, as the Console's Status panel says it: the
+// head (name, system, up since, load, CPUs, logins), Usage (CPU, memory,
+// swap with the swap files the app adds), GPUs, Disks (mount, unmount,
+// eject), Network (each interface's rate), Processes (the busiest, or
+// the tree of the tab the page came from; a tap sends a signal) and who
+// is logged in. Which cards are read is kept per host, as the Console's
+// eye button keeps it (`console-parts-HOST`).
+const PARTS = [['cpu', 'CPU'], ['memory', 'Memory and swap'], ['gpu', 'GPUs'], ['disks', 'Disks'], ['network', 'Network'], ['processes', 'Processes'], ['logins', 'Logged in']];
+const readings = new Map();   // host → {snap, cpu, rates, net, at} or {error, at}
+
+function shownParts(h) {
+  try { const v = localStorage.getItem(`console-parts-${h}`); if (v !== null) return new Set(JSON.parse(v)); } catch {}
+  return new Set(PARTS.map(p => p[0]));
+}
+
+function togglePart(h, key) {
+  const set = shownParts(h);
+  if (set.has(key)) set.delete(key); else set.add(key);
+  try { localStorage.setItem(`console-parts-${h}`, JSON.stringify([...set])); } catch {}
+}
+
+let procSort = (() => { try { return JSON.parse(localStorage.getItem('console-proc-sort')) || { key: 'cpu', up: false }; } catch { return { key: 'cpu', up: false }; } })();
+let procTree = (() => { try { return localStorage.getItem('console-proc-tree') === '1'; } catch { return false; } })();
+
+/// What the tree is rooted at: the tmux session the tab the page came
+/// from shows, the ssh logins of this account otherwise.
+function treeRoot(v) {
+  const f = fromTab(v);
+  return f && f.term && f.tmux && f.host === v.host ? { kind: 'tmux', name: f.tmux } : { kind: 'logins', name: '' };
+}
+
+async function readStatus(v) {
+  const h = v.host;
+  const parts = [...shownParts(h)].filter(p => !(procTree && p === 'processes'));
+  const old = readings.get(h);
+  try {
+    const snap = await invoke('console_snapshot', { host: h, parts });
+    const at = Date.now() / 1000;
+    let cpu = snap.cpuPercent ?? null;
+    if (old && old.snap && old.snap.cpuTicks && snap.cpuTicks) {
+      const dt = snap.cpuTicks.total - old.snap.cpuTicks.total;
+      if (dt > 0) cpu = (snap.cpuTicks.busy - old.snap.cpuTicks.busy) / dt * 100;
+    } else if (cpu === null && old) cpu = old.cpu;
+    // An interface's rate: the bytes since the reading before, over the
+    // time between the two.
+    const net = {}, rates = {};
+    for (const i of snap.network || []) {
+      if (i.received === null) continue;
+      const p = old && old.net && old.net[i.name];
+      if (p && at > p.at) rates[i.name] = { down: Math.max(0, (i.received - p.received) / (at - p.at)), up: Math.max(0, (i.sent - p.sent) / (at - p.at)) };
+      net[i.name] = { received: i.received, sent: i.sent, at };
+    }
+    let tree = null;
+    if (procTree && shownParts(h).has('processes')) {
+      const w = treeRoot(v);
+      try { tree = { ...w, rows: (await invoke('console_tree', { host: h, ...w })).rows }; } catch (e) { tree = { ...w, rows: [], error: String(e) }; }
+    }
+    readings.set(h, { snap, cpu, rates, net, tree, at: Date.now() });
+  } catch (e) {
+    readings.set(h, { error: String(e), at: Date.now() });
+  }
+}
 
 function statusPart(v, body) {
   const h = v.host;
-  const drawIt = () => {
-    const r = readings.get(h);
-    clear(body);
-    if (!r) { body.append(el('div.empty', t('Reading…'))); return; }
-    if (r.error) { body.append(el('div.empty', icon('warning'), r.error)); return; }
-    const snap = r.snap;
-    const cpu = snap.cpuPercent ?? r.cpu;
-    const mem = snap.memory;
-    body.append(el('div.cards',
-      el('div.card', el('small', 'CPU'), el('div.big', cpu == null ? '—' : `${Math.round(cpu)}%`), snap.load ? el('small', snap.load.map(n => n.toFixed(2)).join(' ')) : null),
-      el('div.card', el('small', t('Memory')), el('div.big', mem ? fmtBytes(mem.used, true) : '—'), mem ? el('small', `/ ${fmtBytes(mem.total, true)}`) : null)));
-    for (const d of disks(snap.disks || [])) {
-      const share = d.total ? d.used / d.total : 0;
-      body.append(el('div.card', { style: 'margin-top:10px' }, el('small', `${t('Disk')} ${d.mount}`),
-        el('div.meter', el('div', { class: share > 0.85 ? 'high' : '', style: `width:${Math.round(share * 100)}%` })),
-        el('small', `${Math.round(share * 100)}% · ${t('{size} free', { size: fmtBytes(d.total - d.used) })}`)));
-    }
-  };
-  const read = async () => {
-    try {
-      const snap = await invoke('console_snapshot', { host: h, parts: ['cpu', 'memory', 'disks'] });
-      const old = readings.get(h);
-      let cpu = null;
-      if (old && old.snap && old.snap.cpuTicks && snap.cpuTicks) {
-        const busy = snap.cpuTicks.busy - old.snap.cpuTicks.busy, total = snap.cpuTicks.total - old.snap.cpuTicks.total;
-        if (total > 0) cpu = 100 * busy / total;
-      }
-      readings.set(h, { snap, cpu: cpu ?? (old && old.cpu), at: Date.now() });
-    } catch (e) {
-      readings.set(h, { error: String(e), at: Date.now() });
-    }
-    if (top() === v && v.seg === 'status') drawIt();
-  };
-  drawIt();
+  const drawIt = () => { if (top() === v && v.seg === 'status' && body.isConnected) drawStatus(v, body); };
+  const read = () => readStatus(v).then(drawIt);
+  v.reread = read;
+  v.body = body;
+  drawStatus(v, body);
   const had = readings.get(h);
   if (!had || Date.now() - (had.at || 0) > 4000) read();
-  clearInterval(readingTimer);
-  readingTimer = setInterval(read, 5000);
-  leaving = () => clearInterval(readingTimer);
+  every(5000, read);
 }
 
-/// The disks worth a card: one per filesystem, not the files a
-/// container has bound in (`/etc/hosts`) nor the system's own mounts.
-function disks(all) {
+const pct = f => Math.max(0, Math.min(100, f * 100));
+const level = f => f >= 0.9 ? 'red' : f >= 0.7 ? 'orange' : '';
+const gbar = f => el('div.gbar', el('div', { class: level(f), style: `width:${pct(f).toFixed(1)}%` }));
+const gline = (k, v, ...acts) => el('div.gline', el('span.k', k), v === null ? null : el('span.v', v), ...acts);
+const gauge = (label, f, text, ...acts) => el('div.gauge', gline(label, text, ...acts), gbar(f));
+const ofTotal = (g, binary = false) => t('{used} of {total}', { used: fmtBytes(g.used, binary), total: fmtBytes(g.total, binary) });
+const act = (name, label, run) => el('button.act', { 'aria-label': label, onclick: e => { e.stopPropagation(); run(); } }, icon(name));
+const ctitle = (title, ...acts) => el('div.ctitle', el('span', title), el('span.spacer'), ...acts);
+const card = (title, rows, ...acts) => el('div', ctitle(title, ...acts), el('div.card', rows.filter(Boolean).map(r => el('div.crow', r))));
+
+function drawStatus(v, body) {
+  const h = v.host;
+  const r = readings.get(h);
+  clear(body);
+  if (!r) { body.append(el('div.empty', t('Reading…'))); return; }
+  if (r.error) {
+    body.append(el('div.empty', icon('warning'), r.error), el('div.center', el('button', { onclick: () => { readings.delete(h); draw(); } }, t('Try again'))));
+    return;
+  }
+  const snap = r.snap, shows = k => shownParts(h).has(k);
+  const again = () => v.reread && v.reread();
+  const out = [];
+  // The head: the host's name, its system, how long it has been up.
+  const running = [];
+  if (snap.uptime != null) running.push(t('up {d}', { d: fmtDuration(snap.uptime) }));
+  if (snap.load) running.push(t('load {a} {b} {c}', { a: snap.load[0].toFixed(2), b: snap.load[1].toFixed(2), c: snap.load[2].toFixed(2) }));
+  const who = [];
+  if (snap.cpus != null) who.push(t('{n} CPUs', { n: snap.cpus }));
+  if (snap.users != null) who.push(t('{n} logged in', { n: snap.users }));
+  out.push(el('div.card.headc', el('b', snap.hostname || h),
+    el('small', [snap.os, snap.kernel !== snap.os ? snap.kernel : null].filter(Boolean).join(' · ')),
+    running.length ? el('small', running.join(' · ')) : null, who.length ? el('small', who.join(' · ')) : null));
+  // Usage.
+  const usage = [];
+  if (shows('cpu')) usage.push(gauge(t('CPU'), r.cpu == null ? 0 : r.cpu / 100, r.cpu == null ? '—' : `${r.cpu.toFixed(0)}%`));
+  if (shows('memory')) {
+    if (snap.memory) usage.push(gauge(t('Memory'), snap.memory.used / snap.memory.total, ofTotal(snap.memory, true)));
+    usage.push(...swapRows(v, snap, again));
+  }
+  out.push(el('div', ctitle(t('Usage'), act('eye', t('Cards'), () => partsSheet(v)), act('refresh', t('Read again'), again)),
+    usage.length ? el('div.card', usage.map(x => el('div.crow', x))) : null));
+  if (shows('gpu') && snap.gpus && snap.gpus.length) {
+    out.push(card(t('GPUs'), snap.gpus.map(g => el('div.gauges', el('small', `${g.index} · ${g.name}`),
+      gauge(t('Load'), (g.utilization ?? 0) / 100, g.utilization == null ? '—' : `${g.utilization.toFixed(0)}%`),
+      g.memory ? gauge(t('Memory'), g.memory.used / g.memory.total, ofTotal(g.memory, true)) : null))));
+  }
+  if (shows('disks')) out.push(diskCard(v, snap, again));
+  if (shows('network') && (snap.network || []).length) {
+    const rate = n => fmtBytes(n) + '/s';
+    out.push(card(t('Network'), snap.network.map(i => {
+      const q = r.rates[i.name];
+      return el('div.gauge', gline(i.name, i.received === null ? t('no counters') : q ? `↓ ${rate(q.down)} · ↑ ${rate(q.up)}` : '—'),
+        i.addresses.length ? el('div.gline.sub', el('span.k.sel', i.addresses.join(' · '))) : null);
+    })));
+  }
+  if (shows('processes')) out.push(processCard(v, r, again));
+  if (shows('logins') && (snap.logins || []).length) {
+    out.push(card(t('Logged in'), [el('table.procs.logins', snap.logins.map(l => el('tr',
+      el('td', l.user), el('td', l.tty), el('td', l.since), el('td.from', l.from || ''))))]));
+  }
+  body.append(el('div.stats', out.filter(Boolean)));
+}
+
+/// Which cards are read, a switch each.
+function partsSheet(v) {
+  const h = v.host;
+  sheet(close => [el('h3.mtitle', t('Cards')), el('div.list', PARTS.map(([key, title]) => {
+    const box = el('input', { type: 'checkbox', checked: shownParts(h).has(key), onchange: () => togglePart(h, key) });
+    return el('label.field', el('span.k', t(title)), box);
+  }))], { onCancel: () => { readings.delete(h); if (top() === v) draw(); } });
+}
+
+const SWAP_MARK = 'shellder';
+
+/// The Swap gauge, with a + that adds a swap file where the host takes
+/// one (Linux), and the files the app added, each with a button that
+/// removes it.
+function swapRows(v, snap, again) {
+  const h = v.host;
+  const rows = [];
+  const files = snap.swapFiles;
+  const add = files != null ? act('plus', t('Add swap'), () => swapSheet(h, snap, again)) : null;
+  if (snap.swap) rows.push(gauge(t('Swap'), snap.swap.used / snap.swap.total, ofTotal(snap.swap, true), add));
+  else if (add) rows.push(el('div.gauge', gline(t('Swap'), t('none'), add)));
+  for (const f of (files || []).filter(f => f.temporary)) {
+    rows.push(el('div.gline.sub', el('span.k', f.path), el('span.v', t('{size}, until the next boot', { size: fmtBytes(f.size, true) })),
+      act('trash', t('Remove'), () => confirmSheet(t('Remove the swap file {path}?', { path: f.path }), t('Remove'),
+        () => hostAction('console_swap', { host: h, action: 'remove', path: f.path, size: 0 }, t('{path} removed', { path: f.path }), again),
+        t('What is in it ({size}) goes back into memory, then the file is deleted.', { size: fmtBytes(f.size, true) })))));
+  }
+  return rows;
+}
+
+function swapSheet(h, snap, again) {
+  const taken = new Set((snap.swapFiles || []).map(f => f.path));
+  let free = `/${SWAP_MARK}.swap`;
+  for (let n = 2; taken.has(free); n++) free = `/${SWAP_MARK}.swap${n}`;
+  const gib = s => Number(String(s).replace(',', '.'));
+  formSheet({
+    title: t('Add swap on {host}', { host: hostName(h) }),
+    message: t('A swap file, made and switched on now, gone at the next boot (nothing is written to fstab). Its name carries “{mark}”, which is how the Status tab tells it from the host\'s own swap and offers to remove it. The host wants root for it: through sudo, or a password it asks you for.', { mark: SWAP_MARK }),
+    fields: [{ name: 'size', label: `${t('Size')} (GiB)`, value: '4', numeric: true }, { name: 'path', label: t('File'), value: free }],
+    action: t('Add'),
+    check: ({ size, path }) => {
+      if (!(gib(size) > 0) || gib(size) > 1024) return t('The size is a number of GiB, up to 1024.');
+      if (!path.startsWith('/') || !/^[A-Za-z0-9/_.+-]+$/.test(path) || path.includes('..') || !path.split('/').pop().includes(SWAP_MARK)) return t('An absolute path with plain characters, its name carrying “{mark}”.', { mark: SWAP_MARK });
+      return null;
+    },
+    run: ({ size, path }) => hostAction('console_swap', { host: h, action: 'add', path, size: Math.round(gib(size) * 1024) }, t('{path} added as swap', { path }), again),
+  });
+}
+
+/// The disks with what is free on each, and the volumes of removable
+/// drives: mount, unmount, eject.
+function diskCard(v, snap, again) {
+  const h = v.host;
+  const disk = (action, device, done) => hostAction('console_disk', { host: h, action, device }, done, again);
+  const buttons = (device, drive, mounted) => [
+    mounted ? act('unplug', t('Unmount {device}', { device }), () => disk('unmount', device, t('{device} unmounted', { device })))
+      : act('plug', t('Mount {device}', { device }), () => disk('mount', device, t('{device} mounted', { device }))),
+    drive ? act('eject', t('Eject {drive}', { drive }), () => confirmSheet(t('Eject {drive}', { drive }), t('Eject'), () => disk('eject', drive, t('{drive} ejected', { drive })))) : null,
+  ];
   const seen = new Set();
-  const out = all.filter(d => {
-    if (/^\/(etc|dev|proc|sys|run|snap)(\/|$)/.test(d.mount) || seen.has(d.filesystem)) return false;
-    seen.add(d.filesystem);
+  const disks = (snap.disks || []).filter(d => {
+    // Not the files a container has bound in (`/etc/hosts`) nor the
+    // system's own mounts.
+    if (/^\/(etc|dev|proc|sys|run|snap)(\/|$)/.test(d.mount) || seen.has(d.filesystem + d.mount)) return false;
+    seen.add(d.filesystem + d.mount);
     return true;
   });
-  return out.slice(0, 4);
+  const rows = disks.map(d => el('div.gauge',
+    gline(d.mount, t('{free} free', { free: fmtBytes(d.total - d.used) }), ...(d.removable ? buttons(d.filesystem, d.drive, true) : [])),
+    gbar(d.total ? d.used / d.total : 0),
+    el('div.gline.sub', el('span.k', d.filesystem), el('span.v', ofTotal(d)))));
+  for (const vol of snap.volumes || []) rows.push(el('div.gauge',
+    gline(vol.label || vol.device, t('not mounted'), ...buttons(vol.device, vol.drive, false)),
+    el('div.gline.sub', el('span.k', [vol.device, vol.fstype].filter(Boolean).join(' · ')), el('span.v', fmtBytes(vol.size)))));
+  return rows.length ? card(t('Disks'), rows) : null;
 }
 
-const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const SIGNALS = [
+  { name: 'TERM', title: () => t('Terminate (SIGTERM)'), what: () => t('Asks it to end, with the chance to clean up.'), destructive: true },
+  { name: 'KILL', title: () => t('Kill (SIGKILL)'), what: () => t('Ends it at once, with no chance to save anything.'), destructive: true },
+  { name: 'INT', title: () => t('Interrupt (SIGINT)'), what: () => t('What ⌃C does in its terminal.') },
+  { name: 'HUP', title: () => t('Hang up (SIGHUP)'), what: () => t('What closing its terminal does; a daemon reads its configuration again.') },
+  { name: 'STOP', title: () => t('Stop (SIGSTOP)'), what: () => t('Pauses it until SIGCONT; it cannot refuse.') },
+  { name: 'CONT', title: () => t('Continue (SIGCONT)'), what: () => t('Goes on after a SIGSTOP.') }];
+
+/// A process tapped: its command line to copy, or a signal to send.
+function processMenu(h, p, command, again) {
+  menuSheet([
+    { title: t('Copy'), run: () => clipboardWrite(command).then(() => say(t('Copied'))).catch(() => {}) },
+    ...SIGNALS.map(s => ({ title: s.title(), danger: s.destructive, run: () => confirmSheet(
+      t('Send {signal} to {command} ({pid})?', { signal: 'SIG' + s.name, command: p.command || command, pid: p.pid }), t('Send'),
+      () => hostAction('console_signal', { host: h, pid: p.pid, signal: s.name }, t('{signal} sent to {command} ({pid})', { signal: 'SIG' + s.name, command: p.command || command, pid: p.pid }), () => setTimeout(again, 500)),
+      s.what()) })),
+  ], `${p.pid} · ${command}`);
+}
+
+function processCard(v, r, again) {
+  const h = v.host, snap = r.snap;
+  const toggle = act(procTree ? 'list' : 'tree', procTree ? t('Processes') : t('Process tree'), () => {
+    procTree = !procTree;
+    try { localStorage.setItem('console-proc-tree', procTree ? '1' : '0'); } catch {}
+    again();
+  });
+  const sort = key => {
+    procSort = procSort.key === key ? { key, up: !procSort.up } : { key, up: key === 'user' || key === 'command' || key === 'pid' };
+    try { localStorage.setItem('console-proc-sort', JSON.stringify(procSort)); } catch {}
+    if (v.body && v.body.isConnected) drawStatus(v, v.body);
+  };
+  const th = (key, label, cls) => procTree ? el('th', { class: cls }, label)
+    : el('th', { class: cls + (procSort.key === key ? ' sorted' : ''), onclick: () => sort(key) }, label, procSort.key === key ? el('span.dir', procSort.up ? ' ▲' : ' ▼') : null);
+  const head = el('tr', th('pid', t('PID'), 'pid'), procTree ? null : th('user', t('User'), 'user'), th('cpu', t('CPU %'), 'num'), th('memory', t('Mem %'), 'num'), th('command', t('Cmd'), 'cmd'));
+  const num = n => n == null ? '—' : n.toFixed(1);
+  if (!procTree) {
+    const { key, up } = procSort;
+    const cmp = (a, b) => typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]));
+    const list = [...(snap.processes || [])].sort((a, b) => (up ? 1 : -1) * cmp(a, b) || a.pid - b.pid);
+    const rows = list.map(p => el('tr.proc', { onclick: () => processMenu(h, p, p.command, again) },
+      el('td.num', String(p.pid)), el('td', p.user), el('td.num', num(p.cpu)), el('td.num', num(p.memory)), el('td.cmd', p.command)));
+    return card(t('Processes'), [list.length ? el('table.procs', head, rows) : el('small', t('Reading…'))], toggle);
+  }
+  const tree = r.tree;
+  let content;
+  if (!tree) content = el('small', t('Reading…'));
+  else if (tree.error) content = el('small.red', tree.error);
+  else if (!tree.rows.length) content = el('small', t('Nothing found'));
+  else {
+    const users = new Map(tree.rows.map(p => [p.pid, p.user]));
+    content = el('table.procs', head, tree.rows.map(p => {
+      const args = p.args.startsWith('/') ? p.args.replace(/^\S*\//, '') : p.args;
+      const other = users.has(p.ppid) && users.get(p.ppid) !== p.user;
+      return el('tr.proc', { onclick: () => processMenu(h, p, p.args, again) },
+        el('td.num', String(p.pid)), el('td.num', num(p.cpu)), el('td.num', num(p.memory)),
+        el('td.cmd', el('span.indent', { style: `margin-left:${p.depth * 8}px` }, p.depth ? '└ ' : ''), other ? el('span.who', p.user + ' ') : null, args));
+    }));
+  }
+  const title = tree && tree.kind === 'tmux' ? `${t('Process tree')} · tmux ${tree.name}` : t('Process tree');
+  return card(title, [content], toggle);
+}
+
+// MARK: the Files panel
 
 // The files of the host, a folder at a time: the one shown is kept per
-// host for as long as the app runs.
+// host for as long as the app runs, and is the Diff panel's folder when
+// the page came from no tab.
 const folders = new Map();
 
 function filesPart(v, body) {
@@ -1085,33 +1536,152 @@ function filesPart(v, body) {
         rows.push(row({ onclick: () => list(up) }, icon('arrowup'), main('..')));
       }
       for (const f of r.items) {
-        rows.push(row({ onclick: () => f.isDir ? list(f.path) : go({ kind: 'preview', host: h, file: f }) },
-          icon(f.isDir ? 'folder' : 'doc'), main(f.name), f.isDir ? el('span.end', icon('chevron')) : el('span.end', fmtBytes(f.size))));
+        rows.push(row({ onclick: () => f.isDir ? list(f.path) : openFrom(v, where => openPage(h, { file: f }, where)) },
+          icon(f.isDir ? 'folder' : 'doc'), main(f.name), f.isDir ? chevron() : el('span.end', fmtBytes(f.size))));
       }
       body.append(el('div.list', rows));
       if (!r.items.length) body.append(el('div.empty', t('Empty folder')));
+      body.append(el('div.sec', ''), el('div.list',
+        row({ class: 'action', onclick: () => openFrom(v, where => openTab(h, { dir: r.path, ...where })) }, icon('terminal'), main(t('Shell here')))));
     } catch (e) {
       clear(body).append(el('div.empty', icon('warning'), String(e)));
     }
   };
-  list(folders.get(h));
+  list(v.dir || folders.get(h));
+  v.dir = null;
 }
 
-function previewView(v) {
-  const box = el('div.console', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' });
-  const inner = el('div.preview', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' });
-  box.append(inner);
-  const p = createPreview(inner, { source: { kind: 'host', host: v.host }, path: v.file.path, name: v.file.name, size: v.file.size });
-  leaving = () => { if (p && p.dispose) p.dispose(); };
-  return el('div.view', bar(backButton(), titled(v.file.name, v.host)), box);
+// MARK: the Sessions, Jobs and Containers panels
+
+// The host's sessions: its tabs here, by group, the kept shells no tab
+// shows, then its tmux and screen sessions, as the Console's Sessions
+// panel lists them, each opened in a terminal; a row's own button
+// renames or ends it.
+function sessionsPart(v, body) {
+  const h = v.host;
+  const only = x => x === h;
+  const drawIt = () => {
+    if (top() !== v || v.seg !== 'sessions' || !body.isConnected) return;
+    const out = [...groupLists(only), ...detachedLists(only, d => openFrom(v, where => attach(d, where)))];
+    const l = lists.get(h);
+    const snap = l && l.snap;
+    if (!snap) out.push(el('div.empty', l && l.error ? l.error : t('Reading…')));
+    else {
+      if (snap.tmux != null) {
+        out.push(el('div.sec', 'tmux'), el('div.list', ...snap.tmux.map(s => sessionRow(v, 'tmux', s)),
+          row({ class: 'action', onclick: () => newSession(v, 'tmux') }, icon('plus'), main(t('New {kind} session', { kind: 'tmux' })))));
+      }
+      if (snap.screen != null) {
+        out.push(el('div.sec', 'screen'), el('div.list', ...snap.screen.map(s => sessionRow(v, 'screen', s)),
+          row({ class: 'action', onclick: () => newSession(v, 'screen') }, icon('plus'), main(t('New {kind} session', { kind: 'screen' })))));
+      }
+      if (snap.tmux == null && snap.screen == null && !out.length) out.push(el('div.empty', icon('terminal'), t('No sessions')));
+    }
+    clear(body).append(...out);
+  };
+  drawIt();
+  readLists(h, true).then(drawIt);
+  every(10000, () => readLists(h, true).then(drawIt));
 }
 
+const windows = n => n === 1 ? t('1 window') : t('{n} windows', { n });
+
+function sessionRow(v, kind, s) {
+  const h = v.host;
+  const tmux = kind === 'tmux';
+  const id = tmux ? s.name : s.id;
+  const command = tmux ? `tmux attach-session -t ${quote('=' + s.name)}` : `screen -x ${quote(s.id)}`;
+  const facts = tmux ? [windows(s.windows.length), s.attached ? t('{n} attached', { n: s.attached }) : null, s.path]
+    : [s.attached ? t('attached') : t('detached'), s.path];
+  const open = () => openFrom(v, where => { const x = openTab(h, { command, keep: null, title: s.name, ...where }); if (tmux) x.tmux = s.name; return x; });
+  const again = () => readLists(h, true).then(() => { if (top() === v) draw(); });
+  const more = rowButton('list', t('More'), () => menuSheet([
+    { title: t('Rename'), run: () => formSheet({ title: t('Rename session'), fields: [{ name: 'name', label: t('Name'), value: s.name }], action: t('Rename'),
+      check: ({ name }) => (name ? null : t('Name')),
+      run: ({ name }) => invoke('console_rename', { host: h, kind, id, name }).then(again).catch(e => say(String(e), true)) }) },
+    { title: t('End'), danger: true, run: () => confirmSheet(t('End the {kind} session “{name}”?', { kind, name: s.name }), t('End'),
+      () => invoke('console_kill', { host: h, kind, id }).then(again).catch(e => say(String(e), true)), t('Everything running in it ends with it.')) },
+  ], s.name));
+  return row({ onclick: open }, dot(s.attached ? 'green' : ''), main(s.name, facts.filter(Boolean).join(' · ')), more);
+}
+
+/// A new tmux or screen session: its name (or none, and the tool numbers
+/// it) and the directory it starts in, the folder the page shows files
+/// in, or the tab's.
+function newSession(v, kind) {
+  const h = v.host;
+  const dir = tabDir(fromTab(v)) || '';
+  formSheet({
+    title: t('New {kind} session', { kind }),
+    fields: [{ name: 'name', label: t('Name'), placeholder: t('Optional') }, { name: 'dir', label: t('Directory'), value: dir, placeholder: t('Home') }],
+    action: t('Open'),
+    run: ({ name, dir: d }) => {
+      const path = d === '~' || d.startsWith('~/') ? d.replace(/^~(\/)?(.*)$/, (m, s, rest) => '~' + (s ? '/' + quote(rest) : '')) : d ? quote(d) : '';
+      const command = kind === 'tmux'
+        ? ['tmux new-session', name ? `-s ${quote(name)}` : '', path ? `-c ${path}` : ''].filter(Boolean).join(' ')
+        : [path ? `cd ${path} &&` : '', 'screen', name ? `-S ${quote(name)}` : ''].filter(Boolean).join(' ');
+      openFrom(v, where => { const x = openTab(h, { command, keep: null, title: name || kind, ...where }); if (kind === 'tmux' && name) x.tmux = name; return x; });
+      setTimeout(() => readLists(h, true), 1500);
+    },
+  });
+}
+
+function jobsPart(v, body) {
+  const h = v.host;
+  const drawIt = () => {
+    if (top() !== v || v.seg !== 'jobs' || !body.isConnected) return;
+    const l = lists.get(h), snap = l && l.snap;
+    if (!snap) { clear(body).append(el('div.empty', t('Reading…'))); return; }
+    const open = (command, title) => openFrom(v, where => openTab(h, { command, keep: null, title, ...where }));
+    const rows = [];
+    for (const j of snap.slurm || []) {
+      const facts = ['Slurm', j.state, j.time !== '0:00' ? j.time : null, j.reason, j.partition].filter(Boolean).join(' · ');
+      rows.push(j.state === 'RUNNING' ? row({ onclick: () => open(`srun --jobid=${quote(j.id)} --overlap --pty bash`, `${j.id} ${j.name}`) }, dot('green'), main(`${j.id} ${j.name}`, facts), chevron())
+        : row({}, el('span.picon', icon('clock')), main(`${j.id} ${j.name}`, facts)));
+    }
+    for (const j of snap.pbs || []) {
+      const facts = ['PBS', j.state, j.time, j.node, j.queue].filter(Boolean).join(' · ');
+      rows.push(j.state === 'R' && j.node ? row({ onclick: () => open(`ssh -t ${quote(j.node)}`, `${j.id} ${j.name}`) }, dot('green'), main(`${j.id} ${j.name}`, facts), chevron())
+        : row({}, el('span.picon', icon('clock')), main(`${j.id} ${j.name}`, facts)));
+    }
+    const starts = [];
+    if (snap.slurm != null) starts.push(row({ class: 'action', onclick: () => open('srun --pty bash -l', t('interactive')) }, icon('plus'), main('srun --pty bash')));
+    if (snap.pbs != null) starts.push(row({ class: 'action', onclick: () => open('qsub -I', t('interactive')) }, icon('plus'), main('qsub -I')));
+    clear(body).append(rows.length ? el('div.list', rows) : el('div.empty', icon('clock'), t('No jobs')), el('div.sec', ''), el('div.list', starts));
+  };
+  drawIt();
+  readLists(h, true).then(drawIt);
+  every(15000, () => readLists(h, true).then(drawIt));
+}
+
+function containersPart(v, body) {
+  const h = v.host;
+  const drawIt = () => {
+    if (top() !== v || v.seg !== 'containers' || !body.isConnected) return;
+    const l = lists.get(h), snap = l && l.snap;
+    if (!snap || !snap.docker) { clear(body).append(el('div.empty', t('Reading…'))); return; }
+    const tool = snap.docker.tool;
+    const shell = quote('command -v bash >/dev/null 2>&1 && exec bash || exec sh');
+    const rows = snap.docker.list.map(c => row({ onclick: () => openFrom(v, where => openTab(h, { command: `${tool} exec -it ${quote(c.name)} sh -c ${shell}`, keep: null, title: c.name, ...where })) },
+      el('span.picon', icon('box')), main(c.name, [c.image, c.status].filter(Boolean).join(' · ')), chevron()));
+    clear(body).append(rows.length ? el('div.list', rows) : el('div.empty', icon('box'), t('No containers')));
+  };
+  drawIt();
+  readLists(h, true).then(drawIt);
+  every(15000, () => readLists(h, true).then(drawIt));
+}
+
+// MARK: the Ports panel
+
+// The forwards through the host's master, and what listens on the host,
+// each a forward away.
 function portsPart(v, body) {
   const h = v.host;
   const drawIt = async () => {
     let fw = [];
     try { fw = await invoke('console_forwards', { host: h }); } catch (e) { clear(body).append(el('div.empty', icon('warning'), String(e))); return; }
-    if (top() !== v || v.seg !== 'ports') return;
+    await readLists(h);
+    if (top() !== v || v.seg !== 'ports' || !body.isConnected) return;
     clear(body);
     if (fw.length) {
       body.append(el('div.sec', t('Forwards')), el('div.list', fw.map(f => row({
@@ -1119,6 +1689,13 @@ function portsPart(v, body) {
       }, icon(f.direction === 'local' ? 'arrowright' : 'arrowleft'), main(f.direction === 'local' ? `localhost:${f.local} → ${h}:${f.remote}` : `${h}:${f.remote} → localhost:${f.local}`)))));
     } else body.append(el('div.empty', icon('network'), t('No forwards')));
     body.append(el('div.sec', ''), el('div.list', row({ class: 'action', onclick: () => addForward(h, again) }, icon('plus'), main(t('Add forward')))));
+    const l = lists.get(h);
+    const listening = ((l && l.snap && l.snap.listeners) || []).filter(x => x.port !== 22 && x.process !== 'sshd' && !fw.some(f => f.remote === x.port));
+    if (listening.length) {
+      body.append(el('div.sec', t('Listening')), el('div.list', listening.map(x => row({
+        onclick: () => invoke('console_forward', { host: h, direction: 'local', local: null, remote: x.port }).then(again).catch(e => say(String(e), true)),
+      }, icon('plug'), main(String(x.port), [x.process, x.address].filter(Boolean).join(' · ')), el('span.end', t('Forward'))))));
+    }
   };
   // The page may have been drawn again (the host's state changed) while
   // a sheet was open: then the page on screen is the one to read again.
@@ -1143,35 +1720,81 @@ function addForward(h, done) {
   });
 }
 
-// The sessions of the host shown: its terminals here, as the activity
-// view lists them, and the tmux and screen sessions on the host, as the
-// Console's Sessions panel lists them, each opened in a terminal.
-const hostSessions = new Map();
+// MARK: the Diff panel
 
-function sessionsPart(v, body) {
+// The git tree of the folder the tab the page came from is in (a shell's
+// directory, a file's folder), or of the folder the Files panel shows:
+// what changed, staged and not, and the commits; a row opens its diff in
+// a tab.
+let diffView = (() => { try { return localStorage.getItem('console-diff-view') === 'history' ? 'history' : 'changes'; } catch { return 'changes'; } })();
+const diffs = new Map();   // `host\ndir` → {status} or {error}, {log}
+
+const DIFF_CODE = () => ({ M: t('Modified'), A: t('Added'), D: t('Deleted'), R: t('Renamed'), C: t('Copied'), T: t('Type changed'), U: t('Conflict'), '?': t('Untracked') });
+
+function diffPart(v, body) {
   const h = v.host;
+  const f = fromTab(v);
+  const dir = (f && f.host === h ? tabDir(f) : null) || folders.get(h) || null;
+  const key = `${h}\n${dir || ''}`;
   const drawIt = () => {
-    const list = sessionsList(x => x === h);
-    const on = (hostSessions.get(h) || { rows: [] }).rows;
-    if (on.length) list.push(el('div.sec', t('On host')), el('div.list', on));
-    clear(body).append(...(list.length ? list : [el('div.empty', icon('terminal'), t('No sessions'))]));
+    if (top() !== v || v.seg !== 'diff' || !body.isConnected) return;
+    const d = diffs.get(key);
+    clear(body);
+    if (!dir) { body.append(el('div.empty', icon('gitcompare'), t('No directory'))); return; }
+    if (!d) { body.append(el('div.empty', t('Reading…'))); return; }
+    if (d.error) { body.append(el('div.crumbs', el('bdi', dir)), el('div.empty', icon('gitcompare'), t(d.error))); return; }
+    const st = d.status;
+    const n = st.staged.length + st.changes.length;
+    body.append(el('div.dhead', icon('gitbranch'),
+      el('b', st.branch || (st.head ? t('detached at {commit}', { commit: st.head }) : t('no commit yet'))),
+      st.ahead ? el('span.v', `↑${st.ahead}`) : null, st.behind ? el('span.v', `↓${st.behind}`) : null,
+      el('span.spacer'), el('span.v', st.root.split('/').filter(Boolean).pop() || '/')));
+    body.append(el('div.seg.sub',
+      el('button', { class: diffView === 'changes' ? 'on' : '', onclick: () => setView('changes') }, n ? `${t('Changes')} · ${n}` : t('Changes')),
+      el('button', { class: diffView === 'history' ? 'on' : '', onclick: () => setView('history') }, t('History'))));
+    const open = spec => openFrom(v, where => openPage(h, { spec }, where));
+    if (diffView === 'changes') {
+      if (!n) body.append(el('div.empty', t('No changes')));
+      const change = (c, which) => {
+        const i = c.path.lastIndexOf('/');
+        const counts = c.added == null ? null : el('span.end.dcount', el('span.add', `+${c.added}`), ' ', el('span.del', `−${c.deleted}`));
+        return row({ onclick: () => open({ root: st.root, path: c.path, which: c.code === '?' ? 'untracked' : which, title: c.path.split('/').pop() }) },
+          el('span.dcode', { class: `c${c.code === '?' ? 'q' : c.code}`, title: DIFF_CODE()[c.code] || c.code }, c.code),
+          main(c.path.slice(i + 1), i < 0 ? null : c.path.slice(0, i)), counts);
+      };
+      if (st.staged.length) body.append(el('div.sec', `${t('Staged')} · ${st.staged.length}`), el('div.list', st.staged.map(c => change(c, 'staged'))));
+      if (st.changes.length) body.append(el('div.sec', `${t('Changes')} · ${st.changes.length}`), el('div.list', st.changes.map(c => change(c, 'unstaged'))));
+      if (st.cut) body.append(el('div.note', t('Cut short')));
+    } else if (!d.log) body.append(el('div.empty', t('Reading…')));
+    else if (d.log.error) body.append(el('div.empty', t(d.log.error)));
+    else if (!d.log.commits.length) body.append(el('div.empty', t('No commit yet')));
+    else {
+      body.append(el('div.list', d.log.commits.map(c => row({ onclick: () => open({ root: st.root, commit: c.hash, title: `${c.short} ${c.subject}` }) },
+        main(c.subject, `${c.short} · ${c.author} · ${fmtFileDate(c.time, true)}`), chevron()))));
+    }
   };
-  const open = (command, title, tmux = null) => { const x = openTab(h, { command, keep: null, title }); x.tmux = tmux; showTerm(x); };
-  const windows = n => n === 1 ? t('1 window') : t('{n} windows', { n });
+  const read = async () => {
+    if (!dir) return drawIt();
+    let next;
+    try { next = { status: await invoke('git_status', { host: h, dir }) }; } catch (e) { next = { error: String(e) }; }
+    const had = diffs.get(key);
+    if (next.status && diffView === 'history') {
+      try { next.log = { commits: await invoke('git_log', { host: h, root: next.status.root }) }; } catch (e) { next.log = { error: String(e) }; }
+    } else if (had && had.log) next.log = had.log;
+    if (JSON.stringify(next) !== JSON.stringify(had)) { diffs.set(key, next); drawIt(); }
+  };
+  const setView = w => {
+    diffView = w;
+    try { localStorage.setItem('console-diff-view', w); } catch {}
+    drawIt();
+    read();
+  };
   drawIt();
-  const had = hostSessions.get(h);
-  if (had && Date.now() - had.at < 10000) return;
-  hostSessions.set(h, { rows: had ? had.rows : [], at: Date.now() });
-  invoke('console_snapshot', { host: h, parts: ['sessions'] }).then(snap => {
-    hostSessions.set(h, { at: Date.now(), rows: [
-      ...(snap.tmux || []).map(s => row({ onclick: () => open(`tmux attach-session -t ${quote('=' + s.name)}`, s.name, s.name) },
-        dot(s.attached ? 'green' : ''), main(s.name, ['tmux', windows(s.windows.length), s.path].filter(Boolean).join(' · ')), el('span.end', icon('chevron')))),
-      ...(snap.screen || []).map(s => row({ onclick: () => open(`screen -x ${quote(s.id)}`, s.name) },
-        dot(s.attached ? 'green' : ''), main(s.name, ['screen', s.path].filter(Boolean).join(' · ')), el('span.end', icon('chevron')))),
-    ] });
-    if (top() === v && v.seg === 'sessions') drawIt();
-  }).catch(() => {});
+  read();
+  every(5000, read);
 }
+
+const PANELS = { status: statusPart, files: filesPart, sessions: sessionsPart, jobs: jobsPart, containers: containersPart, ports: portsPart, diff: diffPart };
 
 // MARK: a host's form
 
@@ -1210,8 +1833,7 @@ function editView(v) {
     try {
       await invoke('host_save', { old, spec });
       // What was read of it was read of the host as it was.
-      readings.delete(old);
-      readings.delete(spec.alias);
+      for (const m of [readings, lists]) { m.delete(old); m.delete(spec.alias); }
       if (password.value) await invoke('set_secret', { host: spec.alias, kind: 'password', value: password.value });
       stack.pop();
       if (top().kind === 'host' && top().host === old) top().host = spec.alias;
@@ -1251,7 +1873,7 @@ function settingsView() {
     bar(el('h1', t('Settings'))),
     el('div.scroll',
       el('div.sec', ''),
-      el('div.list', row({ onclick: () => go({ kind: 'keys' }) }, icon('key'), main(t('SSH keys')), el('span.end', icon('chevron')))),
+      el('div.list', row({ onclick: () => go({ kind: 'keys' }) }, icon('key'), main(t('SSH keys')), chevron())),
       el('div.sec', t('Terminal')),
       el('div.list',
         el('div.field', el('label', { style: 'flex:1;width:auto' }, t('Keep shells in tmux')), keep),
@@ -1267,7 +1889,7 @@ function keysView() {
     const keys = await invoke('keys_list').catch(() => []);
     clear(body);
     body.append(el('div.sec', ''));
-    if (keys.length) body.append(el('div.list', keys.map(k => row({ onclick: () => keySheet(k, drawIt) }, icon('key'), main(k.name, k.public.split(' ')[0]), el('span.end', icon('chevron'))))));
+    if (keys.length) body.append(el('div.list', keys.map(k => row({ onclick: () => keySheet(k, drawIt) }, icon('key'), main(k.name, k.public.split(' ')[0]), chevron()))));
     else body.append(el('div.empty', icon('key'), t('No keys')));
     body.append(el('div.sec', ''), el('div.list',
       row({ class: 'action', onclick: () => generate(keys, drawIt) }, icon('plus'), main(t('Generate key'))),
@@ -1305,8 +1927,8 @@ function keyImportView() {
 
 const VIEWS = {
   activity: activityView, hosts: hostsView, settings: settingsView,
-  term: termView, host: hostView, edit: editView, import: importView,
-  preview: previewView, keys: keysView, keyimport: keyImportView,
+  tab: tabView, host: hostView, edit: editView, import: importView,
+  keys: keysView, keyimport: keyImportView,
 };
 
 // MARK: the page
@@ -1322,7 +1944,7 @@ function followKeyboard() {
     document.body.style.setProperty('--keys-bottom', vv.height < window.innerHeight - 80 ? '0px' : 'var(--bottom)');
     window.scrollTo(0, 0);
     const v = top();
-    if (v.kind === 'term') { const x = tabs.find(y => y.uid === v.uid); if (x) requestAnimationFrame(() => { fit(x); x.term.scrollToBottom(); }); }
+    if (v.kind === 'tab') { const x = tabs.find(y => y.uid === v.uid); if (x && x.term) requestAnimationFrame(() => { fit(x); x.term.scrollToBottom(); }); }
   };
   vv.addEventListener('resize', apply);
   vv.addEventListener('scroll', () => window.scrollTo(0, 0));
@@ -1343,19 +1965,20 @@ async function init() {
   const kept = await invoke('kept_list').catch(() => []);
   detached = kept.filter(d => d && typeof d.host === 'string' && KEEP_NAME.test(d.name || ''));
   invoke('term_reset').catch(() => {});
-  await listen('term-data', ({ id, data: d }) => { const x = tabs.find(y => y.id === id); if (x) data(x, d); else heldBack(id).data.push(d); });
-  await listen('term-exit', ({ id, code }) => { const x = tabs.find(y => y.id === id); if (x) exited(x, code); else heldBack(id).exit = code; });
+  await listen('term-data', ({ id, data: d }) => { const x = tabs.find(y => y.term && y.id === id); if (x) data(x, d); else heldBack(id).data.push(d); });
+  await listen('term-exit', ({ id, code }) => { const x = tabs.find(y => y.term && y.id === id); if (x) exited(x, code); else heldBack(id).exit = code; });
   let last = null;
   watchState(s => {
     drawPrompt(s);
     // A root or a host's page drawn again with what changed; a form or a
-    // terminal is left as the user has it.
+    // tab is left as the user has it, and so is a panel that reads by
+    // itself.
     const v = top();
     const key = JSON.stringify([s.hosts, s.statuses, s.locked, s.resolved, s.settings && s.settings.terminal]);
     if (key === last) return;
     last = key;
-    if (['activity', 'hosts', 'settings'].includes(v.kind) || (v.kind === 'host' && v.seg !== 'files')) drawSoon();
-    else if (v.kind === 'term') termHead();
+    if (['activity', 'hosts', 'settings'].includes(v.kind) || (v.kind === 'host' && ['status', 'sessions', 'ports'].includes(v.seg))) drawSoon();
+    else if (v.kind === 'tab') termHead();
   });
   // A page drawn again under a finger loses the tap: what changes while
   // one is down is drawn once it has let go and its click has come.
@@ -1370,11 +1993,13 @@ async function init() {
     invoke('term_hold', { held: !document.hidden }).catch(() => {});
     if (document.hidden) return;
     const v = top();
-    const x = v.kind === 'term' && tabs.find(y => y.uid === v.uid);
+    const x = v.kind === 'tab' && tabs.find(y => y.uid === v.uid);
     if (x && x.lost) connect(x);
   });
   followKeyboard();
   draw();
   pageReady();
+  // A probe of a test (SHELLDER_PROBE) reaches the page's own state.
+  window.__phone = { tabs, groups, stack, go, draw, openTab, openPage, showTab };
 }
 init();

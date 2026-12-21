@@ -54,16 +54,76 @@ body.phone, body.phone * { cursor: auto; }
 .phone .tabbar button { flex: 1; flex-direction: column; gap: 2px; background: none; border: none; font-size: 11px; color: var(--secondary); padding: 2px 0; }
 .phone .tabbar button .icon { width: 24px; height: 24px; }
 .phone .tabbar button.on { color: var(--accent); }
-.phone .seg { display: flex; background: var(--bg-chip); border-radius: 9px; padding: 2px; margin: 4px 14px 8px; flex: none; }
-.phone .seg button { flex: 1; justify-content: center; background: none; border: none; border-radius: 7px; padding: 6px 0; font-size: 13px; color: var(--secondary); }
+/* The segments of a host's page, its panels: as many as the Console's
+   right side bar has, so the bar scrolls sideways where they do not fit. */
+.phone .seg { display: flex; background: var(--bg-chip); border-radius: 9px; padding: 2px; margin: 4px 14px 8px; flex: none; overflow-x: auto; scrollbar-width: none; }
+.phone .seg::-webkit-scrollbar { display: none; }
+.phone .seg button { flex: 1 0 auto; justify-content: center; background: none; border: none; border-radius: 7px; padding: 6px 10px; font-size: 13px; color: var(--secondary); white-space: nowrap; }
+.phone .seg.sub { margin: 4px 0 8px; }
 .phone .seg button.on { background: var(--bg-field); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
-.phone .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.phone .card { background: var(--bg-card); border: none; border-radius: 12px; padding: 12px; }
-.phone .card small { font-size: 12px; color: var(--secondary); }
-.phone .card .big { font-size: 22px; font-weight: 600; margin-top: 2px; }
-.phone .meter { height: 6px; border-radius: 3px; background: var(--bg-chip); margin: 8px 0 4px; overflow: hidden; }
-.phone .meter div { height: 100%; background: var(--accent); border-radius: 3px; }
-.phone .meter div.high { background: var(--orange); }
+/* The Status panel: the Console's cards (phone.js `drawStatus`), a row
+   of each a gauge, a line or a table. */
+.phone .card { background: var(--bg-card); border: none; border-radius: 12px; padding: 0; }
+.phone .card small { font-size: 12px; color: var(--secondary); display: block; }
+.phone .stats { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+.phone .stats > * { min-width: 0; }
+.phone .card.headc { padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.phone .card.headc b { font-size: 16px; font-weight: 600; }
+.phone .ctitle { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--secondary); margin: 0 4px 6px; min-height: 26px; }
+.phone .ctitle > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .spacer { flex: 1; }
+.phone .card > .crow { padding: 10px 14px; min-width: 0; }
+.phone .card > .crow + .crow { border-top: 1px solid var(--border); }
+.phone .gauge, .phone .gauges { display: flex; flex-direction: column; gap: 5px; }
+.phone .gline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.phone .gline .k { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .gline .v { flex: none; color: var(--secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.phone .gline.sub .k, .phone .gline.sub .v { font-size: 12px; color: var(--secondary); }
+.phone .gline .sel { user-select: text; -webkit-user-select: text; white-space: normal; word-break: break-all; }
+.phone .gbar { height: 6px; background: var(--bg-chip); border-radius: 3px; overflow: hidden; }
+.phone .gbar > div { height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
+.phone .gbar > div.orange { background: var(--orange); }
+.phone .gbar > div.red { background: var(--red); }
+.phone .act { flex: none; background: none; border: none; padding: 5px; margin: -5px -2px; color: var(--accent); border-radius: 8px; }
+.phone .act:active { background: var(--bg-chip); }
+.phone .act .icon { width: 19px; height: 19px; }
+.phone .card > .crow:has(> table) { padding: 4px 6px; }
+.phone table.procs { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.phone .procs th { text-align: left; font-weight: 500; color: var(--secondary); padding: 6px 4px; white-space: nowrap; }
+.phone .procs th.sorted { color: var(--text); }
+.phone .procs th.pid { width: 48px; }
+.phone .procs th.user { width: 56px; }
+.phone .procs th.num { width: 58px; }
+.phone .procs th .dir { font-size: 9px; }
+.phone .procs td { padding: 8px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--border); }
+.phone .procs .num { text-align: right; }
+.phone .procs td.num { color: var(--secondary); }
+.phone .procs tr.proc:active td { background: var(--bg-chip); }
+.phone .procs .indent { color: var(--secondary); }
+.phone .procs .who { color: var(--orange); }
+.phone .procs.logins { table-layout: auto; }
+.phone .procs.logins tr:first-child td { border-top: none; }
+.phone .procs.logins td.from { color: var(--secondary); width: 100%; }
+.phone .red { color: var(--red); }
+.phone .center { display: flex; justify-content: center; }
+.phone .center button { padding: 10px 18px; border-radius: 10px; }
+/* A row's own button (a session's More), and a page's picture where a
+   terminal has its dot. */
+.phone .row .rb { margin: -6px -8px -6px 0; color: var(--secondary); }
+.phone .picon { flex: none; display: flex; color: var(--secondary); }
+.phone .row > .dot { margin: 0 4px; }
+.phone .picon .icon { width: 18px; height: 18px; }
+/* The Diff panel's rows: the change's letter, the file, its counts. */
+.phone .dhead { display: flex; align-items: center; gap: 8px; margin: 4px 4px 6px; font-size: 14px; }
+.phone .dhead .icon { width: 16px; height: 16px; color: var(--secondary); }
+.phone .dhead .v { color: var(--secondary); font: 12px var(--mono); }
+.phone .dcode { flex: none; width: 16px; text-align: center; font: 600 13px var(--mono); color: var(--secondary); }
+.phone .dcode.cM, .phone .dcode.cR, .phone .dcode.cT { color: var(--orange); }
+.phone .dcode.cA { color: var(--green); }
+.phone .dcode.cD, .phone .dcode.cU { color: var(--red); }
+.phone .dcount { font: 12px var(--mono); }
+.phone .dcount .add { color: var(--green); }
+.phone .dcount .del { color: var(--red); }
 .phone .wide { display: flex; justify-content: center; gap: 6px; width: 100%; padding: 12px; font-size: 15px; border-radius: 12px; }
 .phone .foot { padding: 8px 14px calc(var(--bottom) + 10px); flex: none; }
 .phone button.primary.wide { background: var(--text); color: var(--bg); }
@@ -90,6 +150,15 @@ body.phone, body.phone * { cursor: auto; }
 .phone .termview .bar .name small { color: #888; }
 .phone .termview .fill { flex: 1; min-height: 0; position: relative; }
 .phone .termview .fill > .xbox { position: absolute; inset: 2px 6px 0; }
+/* A page in a tab (a preview, a diff): its own colours, under the
+   page's bar. */
+.phone .pageview .fill { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.phone .pageview .fill > .pbox { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.phone .pbox > .console, .phone .pbox .preview { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.phone .pageview .pages span { background: var(--border); }
+.phone .pageview .pages span.on { background: var(--secondary); }
+.phone .pageview { padding-bottom: var(--bottom); }
+.phone .pageview .pages { padding: 4px 0; }
 /* The history's scroll bar is the page's (`.sbar`, phone.js `barShow`):
    xterm.js's is a grey box too thin to hold. A pill at the right edge,
    shown while scrolling, grows wider under the finger that holds it. */
@@ -142,6 +211,17 @@ body.phone, body.phone * { cursor: auto; }
 .phone .drawer .two button { flex: 1; justify-content: center; padding: 12px; font-size: 15px; border-radius: 12px; }
 .phone .drawer label.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary); margin-top: 10px; }
 .phone .drawer .choices .row { padding: 14px 16px; }
+.phone .drawer h3.mtitle { font-size: 14px; font-weight: 600; color: var(--secondary); margin: 0 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .drawer .note { margin: 8px 0 4px; line-height: 1.4; }
+.phone .drawer .fields { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.phone .drawer .lf { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--secondary); }
+.phone .drawer .field .k { flex: 1; }
+/* The tab menu's panels: the host's, as the Console's right side bar has
+   them, a button each. */
+.phone .panels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 14px; }
+.phone .panels button { flex-direction: column; justify-content: center; gap: 4px; background: var(--bg-card); border: none; border-radius: 12px; padding: 10px 2px; font-size: 11px; color: var(--text); min-width: 0; }
+.phone .panels button .icon { width: 22px; height: 22px; color: var(--accent); }
+.phone .panels button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone .toast { left: 50%; transform: translateX(-50%); }
 /* The preview's bar (preview.js) on a phone: the file and its host are
    the view's title, so neither its picture nor its path is shown again;
