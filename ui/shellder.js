@@ -298,6 +298,17 @@ for (const type of ['mousedown', 'mousemove', 'mouseup', 'click', 'dblclick']) {
   window.addEventListener(type, e => { if (barDrag || barClick) { e.preventDefault(); e.stopPropagation(); } }, true);
 }
 
+// A drag begun in this page (a line between groups, a column's edge, a
+// selection) that comes over a web page's frame would lose the pointer
+// to it: no move, and no button let go, so the drag went on with no
+// button down. While a button is down here the frames take no pointer
+// (app.css, `pressing`). A release never heard (the system's menu took
+// it, or it was outside the window) is made up for by the next move.
+const pressing = on => document.documentElement.classList.toggle('pressing', on);
+window.addEventListener('pointerdown', () => pressing(true), true);
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, e => { if (type !== 'blur' || e.target === window) pressing(false); }, true);
+window.addEventListener('pointermove', e => { if (!e.buttons) pressing(false); }, { capture: true, passive: true });
+
 /// Wheel scrolling of `area` by hand: each turn of the wheel moves the
 /// area `factor` of what the system would, and the move is eased over a
 /// few frames rather than jumped, so a mouse wheel's notches do not throw

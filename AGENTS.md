@@ -787,7 +787,9 @@ shows: that the thumb under the strip starts under it, and that the web
 page runs no script, has no bar of its own, shows no thumb at rest,
 shows it once it scrolls and loses it again, and that a search of it
 finds its text and not its script's, marks it in the frame and
-scrolls to a match; before the drags it clicks
+scrolls to a match; a line beside the web page dragged into it and let
+go there has to be heard to its end (the frames take no pointer while a
+button is down in the page, `pressing` in shellder.js); before the drags it clicks
 the web page's link to the web, twice, and the page has to have asked
 the app to open it each time. Once with the system's
 bars shown always and once shown only while scrolling, the setting

@@ -13,6 +13,9 @@
        (preview.js, `webPage`: a frame that runs no script, whose place
        this page reads to draw the thumb over its edge); the drag goes
        over the frame, where the pointer is the frame's.
+     - `divide`: a line beside the web page dragged into it, as the one
+       between two groups is: `heard` turns blue once this page heard
+       the drag to its end and the button let go over the frame.
      Before the drags `clicks`: a point to click, and what the page
      has asked the app to open after it (`__opened`).
      The page checks itself what no drag shows (`checks`): where a thumb
@@ -28,14 +31,25 @@
   #strip div { height: 6000px; }
   #across { left: 220px; top: 40px; width: 300px; height: 200px; }
   #across div { width: 3000px; height: 3000px; background: linear-gradient(to right, #f00 50%, #00f 50%); }
+  #heard { position: absolute; left: 220px; top: 260px; width: 100px; height: 40px; background: #f00; }
+  #divide { position: absolute; left: 530px; top: 40px; width: 8px; height: 200px; background: #888; }
   .termbox.preview { position: absolute; left: 540px; top: 40px; right: 0; bottom: 0; }
 </style>
-<script>window.__opened = []; window.__TAURI__ = { core: { invoke: async (cmd, args) => { if (cmd === 'open_url') window.__opened.push(args.url); } } }; window.__state = '';</script>
+<script>window.__opened = []; window.__TAURI__ = { core: { invoke: async (cmd, args) => { if (cmd === 'open_url') window.__opened.push(args.url); } } }; window.__state = '';
+  // drag.swift's events say that no button is down (`buttons` is read
+  // from the real mouse): said here as a press and its release have it.
+  let down = 0;
+  Object.defineProperty(MouseEvent.prototype, 'buttons', { get: () => down });
+  window.addEventListener('pointerdown', () => { down = 1; }, true);
+  window.addEventListener('pointerup', () => { down = 0; }, true);
+</script>
 </head>
 <body class="console">
 <div class="titlebar"></div>
 <div class="area" id="strip"><div style="background:#f00"></div><div style="background:#00f"></div></div>
 <div class="area" id="across"><div></div></div>
+<div id="heard"></div>
+<div id="divide"></div>
 <div class="termbox preview"><div class="top"></div><div class="body" tabindex="0"></div></div>
 <script type="module">
 try {
@@ -91,10 +105,23 @@ try {
   }
 
   check("a web page's link into itself is left as it is", frame.contentDocument.getElementById('inside').getAttribute('href') === '#end', frame.contentDocument.getElementById('inside').getAttribute('href'));
+  const heard = document.getElementById('heard'), divide = document.getElementById('divide');
+  const line = [534, 140], into = [f.left + 120, 200];
+  divide.onmousedown = e => {
+    e.preventDefault();
+    let x = 0;
+    const move = ev => { x = ev.clientX; };
+    const up = () => {
+      document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+      if (Math.abs(x - into[0]) < 2) heard.style.background = '#00f';
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  };
   window.__state = JSON.stringify({ checks, clicks: [
     { what: "a web page's link to the web opens in the browser", at: [f.left + 60, f.top + 35], opened: ['https://example.com/report'] },
     { what: 'and again at a second click', at: [f.left + 60, f.top + 35], opened: ['https://example.com/report', 'https://example.com/report'] },
   ], drags: [
+    { what: 'a line dragged into a web page and let go there', from: line, to: into, look: middle(heard.getBoundingClientRect()) },
     { what: 'an area under the title strip', from: [s.right - 5, bar.bottom + 11], to: [s.right - 5, s.bottom - 4], look: middle(s) },
     { what: 'an area that scrolls sideways', from: [a.left + 14, a.bottom - 5], to: [a.right - 16, a.bottom - 5], look: middle(a) },
     { what: 'a web page in a frame', from: [f.right - 6, f.top + 14], to: [f.right - 90, f.bottom - 8], look: middle(f) },
