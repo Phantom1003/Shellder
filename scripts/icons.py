@@ -33,7 +33,7 @@ ICONS = {
     'search': 'search', 'chevronup': 'chevron-up', 'bell': 'bell', 'clipboard': 'clipboard-paste',
     'pin': 'pin', 'activity': 'inbox', 'spinner': 'loader-circle', 'star': 'star', 'grip': 'grip-vertical',
     'gitcompare': 'git-compare', 'gitbranch': 'git-branch', 'gitcommit': 'git-commit-horizontal',
-    'servercog': 'server-cog',
+    'servercog': 'server-cog', 'layers': 'layers',
 }
 BASE = 'https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/'
 

@@ -52,7 +52,14 @@
         if (r.querySelector('.switch')) throw new Error('a Connect switch on a host row');
         if (!r.querySelector('.rowbtn.lock') || !r.querySelector('.rowbtn.add')) throw new Error('a host without its lock or its +');
       }
-      if (!$('.tlist .lhead .rowbtn')) throw new Error('no Host Settings button in the panel');
+      if (!$('#left-body .lhead .rowbtn')) throw new Error('no Host Settings button in the panel');
+      // The card of the host shown (this machine), open right under its
+      // row: its summary and the Files window's button.
+      const summary = await until('the summary in the card', 10000, () => $('.tcard.open > .trow + .tbody .tstat .meter'));
+      await say(`the summary in the card is ${summary.textContent}`);
+      if ($$('.tcard.open').length !== 1 || $('.tcard.open .trow .name').textContent !== names[0]) throw new Error('the card open is not that of this machine, or not the only one');
+      if (!$('.tcard.open .thead .rowbtn')) throw new Error('a card without the button of the Files window');
+      if ($('.sidetabs .tab[data-key=files]')) throw new Error('a Files panel in the right side bar');
       const head = $('.sidehost .label');
       await say(`the right side bar shows ${head ? head.textContent : 'nothing'}`);
       // Long enough for a main window opened by itself to have said so,

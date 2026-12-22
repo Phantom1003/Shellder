@@ -1339,7 +1339,7 @@ function drawStatus(v, body) {
   if (snap.uptime != null) running.push(t('up {d}', { d: fmtDuration(snap.uptime) }));
   if (snap.load) running.push(t('load {a} {b} {c}', { a: snap.load[0].toFixed(2), b: snap.load[1].toFixed(2), c: snap.load[2].toFixed(2) }));
   const who = [];
-  if (snap.cpus != null) who.push(t('{n} CPUs', { n: snap.cpus }));
+  if (snap.cpus != null) who.push(t('{n} cores', { n: snap.cpus }));
   if (snap.users != null) who.push(t('{n} logged in', { n: snap.users }));
   out.push(el('div.card.headc', el('b', snap.hostname || h),
     el('small', [snap.os, snap.kernel !== snap.os ? snap.kernel : null].filter(Boolean).join(' · ')),

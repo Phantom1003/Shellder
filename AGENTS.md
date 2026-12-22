@@ -183,7 +183,7 @@ at the next start every one is under *Detached*.
   the saved layout too; tmux answers a program's questions to the
   terminal itself, so console.js keeps xterm.js from answering them a
   second time, `keptQuiet`; the shells no tab shows are a list in
-  localStorage, `kept-detached`, the Activity panel's *Detached*,
+  localStorage, `kept-detached`, the Tasks panel's *Detached*,
   ended through `kept_end`),
   `git` (the Console's Diff panel: a tree's status, a file's diff, the
   log and a commit, each one command through `remote::shell_within`,
@@ -209,7 +209,7 @@ at the next start every one is under *Detached*.
   `PromptHandler` that answers ssh; `TerminalView` spells out the
   terminals' settings with their defaults), `files` (the Files model, one
   per host: the Files window's two panes, `left` and `right`, and a
-  third, `tab`, that is a Console's Files tab's own, so the folder shown,
+  third, `tab`, that is a Console's Targets panel's own, so the folder shown,
   the folders open, the selection and the order of one are not the
   other's; a view opening starts its own panes only (`files_open` with
   `tab`); what is the host's is shared: the copies and their questions,
@@ -295,7 +295,8 @@ at the next start every one is under *Detached*.
   in front too; on Linux they go through the plugin, whose click is the
   `default` action),
   `activity` (what the tabs of every Console window are doing, for the
-  Activity panel and list: each page says its own terminal tabs, the
+  Tasks panel and the Activity list: each page says its own terminal tabs (each
+  with its task's number and name, `task` and `within`), the
   ones that wait for the user, are at work or ended unseen and the
   ones at rest (`idle`, which only the panel lists) and the ones whose
   terminal is gone (`lost`, which console.js says of a tab that ended
@@ -354,8 +355,9 @@ at the next start every one is under *Detached*.
   attribute whose value is `false`, and WebKit's `autocorrect`
   property is a boolean that `'off'` turns on);
   `filesview.js` is the file trees and copies strip that the Files window
-  (two panes) and the Console's Files tab (one pane, the model's `tab`)
-  both draw (the path bar is under the toolbar, and a click beside
+  (two panes) and the Console's Targets panel (`single`: one pane, the
+  model's `tab`, its tree alone, a name a row, on the directory the
+  panel opened) both draw (the window's path bar is under the toolbar, and a click beside
   its folders makes it a field, `editPath`: what is typed is read by
   `typedPath`, `~` and a path under the folder shown included, and the
   folders it may go on with are asked through `files_subdirectories`,
@@ -364,8 +366,7 @@ at the next start every one is under *Detached*.
   window shares, a list for each host and one for this machine of
   `{path, name}` in their order (`files-favourites:`) and the folders
   shown last (`files-recent:`, written when a pane's root changes),
-  over the places: the Console's `terminalDir` and what the model
-  sends with a pane, `shortcuts`; a favourite is reordered with mouse
+  over the places, what the model sends with a pane, `shortcuts`; a favourite is reordered with mouse
   events, not an HTML drag, which lands nowhere on macOS, and nothing
   is drawn again under a press in the panel, since `popup()` takes a
   press whose target has left it for one outside; a folder dragged
@@ -385,14 +386,14 @@ at the next start every one is under *Detached*.
   word on its state (`parseReport`, `applyReport`: a record per `id`,
   replaced whole, the live ones dropped at the prompt, the ended ones
   when looked at); `grouped` is the order the rows are shown in, the
-  ones at rest last and in places that do not change, the watched
-  ones (a tab whose ready bell is on, `watched`: there is no pin
-  beside the bell) a group before all when asked for, and `busy` the
-  rows without the ones at rest; console.js draws them twice: the
-  Activity panel (`activityPanel`, a panel of the left side bar and
-  the one that is no host's: it reads nothing, and a row of it brings a
-  tab up; a
-  row's right click, `activityMenu`, switches the tab's bell, marks it
+  ones at rest last and in places that do not change, and `busy` the
+  rows without the ones at rest; console.js draws the tabs twice: the
+  Tasks panel (`tasksPanel`, the left side bar's first, its key in the
+  page still `activity`: this window's tasks, each its name, its hosts
+  and its tabs with what they are doing, a task of one tab of its name
+  one line; then the other windows' by window and task, out of what
+  their pages said; then the kept shells *Detached*; a tab's
+  right click, `activityMenu`, switches the tab's bell, marks it
   unread or seen, closes it, done here for a tab of this window,
   `activityAct`, and handed to the tab's own window through
   `activity_act` and the `activity-act` event otherwise) and the
@@ -828,7 +829,10 @@ user's own tmux server), and
 `Tests/front-door/probe.js` in its pages: the first page has to be this
 machine's Console and no Host Settings window may come by itself, the Console's
 Targets panel has to have this machine and both hosts with their locks
-and their + and no switch, and *Host Settings* in a host row's menu has
+and their + and no switch, this machine's card open right under its row
+with its summary and the Files window's button, and no Files panel on
+the right, and *Host Settings* in a host
+row's menu has
 to bring the Host Settings window up on that host's page; the menu bar item's panel, asked for from there, has to
 list nothing, count the Console's shell among the tabs at rest, be no
 taller than that and go with Esc. `serve.py` there holds the pages to that order. It leaves
@@ -1253,25 +1257,58 @@ Gotchas:
   `open_window` with `main` and a host is `show_host`: the window's
   page may not exist yet to hear `select-host`, so the host is also
   kept for it to ask for, `host_to_show`), and that panel (`targetsPanel`
-  in console.js) is for opening sessions: a row is the dot, the state,
-  retry or take over when it needs them, the lock, and a + (as a click
-  on the row) that opens a shell tab on that host; no Connect switch,
-  the lock being a ControlMaster's matter that a platform without one
-  hardly needs; reconnect, disconnect and the host's page are in the
-  row's menu, through the same commands (`set_locked`, `host_action`);
-  a dot on the panel's button
+  in console.js) begins tasks: whatever is opened from it is a task of
+  its own (`shellTask`, `fileTask`), unless *Add to this task* is asked
+  for (`addDir`, `addFile`: a file goes beside the shell). A
+  row is the dot, the name, the state in words when it is in trouble,
+  retry or take over when it needs them, the
+  lock where ssh has ControlMaster (`platform.controlMaster` and not
+  `embedded`: a ControlMaster's matter that a platform without one
+  hardly needs), and a + that begins a task there with a shell at home;
+  no Connect switch; reconnect,
+  disconnect and the host's page are in the row's menu, through the
+  same commands (`set_locked`, `host_action`). A click on a row opens
+  its card right under it (`cardOpen`, one at a time, which no change of
+  tab shuts or moves) and selects the host (`follow`). A card
+  (`cardBody`, made once a host and kept across the redraws, with where
+  its tree is scrolled; only the rows are drawn
+  anew) has the summary (`compactStatus`: a line with the
+  address, the cores and the memory and a row of meters, the CPU, the
+  memory, the GPUs and the root disk, as high on every host whatever it
+  has, a line for each having been refused as wordy; the rest in the
+  tooltips) and, under a heading with
+  the Files window's button (`dirsHead`), the recent directories
+  (`dirsPanel`, `dirsShown`). A count of the tmux sessions on the row, a
+  field for a path in the card and a + for it were tried and refused:
+  the sessions are the right side bar's, a path is typed in the Files
+  window. The directories listed are only the ones opened by their path
+  there or that a task was begun in with *Open here*
+  (filesview.js's `rememberDir`; localStorage's `opened-dirs:` and the
+  host, which every window shares, eight at most), home never: gathering them from where
+  the shells had been was tried and refused by the maintainer. A click
+  on one opens it (`openDir`, `openDirs`: one a host, whatever shows a
+  directory there too, `showInFiles`), its tree under its row, the box
+  put there once and kept; the host's copies are a line at the card's
+  foot while there are any. The host whose card is open, when it is not
+  the one selected, is read every ten seconds while the panel is on
+  screen (`readCard`, `rowReads`: `COMPACT_PARTS`); the one selected is
+  the panel's own reading, `poll`'s. A dot on the
+  panel's button
   marks a host in trouble the panel has not shown yet
   (`hostTroubleMark`).
 * **The Console is three columns**: the left side bar (`#left`: the
-  strip under the traffic lights, its buttons, `#ltabs`, for Activity,
+  strip under the traffic lights, its buttons, `#ltabs`, for Tasks,
   Targets and Settings, and the panel, `#left-body`; ⌘B folds it,
-  `toggle-left`), the groups of tabs, and the right side bar (`.side`:
+  `toggle-left`), the task shown, and the right side bar (`.side`:
   its head, `#tabs`, the host's dot and name and a button per panel,
   `data-key` the panel's key, and the panel, `#side-body`; ⌘⇧S). The
-  right side bar is the host of the tab with the keyboard: `host` in
-  console.js follows it (`follow`, from `renderTerms`), the readings,
-  the Files tab (one per host, `filesTabs`), the ports and the Diff
-  panel going with it, while `homeHost`, the host the window opened
+  right side bar is the host selected: `host` in console.js, which
+  follows the tab with the keyboard when that tab changes (`follow`,
+  from `renderTerms`, `followedTab`; `select` lets it follow again)
+  and a Targets card's opening otherwise, the readings, the
+  ports and the Diff panel going with it; its panels are Status,
+  Sessions, Jobs and Containers where the host has them, Ports and
+  Diff; while `homeHost`, the host the window opened
   on, keys the saved layout and is the host a tab's label is told
   against. The window's label comes from that host and is what
   `windows::SHOWING` keeps, which `show_console` looks in before
@@ -1279,6 +1316,26 @@ Gotchas:
   another host (`switchQuick`, its shells started again there). Where
   no group lies under the traffic lights (the left side bar folded),
   `clearLights` pads the tab bar under them.
+* **A task is the Console's container**, and not a session, which is only
+  what runs on a host (tmux, screen, a container): tabs of any kind and
+  any host in groups side by side. `tasks` in console.js, the newest
+  first, each `{id, name, root, focused, zoomed, el, at}`: `root` its
+  tree of splits and groups, `el` its box in `#term`, of which the shown
+  one's (`task`) alone is not hidden, so that the programs of the others
+  go on and their pages keep their place. `groups()` is the task shown's,
+  `everyGroup()` all of them; `openTask` puts a new one in front (an
+  empty one is used up first), `goTask` shows one, a tab selected shows
+  its own. Its name is the one given, else the directory, file or
+  session of its oldest tab, the host's at home (`taskName`). It goes
+  with its last tab, except the window's last, which stays empty. A tab
+  is moved to another by dragging it onto its row, to a new one by its
+  menu. ⌘⇧N begins one, ⌘T opens a shell in the one shown, on the host
+  and in the directory of the tab with the keyboard (`hostForNew`,
+  `cwdForNew`), whatever card is open. The saved layout is
+  `{tasks: [{name, layout, focused}], current}`; every task comes back
+  with its tabs `asleep`, which connect, or read their file, when it is
+  first shown (`showTask`), so that a start logs in only where the task
+  shown is.
 * **A page never gets an HTML drop on macOS.** wry hands every drag to
   Tauri's drag-drop handler, which answers that it took it, so WebKit is
   not told of the drop and `ondrop` never fires, for the page's own
@@ -1415,7 +1472,9 @@ Settings replaces the bundle and the relaunched process logs a fresh
   list's section, a menu item, a key hint, an empty state is a word or
   two (*Ended*, *Idle*, `↩` *Open*, *No activity*), never a clause
   that explains itself (*Ended, not looked at*, *↩ goes there*, *No tab
-  waits for you or is at work*). What a label leaves unsaid goes into
+  waits for you or is at work*), and names the thing without counting
+  it (*CPU* and beside it *32 cores*, not *32 CPUs* or *32 个 CPU*; the
+  hosts' names, not *2 hosts*). What a label leaves unsaid goes into
   the manual, or a tooltip where one is needed; if a control needs a
   sentence on screen to be understood, change the control. The
   maintainer reads the longer kind as written by a machine.

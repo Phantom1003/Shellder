@@ -76,25 +76,19 @@ export function quieted(f, now) {
 /// The list in the order it is shown: who waits, the one waiting longest
 /// first; who works, the longest first; what ended, the latest first;
 /// and the tabs at rest ('idle': a shell at its prompt, a full-screen
-/// program), which never change places by themselves: the ones of the
-/// window `mine` first, then window by window, each window's as its
-/// page said them. Each a group, `{state, items}`, the ended ones
+/// program), which never change places by themselves: window by window,
+/// each window's as its page said them. Each a group, `{state, items}`, the ended ones
 /// (failed and done) one group named 'ended', then the tabs whose
 /// terminal is gone ('lost': the connection dropped, the login failed),
 /// which console.js says, and the kept shells no tab shows
 /// ('detached'), each the latest first; a group with nothing in
-/// it is left out. With `watch`, the tabs the user watches (the ones
-/// whose ready bell is on, `watched`) are a group of their own before
-/// all, 'watched', whatever they are doing and in the places of the
-/// ones at rest: a watched tab does not move.
-export function grouped(items, mine = null, watch = false) {
-  const free = watch ? items.filter(i => !i.watched) : items;
-  const by = (state, cmp, from = free) => from.filter(i => state.includes(i.state)).sort(cmp);
+/// it is left out.
+export function grouped(items) {
+  const by = (state, cmp) => items.filter(i => state.includes(i.state)).sort(cmp);
   const oldest = (a, b) => a.since - b.since || String(a.window).localeCompare(String(b.window)) || a.tab - b.tab;
   const latest = (a, b) => b.since - a.since || String(a.window).localeCompare(String(b.window)) || a.tab - b.tab;
-  const rest = (a, b) => (b.window === mine) - (a.window === mine) || String(a.window).localeCompare(String(b.window));
+  const rest = (a, b) => String(a.window).localeCompare(String(b.window));
   return [
-    { state: 'watched', items: watch ? items.filter(i => i.watched).sort(rest) : [] },
     { state: 'waiting', items: by(['waiting'], oldest) },
     { state: 'working', items: by(['working'], oldest) },
     { state: 'ended', items: by(['failed', 'done'], latest) },

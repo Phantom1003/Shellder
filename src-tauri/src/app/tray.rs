@@ -652,6 +652,8 @@ mod tests {
                 progress: None,
                 watched: false,
                 kept: false,
+                task: 1,
+                within: String::new(),
             },
         };
         assert_eq!(
@@ -681,6 +683,8 @@ mod tests {
                 progress: None,
                 watched: false,
                 kept: false,
+                task: 1,
+                within: String::new(),
             },
         };
         for style in [Style::Dot, Style::Count, Style::Text] {

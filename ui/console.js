@@ -1,23 +1,25 @@
 // A Console window. Three columns, left to right. The left side bar has
-// a strip of buttons down its edge and shows one of two panels: Activity
-// (every terminal tab of every Console window, what it is doing) and
+// a strip of buttons down its edge and shows one of two panels: Tasks
+// (every task of every Console window, its tabs and what they do) and
 // Targets (this machine and the hosts of the ssh config, each with its
-// status dot, lock and Connect switch: a click opens a shell there); the
-// strip's foot opens Settings, the Targets panel's head the Host Settings
-// window. In the middle, tabs in groups that split like an editor's (and
+// status dot, the lock and a + that begins a task there; a click opens
+// its card under the row: its CPU, memory, GPUs, disk and address, and
+// the directories opened last, each opening into its files); the
+// strip's foot opens Settings, the Targets panel's head the Host
+// Settings window. In the middle, the task shown: tabs in groups that split like an editor's (and
 // come back as they were when the window opens again): terminals (a shell
 // when the window opens, more from the + menu, one for every session,
 // container or job clicked in a list: xterm.js on the screen pty of an
-// `ssh -t host …`), a preview for every file opened from the Files panel
+// `ssh -t host …`), a preview for every file opened from there
 // (text, Markdown, a PDF, an image: preview.js) and a diff tab for a file
 // or a commit of the Diff panel (diffview.js). The right side bar belongs
-// to the host the tab with the keyboard runs on, and follows it from tab
-// to tab: its head names that host and has a button per panel, Status
-// (what the host is doing — uptime and load, CPU, memory, swap, GPUs,
-// disks, the network, the busiest processes, who is logged in — read
-// every few seconds through its master or its session, each card only
-// while it is on screen), Files (the host's tree, uploads and downloads),
-// Sessions (tmux and screen), Jobs (Slurm and PBS), Containers, Ports and
+// to the host selected, which is the one the tab with the keyboard runs on
+// unless a Targets row picked another: its head names that host and has a
+// button per panel, Status (what the host is doing — uptime and load,
+// CPU, memory, swap, GPUs, disks, the network, the busiest processes, who
+// is logged in — read every few seconds through its master or its
+// session, each card only while it is on screen), Sessions (tmux and
+// screen), Jobs (Slurm and PBS), Containers, Ports and
 // Diff (the git tree the tab's directory is in: what changed, staged and
 // not, and the commits). The questions ssh asks never show here: they go
 // down the controlling terminal, answered from the keychain or the prompt
@@ -28,7 +30,7 @@ import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, stead
 import * as keys from './keys.js';
 import { keepImeInput } from './imeinput.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
-import { createFilesView, folderPicker, DRAG, dropRows, TAB } from './filesview.js';
+import { createFilesView, folderPicker, openedDirs, saveOpenedDirs, rememberDir, OPENED, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
 import { createPorts } from './ports.js';
 import { createDiffView } from './diffview.js';
@@ -52,7 +54,7 @@ const quick = new URLSearchParams(location.search).get('quick') === '1';
 // (shellder.js), for what scales a native event's position by it.
 if (REAL_DPR < 2) { try { Object.defineProperty(window, 'devicePixelRatio', { get: () => 2, configurable: true }); } catch {} }
 // The host shown may be this machine (`LOCAL`): the column reads it, the
-// Files tab is its own tree, the shells run here. Its name in the bar
+// files are its own, the shells run here. Its name in the bar
 // and the title, and a file's source on it for a preview.
 const hostTitle = () => host === LOCAL ? t('Local') : host;
 const sourceOf = h => h === LOCAL ? { kind: 'local' } : { kind: 'host', host: h };
@@ -94,6 +96,11 @@ const CARD_FIELDS = ['cpuTicks', 'cpuPercent', 'memory', 'swap', 'swapFiles', 'd
 // Every list is read now and then whatever the column shows, so that a
 // tab that is there only when it has something to show comes and goes.
 const LISTS_EVERY = 60000;
+// What a card of the Targets panel shows of its host, read while it is on
+// screen whatever cards the Status panel shows: the CPU, the memory, the
+// GPUs, the disks and the addresses.
+const COMPACT_PARTS = ['cpu', 'memory', 'gpu', 'disks', 'network'];
+const COMPACT_FIELDS = ['cpuTicks', 'cpuPercent', 'memory', 'swap', 'swapFiles', 'disks', 'volumes', 'network'];
 
 /// The column is on screen: not folded away, and in immersive mode out
 /// for the keyboard's visit; `showing(key)`, with that tab open in it.
@@ -116,9 +123,11 @@ async function poll() {
   if (document.hidden || quick) return;
   if (underway) { readAgain = true; return; }
   const status = showing('status');
+  const compact = targetsOn();
   const all = Date.now() - listsAt >= LISTS_EVERY;
   const parts = new Set(all ? LISTS : columnOn() ? TAB_LISTS[openSide()] || [] : []);
   if (status) for (const p of shownParts()) if (!(procTree && p === 'processes')) parts.add(p);
+  if (compact) for (const p of COMPACT_PARTS) parts.add(p);
   if (!status && !parts.size) return;
   const run = underway = ++readings;
   readAgain = false;
@@ -134,7 +143,7 @@ async function poll() {
     // A monitor that reads every list says nothing of which it read.
     const read = s.readParts || LISTS;
     if (snap) for (const k of LISTS) if (!read.includes(k)) for (const f of LIST_FIELDS[k]) s[f] = snap[f];
-    if (status) {
+    if (status || compact) {
       const at = Date.now() / 1000;
       if (s.cpuTicks && prevTicks) {
         const dt = s.cpuTicks.total - prevTicks.total;
@@ -151,6 +160,7 @@ async function poll() {
         prevNet[i.name] = { received: i.received, sent: i.sent, at };
       }
       netRates = rates;
+      if (!status && snap) for (const f of CARD_FIELDS) if (!COMPACT_FIELDS.includes(f)) s[f] = snap[f];
     } else if (snap) for (const f of CARD_FIELDS) s[f] = snap[f];
     snap = s;
     error = null;
@@ -171,6 +181,7 @@ async function poll() {
   readAgain = false;
   if (side === 'ports') { const drawn = await ports.refresh(); if (host === h && !drawn) renderSide(); }
   else renderSide();
+  renderLeft();
   if (again) poll();
 }
 
@@ -206,7 +217,7 @@ function headCard() {
   if (snap.uptime !== null) running.push(t('up {d}', { d: fmtDuration(snap.uptime) }));
   if (snap.load) running.push(t('load {a} {b} {c}', { a: snap.load[0].toFixed(2), b: snap.load[1].toFixed(2), c: snap.load[2].toFixed(2) }));
   const who = [];
-  if (snap.cpus !== null) who.push(t('{n} CPUs', { n: snap.cpus }));
+  if (snap.cpus !== null) who.push(t('{n} cores', { n: snap.cpus }));
   if (snap.users !== null) who.push(t('{n} logged in', { n: snap.users }));
   return el('div.card', el('div.crow.head',
     el('div.name', snap.hostname || host),
@@ -377,8 +388,8 @@ function diskButtons(device, drive, mounted) {
 
 function diskCard() {
   if (!shows('disks') || (!snap.disks.length && !snap.volumes.length)) return null;
-  // A double click on a mounted disk shows it in the Files tab.
-  const rows = snap.disks.map(d => el('div.gauge', { title: t('Double click: show {mount} in the Files tab', { mount: d.mount }), ondblclick: () => showInFiles(d.mount) },
+  // A double click on a mounted disk opens it in the Targets panel.
+  const rows = snap.disks.map(d => el('div.gauge', { title: t('Double click: show its files'), ondblclick: () => showInFiles(d.mount) },
     el('div.row', el('span.k', d.mount), el('span.v', t('{free} free', { free: fmtBytes(d.total - d.used) })), d.removable ? diskButtons(d.filesystem, d.drive, true) : null),
     bar(d.used / d.total),
     el('div.row', el('span.caption.k', d.filesystem), el('span.caption.v', ofTotal(d)))));
@@ -577,24 +588,26 @@ function shellWord(s) { return `'${s.replace(/'/g, "'\\''")}'`; }
 const tabOf = (kind, name, h = host) => terms.find(x => x.kind === kind && x.name === name && x.host === h && !x.ended);
 
 /// A shell on the host in `path`, in a tab of its own: a row's terminal
-/// button, *Shell here* in the Files tab.
+/// button; in the task shown.
 function shellAt(path, h = host) {
   openTab('shell', path, null, false, { host: h });
 }
 
-/// The Files tab, showing `path` in its pane (the tab's own, whatever
-/// the host's Files window shows); whether it does.
+/// `path` open in the host's card of the Targets panel (the
+/// tree is the panel's own, whatever the host's Files window shows);
+/// whether it is.
 async function showInFiles(path) {
   if (quick) return false;
-  side = 'files';
-  // A column folded away comes back out for it; an immersive window's
-  // comes out for a visit, the keyboard in the tree.
-  if (immersive) enterSide(); else if (sideHidden) setSideHidden(false);
-  renderSideNow();
-  if (!files) return false;
+  // The left side bar comes out on the Targets panel for it; an immersive
+  // window's comes out for a visit.
+  leftTab = 'targets';
+  try { localStorage.setItem(LEFT_KEY, leftTab); } catch {}
+  if (immersive) enterLeft(); else if (leftHidden) setLeftHidden(false);
+  setCard(host);
+  leftDrawn = null;
+  drawLeft();
   try {
-    await files.ready;
-    await invoke('files_set_root', { host, pane: TAB, path });
+    await openDir(path);
     return true;
   } catch (e) { toast(String(e), true); return false; }
 }
@@ -609,7 +622,7 @@ const act = (title, name, run) => el('button.act', { title, onclick: e => { e.st
 function dirActs(paths) {
   if (!paths.length) return [];
   const pick = (anchor, run) => paths.length === 1 ? run(paths[0]) : menu(anchor, paths.map(p => ({ title: p, run: () => run(p) })));
-  return [act(t('Show this directory in the Files tab'), 'folder', anchor => pick(anchor, showInFiles)),
+  return [act(t('Show its files'), 'folder', anchor => pick(anchor, showInFiles)),
     act(t('A shell in this directory'), 'terminal', anchor => pick(anchor, shellAt))];
 }
 
@@ -706,68 +719,167 @@ function pbsRow(j) {
 const makePorts = () => createPorts(host, { listeners: () => snap ? snap.listeners : [], vncServers: () => snap ? snap.vnc : [], onChange: () => { if (side === 'ports') renderSide(true); } });
 let ports = makePorts();
 
-// MARK: the Files tab
+// MARK: the recent directories and their files
 
-// The host shown's Files tab, once opened: {box, view, ready (the first
-// listing, once asked for), scroll (where the trees were scrolled to
-// when another tab took the column)}; and every host's the window has
-// shown, by host, so that the trees are as they were when the window
-// comes back to it.
-let files = null;
+// Every host's file tree the window has made, by host: {box, copies (its
+// copies' line), view, ready (the first listing, once asked for), scroll
+// (where the tree was scrolled to when it left the page), root and home
+// (the model's)}. Made when a directory of the host is first opened.
 const filesTabs = new Map();
 
-/// The Files tab's box stays in the column across the column's redraws
-/// (every reading): a tree taken out of the page and put back would
-/// start at the top again. Coming back from another tab, the trees are
-/// scrolled to where they were.
-function filesTab() {
-  if (!files) files = filesTabOf(host);
-  if (files.box.parentElement !== sideBody) {
-    clear(sideBody);
-    sideBody.classList.add('fill');
-    sideBody.append(files.box);
-    for (const tree of files.box.querySelectorAll('.pane .tree')) { const k = tree.closest('.pane').dataset.pane; if (files.scroll[k]) tree.scrollTop = files.scroll[k]; }
-  }
+// The recent directories of a card are the ones opened by their path in
+// the Files window, or a task was begun in (*Open here*): filesview.js
+// keeps them (`OPENED`), a list per host. Nothing is gathered from what
+// the shells do, and home is never in it.
+function remember(h, path) { if (!isHome(h, path)) { rememberDir(h, path); renderLeft(); } }
+
+/// The directory open in a host's card, by host, or none.
+const openDirs = new Map();
+/// The home directory of a host, once its Files model has said it.
+const homes = new Map();
+const homeOf = h => homes.get(h) || null;
+const isHome = (h, p) => homeOf(h) ? p === homeOf(h) : /^(\/root|\/(home|Users)\/[^/]+)$/.test(p);
+const shortDir = (h, p) => { const home = homeOf(h) || (/^(\/root|\/(home|Users)\/[^/]+)(?=\/|$)/.exec(p) || [])[0]; return !home ? p : p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p; };
+
+/// The directories a card lists: the recent ones, and the one open
+/// before them when it is none of them (home, a path clicked in a
+/// terminal).
+function dirsShown(h) {
+  const list = openedDirs(h), open = openDirs.get(h);
+  return open && !list.includes(open) ? [open, ...list] : list;
 }
 
-/// The Files tab of `h`, made when it has none yet, out of the column: a
+/// `path` open in the card of `h`, its files under its row, or the one
+/// open shut (null).
+async function openDir(path, h = host) {
+  if (path) openDirs.set(h, path); else openDirs.delete(h);
+  renderLeft();
+  if (!path) return;
+  const f = filesTabOf(h);
+  await f.ready;
+  if (openDirs.get(h) !== path) return;
+  try { await invoke('files_set_root', { host: h, pane: TAB, path }); }
+  catch (e) { openDirs.delete(h); renderLeft(); throw e; }
+}
+
+/// A task begun from the Targets panel: a shell on `h`, in `path` or at
+/// home; a file's preview. The keyboard goes with it.
+function shellTask(h, path = '') {
+  if (path) remember(h, path);
+  leaveLeft(false);
+  openTask();
+  openTab('shell', path, null, false, { host: h });
+}
+function fileTask(h, r) {
+  leaveLeft(false);
+  // A task that is this file and nothing else is gone to.
+  const k = tasks.find(o => { const all = tabsOf(o); return all.length === 1 && all[0].kind === 'preview' && all[0].name === r.path && all[0].host === h; });
+  if (k) { goTask(k); return; }
+  openTask();
+  openPreviewIn(task.focused, r, true, true, h);
+}
+
+/// The same into the task shown: a shell in the group with the keyboard,
+/// a file next to the shell it is wanted beside, in the group that shows
+/// one already or a new one to the right.
+function addDir(h, path) { leaveLeft(false); openTab('shell', path, null, false, { host: h }); }
+function addFile(h, r) {
+  leaveLeft(false);
+  const g = task.focused;
+  const to = !g.active || !g.active.term ? g : groups().find(o => o.active && !o.active.term) || splitGroup(g, 'row');
+  openPreviewIn(to, r, true, true, h);
+}
+
+function dirRow(h, path, open) {
+  const home = isHome(h, path);
+  const above = path === '/' || home ? '' : shortDir(h, path.replace(/\/[^/]*$/, '') || '/');
+  const menuOf = e => {
+    e.preventDefault();
+    menuAt(e.clientX, e.clientY, [
+      { title: t('Open here'), icon: 'terminal', run: () => shellTask(h, path) },
+      { title: t('Add to this task'), icon: 'plus', run: () => addDir(h, path) },
+      { sep: true },
+      { title: t('Open in the Files window'), icon: 'link', run: () => filesWindow(h, path) },
+      { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(path).catch(err => toast(String(err), true)) },
+      ...(openedDirs(h).includes(path) ? [{ sep: true }, { title: t('Remove from list'), icon: 'close', run: () => { if (openDirs.get(h) === path) openDirs.delete(h); saveOpenedDirs(h, openedDirs(h).filter(p => p !== path)); renderLeft(); } }] : [])]);
+  };
+  return el('div.wdir', { class: open ? 'open' : '', title: path, onclick: () => openDir(open ? null : path, h).catch(e => toast(String(e), true)), oncontextmenu: menuOf },
+    el('span.disclosure', { class: open ? 'open' : '' }, icon('chevron')), el('span.label', home ? '~' : lastPart(path)), el('span.where', above));
+}
+
+/// The heading over a card's directories, with the Files window's button:
+/// any other directory is looked for there.
+const dirsHead = h => el('div.thead', el('span.k', t('Recent')),
+  el('button.rowbtn', { title: t('Files window'), 'aria-label': t('Files window'), onclick: () => filesWindow(h, openDirs.get(h) || null) }, icon('folder')));
+
+/// The directories in a card: a row each, the files of the one open
+/// under it, a click on it shutting them. The tree's box stays in the
+/// page between the rows above it and the ones below across the panel's
+/// redraws (every reading): one taken out and put back would start at
+/// the top again. The host's copies are at the card's foot.
+function dirsPanel(h, into) {
+  if (!into.firstChild) into.append(el('div.dlist'), el('div.dbox'), el('div.dlist'), el('div.dcopies'));
+  const [above, box, below, foot] = into.children;
+  const f = filesTabs.get(h);
+  const list = dirsShown(h), open = openDirs.get(h) || null;
+  const at = open ? list.indexOf(open) + 1 : list.length;
+  above.replaceChildren(...list.slice(0, at).map(p => dirRow(h, p, p === open)));
+  below.replaceChildren(...list.slice(at).map(p => dirRow(h, p, false)));
+  if (!f) return;
+  // Shut until the model shows the directory asked for, not the one before.
+  f.box.classList.toggle('shut', !open || f.root !== open);
+  if (f.copies.parentElement !== foot) foot.replaceChildren(f.copies);
+  if (f.box.parentElement !== box) { box.replaceChildren(f.box); putFilesScroll(f); }
+}
+
+function putFilesScroll(f) {
+  for (const tree of f.box.querySelectorAll('.pane .tree')) { const k = tree.closest('.pane').dataset.pane; if (f.scroll[k]) tree.scrollTop = f.scroll[k]; }
+}
+
+/// The file tree of `h`, made when it has none yet, out of the page: a
 /// preview's download goes through it, its copy listed under the tree
-/// and its question about a taken name asked, whether or not the tab was
-/// ever opened.
+/// and its question about a taken name asked, whether or not the panel
+/// was ever shown. `root` and `home` are what the model last said.
 function filesTabOf(h) {
   let f = filesTabs.get(h);
   if (!f) {
-    const box = el('div.filesbox');
+    const box = el('div.filesbox'), copies = el('div.copies');
     // On this machine the tree is its own: nothing to upload to it or
-    // download from it, and no Files window of its own.
+    // download from it.
     const local = h === LOCAL;
     // Each action is for this view's host, whatever the window shows by
     // the time a menu's item is picked.
-    const view = createFilesView(box, { host: h, single: true, transferHeight: 120, onUpload: local ? null : dir => upload(h, dir), onDownload: local ? null : paths => download(h, paths),
-      onOpen: (r, keep) => openPreviewIn(focused, r, keep, true, h), onShell: path => shellAt(path, h), dropOutside,
-      terminalDir: () => { const x = activeTab(); return x && x.term && x.kind === 'shell' && x.host === h && x.cwd ? x.cwd : null; },
-      onWindow: local ? null : dir => filesWindow(h, dir) });
-    listen(`files:${hostKey(h)}`, s => view.render(s));
-    const ready = invoke('files_open', { host: h, tab: true }).then(s => { view.render(s); view.nativeDrops(); });
-    ready.catch(e => toast(String(e), true));
-    f = { box, view, ready, scroll: {} };
+    const view = createFilesView(box, { host: h, single: true, copiesIn: copies, transferHeight: 120, onUpload: local ? null : dir => upload(h, dir), onDownload: local ? null : paths => download(h, paths),
+      onOpen: (r, keep) => { if (keep) fileTask(h, r); }, onShell: path => shellTask(h, path), onAdd: r => r.isDir ? addDir(h, r.path) : addFile(h, r), dropOutside,
+      onWindow: dir => filesWindow(h, dir) });
+    f = { box, copies, view, ready: null, scroll: {}, root: null, home: null };
     filesTabs.set(h, f);
+    const drawn = s => {
+      const p = s.panes[TAB];
+      if (p.home) homes.set(h, p.home);
+      if (p.root !== f.root || p.home !== f.home) { f.root = p.root; f.home = p.home || null; renderLeft(); }
+      view.render(s);
+    };
+    listen(`files:${hostKey(h)}`, drawn);
+    f.ready = invoke('files_open', { host: h, tab: true }).then(s => { drawn(s); view.nativeDrops(); });
+    f.ready.catch(e => toast(String(e), true));
   }
-  if (h === host) files = f;
   return f;
 }
 
-/// The Files tab's trees leave the column: where they were scrolled to
-/// is kept for when they come back.
+/// The file trees leave the page: where they were scrolled to is kept
+/// for when they come back.
 function keepFilesScroll() {
-  if (!files || files.box.parentElement !== sideBody) return;
-  files.scroll = {};
-  for (const tree of files.box.querySelectorAll('.pane .tree')) files.scroll[tree.closest('.pane').dataset.pane] = tree.scrollTop;
+  for (const f of filesTabs.values()) {
+    if (!f.box.isConnected) continue;
+    f.scroll = {};
+    for (const tree of f.box.querySelectorAll('.pane .tree')) f.scroll[tree.closest('.pane').dataset.pane] = tree.scrollTop;
+  }
 }
 
 const picker = () => window.__TAURI__.dialog;
 
-/// The Files window of `h`, on the folder its tab shows: the window has
+/// The Files window of `h`, on the directory given: the window has
 /// panes of its own, and the one on the host is sent there first.
 async function filesWindow(h, dir) {
   try {
@@ -789,7 +901,7 @@ async function upload(h, dir) {
 /// as they are named: no pane is pointed at the folder for it, the
 /// Files window's stay where they are. A path the tree does not list (a
 /// preview's file, opened from a terminal or the tree gone elsewhere
-/// since) goes too. The copy is listed under the Files tab of `h`, made
+/// since) goes too. The copy is listed at the foot of the panel for `h`, made
 /// out of the column when it has none; a preview's download (`name`)
 /// says so when that tab is not in sight.
 async function download(h, paths, name = null) {
@@ -800,28 +912,82 @@ async function download(h, paths, name = null) {
   if (!folder) return;
   try {
     await invoke('files_download', { host: h, paths, folder });
-    if (name && !(f.box.isConnected && columnOn())) toast(t('Downloading {name} to {folder}: the Files tab of {host} lists the copy.', { name, folder, host: hostName(h) }));
+    if (name && !(f.box.isConnected && targetsOn())) toast(t('Downloading {name} to {folder}', { name, folder }));
   } catch (e) { toast(String(e), true); }
 }
 
 // MARK: the host
 
+/// The Targets panel is on screen.
+function targetsOn() { return leftOn() && leftTab === 'targets'; }
+
+/// The tab whose host was last followed (`renderTerms`): its uid and host.
+let followedTab = null;
+
+/// The host is up: this machine always, a host while its master is.
+function rowUp(s, alias) {
+  if (alias === LOCAL) return true;
+  const st = s && s.statuses[alias];
+  return !!(st && isUp(st.state));
+}
+
+// What the summary shows of the host whose card is open, when it is not
+// the one selected (whose readings are the right side bar's too), every
+// ten seconds while the panel is on screen, through the host's master. By
+// alias: {snap, cpu, ticks, error, busy}.
+const ROW_EVERY = 10000;
+const rowReads = new Map();
+
+async function readRow(alias) {
+  let r = rowReads.get(alias);
+  if (!r) { r = { snap: null, cpu: null, ticks: null, error: null, busy: false }; rowReads.set(alias, r); }
+  if (r.busy) return;
+  r.busy = true;
+  try {
+    const s = await invoke('console_snapshot', { host: alias, parts: COMPACT_PARTS });
+    r.error = null;
+    const dt = s.cpuTicks && r.ticks ? s.cpuTicks.total - r.ticks.total : 0;
+    if (dt > 0) r.cpu = (s.cpuTicks.busy - r.ticks.busy) / dt * 100; else if (s.cpuPercent !== null) r.cpu = s.cpuPercent;
+    r.ticks = s.cpuTicks || null;
+    r.snap = s;
+  } catch (e) { r.error = String(e); }
+  r.busy = false;
+  renderLeft();
+}
+
+/// The open card's host read (`fresh`: only when it has not been yet, a
+/// host that just came up); one that went down forgotten.
+function readCard(fresh = false) {
+  if (quick || document.hidden || !targetsOn() || !cardOpen || cardOpen === host) return;
+  if (!rowUp(currentState(), cardOpen)) { rowReads.delete(cardOpen); return; }
+  if (!(fresh && rowReads.has(cardOpen))) readRow(cardOpen);
+}
+
+/// The Targets panel came on screen: its host and its open card's read now.
+function targetsShown() {
+  if (!targetsOn()) return;
+  if (timer && !underway) poll();
+  readCard(true);
+}
+
 /// A row of the Targets panel: this machine, or a host of the ssh config
 /// as the Host Settings window's list has it, its dot and its name, its
 /// state in words in the tooltip and under the name when it is in
-/// trouble, and on the right: try again now, or take over an external
-/// master, when that is what it needs; the lock, while the pointer is
-/// on the row or it is on (a ControlMaster's matter, no longer the
-/// row's main control); and the + of a new session, which a click on
-/// the row is too, in the group with the keyboard (the right side bar
-/// follows the new tab there). Its menu has the rest: reconnect,
-/// disconnect, its page in the Host Settings window.
+/// trouble; then try again now, or take over an
+/// external master, when that is what it needs; the lock, where ssh has
+/// ControlMaster (the lock keeps a master up, which elsewhere hardly
+/// matters); and the +, a new task there with a shell at home. A click on
+/// the row opens its card, or shuts it.
+/// Its menu has the rest: reconnect, disconnect, its page in the Host
+/// Settings window.
 function targetRow(s, alias) {
   const stay = f => e => { e.stopPropagation(); f(e); };
-  const open = () => { leaveLeft(false); openTab('shell', '', null, false, { host: alias }); };
-  const shown = alias === host;
-  const plus = el('button.rowbtn.add', { title: t('New session'), 'aria-label': t('New session'), onclick: stay(open) }, icon('plus'));
-  if (alias === LOCAL) return el('div.trow', { class: shown ? 'current' : '', title: t('A shell on this machine'), onclick: open },
+  const open = () => shellTask(alias);
+  const pick = () => toggleCard(alias);
+  const shown = alias === cardOpen;
+  const plus = el('button.rowbtn.add', { title: t('New task'), 'aria-label': t('New task'), onclick: stay(open) }, icon('plus'));
+  const lockable = !!(s && s.platform && s.platform.controlMaster && !s.platform.embedded);
+  if (alias === LOCAL) return el('div.trow', { class: shown ? 'current' : '', 'aria-expanded': String(shown), title: t('This machine'), onclick: pick },
     icon('laptop'), el('div.text', el('div.name', t('Local'))), plus);
   const st = s.statuses[alias], locked = s.locked.includes(alias), on = s.enabled.includes(alias);
   const color = hostColor(st, locked);
@@ -833,38 +999,116 @@ function targetRow(s, alias) {
   const menuOf = e => {
     e.preventDefault();
     menuAt(e.clientX, e.clientY, [
-      { title: t('New session'), icon: 'plus', run: open },
+      { title: t('New task'), icon: 'plus', run: open },
       { sep: true },
       running ? { title: t('Reconnect'), icon: 'refresh', run: () => invoke('host_action', { host: alias, action: 'reconnect' }) } : null,
       running || on ? { title: t('Disconnect'), icon: 'stop', run: () => invoke('host_action', { host: alias, action: 'disconnect' }) } : null,
       running || on ? { sep: true } : null,
       { title: t('Host Settings'), icon: 'gear', run: () => invoke('open_window', { which: 'main', host: alias }) }].filter(Boolean));
   };
-  return el('div.trow', { class: shown ? 'current' : '', title: `${alias}\n${sub}`, onclick: open, oncontextmenu: menuOf },
+  return el('div.trow', { class: shown ? 'current' : '', 'aria-expanded': String(shown), title: `${alias}\n${sub}`, onclick: pick, oncontextmenu: menuOf },
     el('span.dot', { class: color }),
     el('div.text',
       el('div.name', alias),
       bad ? el('div.sub', { class: bad === 'red' ? 'bad' : '' }, sub) : null),
     kind === 'foreign' ? el('button.rowbtn', { title: t('Take over: close the external master and start one owned by shellder. Switches the host on.'), 'aria-label': t('Take over'), onclick: act('takeover') }, icon('hand'))
       : on && (kind === 'waiting' || kind === 'error') ? el('button.rowbtn', { title: t('Retry now'), 'aria-label': t('Retry now'), onclick: act('retry') }, icon('refresh')) : null,
-    el('button.rowbtn.lock', { class: locked ? 'on' : '', 'aria-label': locked ? t('Unlock') : t('Lock'),
+    lockable ? el('button.rowbtn.lock', { class: locked ? 'on' : '', 'aria-label': locked ? t('Unlock') : t('Lock'),
       title: locked ? t('Locked: shellder reconnects this host after a drop and switches it on again when it starts. Switching it off, or a failed attempt, unlocks it.')
                     : t('Lock: switch the host on if it is off, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. The lock goes with the switch: off, or a failed attempt, unlocks it.'),
-      onclick: stay(() => invoke('set_locked', { host: alias, on: !locked })) }, icon(locked ? 'lock' : 'unlock')),
+      onclick: stay(() => invoke('set_locked', { host: alias, on: !locked })) }, icon(locked ? 'lock' : 'unlock')) : null,
     plus);
 }
 
+/// What a card's summary is drawn from: the readings of the host selected,
+/// a row's own of another.
+const cardReading = h => h === host ? { snap, cpu: cpuPercent, error } : rowReads.get(h) || { snap: null, cpu: null, error: null };
+
+/// A host in short, in its card: a line with its address (IPv4 first),
+/// cores and memory, and a row of meters, the CPU, the memory, the GPUs
+/// and the root disk. As high whatever the host has, and before its first
+/// reading. The tooltips have the system and every GPU, disk and address,
+/// the right side bar's Status the rest.
+function compactStatus(h) {
+  const { snap: s, cpu, error: bad } = cardReading(h);
+  if (bad) return [el('div.note.bad', { title: bad }, bad)];
+  if (!s && h !== host && !rowUp(currentState(), h)) return [];
+  const known = x => x !== null && x !== undefined;
+  const meter = (name, p, title) => el('div.meter', { title }, el('span.k', name), el('span.v', known(p) ? `${p.toFixed(0)}%` : '—'), bar((p || 0) / 100));
+  const of = g => g && g.total ? 100 * g.used / g.total : null;
+  if (!s) return [el('div.about', t('Reading…')), el('div.meters', meter(t('CPU')), meter(t('Mem')), meter(t('Disk')))];
+  const mem = s.memory && s.memory.total ? s.memory : null;
+  const disk = s.disks.find(d => d.mount === '/') || s.disks[0];
+  const loads = (s.gpus || []).map(g => g.utilization).filter(known);
+  const all = s.network.flatMap(i => i.addresses.map(a => ({ name: i.name, a: a.replace(/\/\d+$/, '') })));
+  const ip = all.find(x => !x.a.includes(':')) || all[0];
+  const cores = s.cpus === null ? null : t('{n} cores', { n: s.cpus });
+  const about = [ip && ip.a, cores, mem && fmtBytes(mem.total, true)].filter(Boolean).join(' · ');
+  const more = [s.os, s.uptime !== null ? t('up {d}', { d: fmtDuration(s.uptime) }) : null, ...all.map(x => `${x.name}  ${x.a}`)].filter(Boolean).join('\n');
+  return [
+    el('div.about.selectable', { title: more }, about || s.os || '—'),
+    el('div.meters',
+      meter(t('CPU'), cpu, [cores, s.load ? t('load {a} {b} {c}', { a: s.load[0].toFixed(2), b: s.load[1].toFixed(2), c: s.load[2].toFixed(2) }) : null].filter(Boolean).join('\n')),
+      meter(t('Mem'), of(mem), mem ? ofTotal(mem, true) : ''),
+      s.gpus && s.gpus.length ? meter(t('GPU'), loads.length ? loads.reduce((a, b) => a + b, 0) / loads.length : null, s.gpus.map(g => `${g.name}: ${known(g.utilization) ? `${g.utilization.toFixed(0)}%` : '—'}`).join('\n')) : null,
+      meter(t('Disk'), of(disk), s.disks.map(d => `${d.mount}: ${ofTotal(d)}`).join('\n')))];
+}
+
+/// The host whose card is open, one at a time, or none. Opening it
+/// selects the host (the right side bar shows it until a tab of another
+/// host is brought up); the card stays as it was left whatever tab is up.
+let cardOpen = host;
+function setCard(h) { cardOpen = h; }
+function toggleCard(h) {
+  setCard(cardOpen === h ? null : h);
+  if (cardOpen) follow(h);
+  renderLeft();
+  targetsShown();
+}
+
 /// The Targets panel: its head, with the Host Settings window's button
-/// at its right, then this machine and the hosts.
+/// at its right, and the list: this machine, then the hosts, each a card,
+/// its row and, open, under it its summary and the directories opened
+/// last. A card's elements stay
+/// in the page across the panel's redraws, and with them where a tree is
+/// scrolled; only the rows are drawn anew.
+let tgt = null;
+const cards = new Map();   // by alias: {el, body: {el, stat, files} or null}
+function cardBody(h) {
+  const stat = el('div.tstat'), files = el('div.tfiles');
+  return { stat, files, el: el('div.tbody', stat, dirsHead(h), files) };
+}
+
 function targetsPanel() {
+  if (!tgt) tgt = { head: el('div.lhead'), list: el('div.tlist'), top: 0 };
+  const back = tgt.list.parentElement !== leftBody;
+  if (back) {
+    clear(leftBody);
+    leftBody.append(tgt.head, tgt.list);
+  }
   const s = currentState();
   const hosts = s ? s.hosts : [];
-  const box = el('div.tlist');
-  box.append(el('div.lhead', el('span', t('Targets')), el('button.rowbtn', { title: `${t('Host Settings')} (${keyName('host-settings')})`, 'aria-label': t('Host Settings'), onclick: hostSettings }, icon('servercog'))));
-  box.append(targetRow(s, LOCAL));
-  for (const h of hosts) box.append(targetRow(s, h.alias));
-  if (!hosts.length) box.append(el('div.note', t('No Host entries in ~/.ssh/config')));
-  return box;
+  tgt.head.replaceChildren(el('span', t('Targets')), el('button.rowbtn', { title: `${t('Host Settings')} (${keyName('host-settings')})`, 'aria-label': t('Host Settings'), onclick: hostSettings }, icon('servercog')));
+  const all = [LOCAL, ...hosts.map(h => h.alias)].map(a => {
+    let c = cards.get(a);
+    if (!c) cards.set(a, c = { el: el('div.tcard'), body: null });
+    const row = targetRow(s, a);
+    if (c.el.firstChild) c.el.firstChild.replaceWith(row); else c.el.append(row);
+    const open = cardOpen === a;
+    c.el.classList.toggle('open', open);
+    if (open) {
+      if (!c.body) c.body = cardBody(a);
+      const put = c.body.el.parentElement !== c.el;
+      if (put) c.el.append(c.body.el);
+      c.body.stat.replaceChildren(...compactStatus(a));
+      dirsPanel(a, c.body.files);
+    } else if (c.body && c.body.el.parentElement) { keepFilesScroll(); c.body.el.remove(); }
+    return c.el;
+  });
+  if (!hosts.length) all.push(el('div.note', t('No Host entries in ~/.ssh/config')));
+  if (all.length !== tgt.list.children.length || all.some((e, i) => e !== tgt.list.children[i])) tgt.list.replaceChildren(...all);
+  if (back) { leftBody.scrollTop = tgt.top; }
+  for (const [a, f] of filesTabs) if (a === cardOpen && f.box.isConnected && (back || f.away)) { putFilesScroll(f); f.away = false; } else if (!f.box.isConnected) f.away = true;
 }
 
 /// The Host Settings window, on the page of the host shown.
@@ -903,22 +1147,23 @@ function hostTroubleMark() {
     title: unseen.map(x => `${x.alias}: ${failed(x.st) ? x.st.lastError : statusSummary(x.st)}`).join('\n') };
 }
 
-/// The hosts' states changed: the Targets panel and its button's dot.
-function watchHosts() { renderLeft(); renderSide(); }
+/// The hosts' states changed: the Targets panel and its button's dot, and
+/// a host that came up is read for its row.
+function watchHosts() { renderLeft(); renderSide(); readCard(true); }
 
-/// The right side bar shows `h` from now on: the tab with the keyboard
-/// runs there. What it keeps per host (the Files panel's tree, the
-/// readings) is the new host's; whatever reading of the host before is
+/// The host selected is `h` from now on: the tab with the keyboard runs
+/// there, or its card was opened. The right side bar shows it. What it
+/// keeps per host (the readings, the ports) is the new host's; whatever reading of the host before is
 /// under way, its answer is nobody's: the new host's is taken now.
 function follow(h) {
   if (quick || !h || h === host) return;
   stop();
-  keepFilesScroll();
+  // The card of the host left goes on from its last reading.
+  if (snap) rowReads.set(host, { snap, cpu: cpuPercent, ticks: prevTicks, error: null, busy: false });
   host = h;
   setTitle(hostTitle());
   snap = null; prevTicks = null; cpuPercent = null; prevNet = {}; netRates = {}; error = null; listsAt = 0;
   wasUp = masterUp(currentState());
-  files = filesTabs.get(host) || null;
   diffLog = null;
   ports.dispose();
   ports = makePorts();
@@ -1570,14 +1815,14 @@ const sideKey = () => 'console-side';
 const savedSide = () => { try { return localStorage.getItem(sideKey()) || 'status'; } catch { return 'status'; } };
 let side = savedSide();
 
-/// The panels of the right side bar, the host's: Status, Files,
-/// Sessions, then Jobs and Containers where the host has them, Ports
-/// and Diff. Files, Ports and Diff need no reading, and Sessions is
+/// The panels of the right side bar, the host's: Status, Sessions, then
+/// Jobs and Containers where the host has them, Ports and Diff (the
+/// host's files are the Targets panel's). Ports and Diff need no
+/// reading, and Sessions is
 /// there before the first one and when a reading fails: the Status
 /// panel's trouble is its own.
 function sideTabs() {
   const out = [{ key: 'status', title: t('Status'), icon: 'gauge' }];
-  out.push({ key: 'files', title: t('Files'), icon: 'folder' });
   out.push({ key: 'sessions', title: t('Sessions'), icon: 'terminal', rows: sessionRows,
     empty: !snap ? (error ? t('Could not read {host}: {error}', { host: hostName(host), error }) : t('Reading {host}…', { host: hostName(host) }))
       : t('Neither tmux nor screen is installed on {host}.', { host: hostName(host) }) });
@@ -1633,7 +1878,7 @@ let sideVisit = false;  // an immersive window's column is out for the visit (bo
 const kbdRows = {};     // the row marked in each tab, by the tab's key
 
 const SIDE_ROWS = '.session:not(.inert), .arow, .drow';
-const sideRows = () => sideKbd && side !== 'files' && side !== 'status' ? [...sideBody.querySelectorAll(SIDE_ROWS)] : [];
+const sideRows = () => sideKbd && side !== 'status' ? [...sideBody.querySelectorAll(SIDE_ROWS)] : [];
 
 /// The marked row drawn (after every render of the column).
 function applyKbdRow() {
@@ -1646,13 +1891,10 @@ function applyKbdRow() {
   rows[i].scrollIntoView({ block: 'nearest' });
 }
 
-/// Where the keyboard goes in the column: the Files tree, or the body
-/// (its lists walked by the keys below, the Status tab scrolled).
+/// Where the keyboard goes in the column: the body (its lists walked by
+/// the keys below, the Status tab scrolled).
 function focusSideContent() {
-  const tree = side === 'files' && files ? files.box.querySelector('.pane .tree') : null;
-  // The tree is drawn once the listing arrives: the keyboard follows.
-  if (side === 'files' && files && !tree) files.ready.then(() => { if (sideKbd && side === 'files') focusSideContent(); });
-  (tree || sideBody).focus({ preventScroll: true });
+  sideBody.focus({ preventScroll: true });
   applyKbdRow();
 }
 
@@ -1745,7 +1987,7 @@ function shownNow() {
   const k = columnOn() ? openSide() : null;
   if (k === lastShown) return;
   lastShown = k;
-  if (k && k !== 'files' && k !== 'diff' && timer) poll();
+  if (k && k !== 'diff' && timer) poll();
 }
 
 function sideBusy() {
@@ -1826,8 +2068,6 @@ function drawSide(now = false) {
   }
   tabsBox.append(name, buttons);
   if (sideHidden) return;
-  if (current.key === 'files') { filesTab(); return; }
-  keepFilesScroll();
   // The column is drawn again when a reading changed it: the same
   // scroll position afterwards, not the top (an emptied column is
   // scrolled to the top by itself).
@@ -1939,7 +2179,7 @@ function changeRow(st, c, which) {
     onclick: () => openDiff(spec, false), ondblclick: () => openDiff(spec, true),
     oncontextmenu: e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
       { title: t('Open the diff'), icon: 'gitcompare', run: () => openDiff(spec, true) },
-      c.code === 'D' ? null : { title: t('Open the file'), icon: 'doc', run: () => openPreviewIn(focused, { path: full, name: spec.title, size: null }, true, true, host) },
+      c.code === 'D' ? null : { title: t('Open the file'), icon: 'doc', run: () => openPreviewIn(task.focused, { path: full, name: spec.title, size: null }, true, true, host) },
       c.code === 'D' ? null : { title: t('Open in Files'), icon: 'folder', run: () => revealInFiles(full) },
       { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(full).catch(() => {}) }]); } },
     el('span.dcode', { class: `c${c.code === '?' ? 'q' : c.code}` }, c.code), diffPath(c.path), counts);
@@ -1998,7 +2238,7 @@ function diffPanel() {
 /// staged, unstaged or untracked) or a commit's. One click shows it in
 /// the group's temporary diff tab, `keep` gives it one of its own.
 function openDiff(spec, keep) {
-  const g = focused;
+  const g = task.focused;
   const id = spec.commit ? `commit ${spec.commit}` : `${spec.which} ${spec.path}`;
   const same = y => y.kind === 'diff' && y.host === spec.host && y.root === spec.root && y.name === id;
   let x = g.tabs.find(same);
@@ -2025,7 +2265,7 @@ const diffIn = x => createDiffView(x.box, { title: x.spec.commit ? x.title : x.s
 
 // MARK: the left side bar
 
-// Activity and Targets, one at a time, picked by the strip down the
+// Tasks ('activity' to the page) and Targets, one at a time, picked by the strip down the
 // window's edge; the strip's foot opens Settings. Folded away by the
 // open panel's button, a drag of its edge well under its minimum width
 // or ⌘B, the strip staying; kept on this machine.
@@ -2049,6 +2289,7 @@ function setLeftHidden(hidden, remember = true) {
   leftEl.classList.toggle('collapsed', hidden);
   renderLeft();
   renderTerms(false);
+  targetsShown();
 }
 
 function toggleLeft() {
@@ -2061,10 +2302,17 @@ function showLeftTab(key) {
   try { localStorage.setItem(LEFT_KEY, key); } catch {}
   leftRow = 0;
   if (leftHidden && !leftKbd) setLeftHidden(false); else renderLeft();
+  targetsShown();
 }
 
 function renderLeft() {
   if (!leftFrame) leftFrame = requestAnimationFrame(() => { leftFrame = 0; drawLeft(); });
+}
+
+/// What the open card would be drawn from.
+function cardInputs(h) {
+  const { snap: s, cpu, error: bad } = cardReading(h), f = filesTabs.get(h);
+  return [s && [s.os, s.uptime === null ? null : fmtDuration(s.uptime), s.cpus, s.memory, s.gpus, s.disks, s.network], cpu === null ? null : Math.round(cpu), bad, dirsShown(h), openDirs.get(h), homeOf(h), f && [f.root, f.home]];
 }
 
 /// What the left side bar would be drawn from: nothing is drawn while
@@ -2072,8 +2320,9 @@ function renderLeft() {
 function leftInputs() {
   const s = currentState();
   const shown = !leftOn() ? null : leftTab === 'activity'
-    ? [activityAll, detachedList(), (activeTab() || {}).uid, Math.floor(Date.now() / 5000)]
-    : [s && s.hosts, s && s.statuses, s && s.locked, s && s.enabled];
+    ? [taskItems(Date.now()), activityAll.filter(i => i.window !== MY_WINDOW), detachedList(), Math.floor(Date.now() / 5000)]
+    : [s && s.hosts, s && s.statuses, s && s.locked, s && s.enabled, s && s.platform, error,
+       cardOpen, cardOpen && cardInputs(cardOpen)];
   return JSON.stringify([leftTab, leftHidden, host, shown, waitingCount(), hostTroubleMark(), leftKbd]);
 }
 
@@ -2093,24 +2342,24 @@ function drawLeft() {
       onclick: () => { if (open) setLeftHidden(true); else showLeftTab(key); } }, icon(name), el('span.dot'));
   };
   leftStrip.append(
-    button('activity', 'activity', `${t('Activity')} (${keyName('activity')})`, waits ? 'waiting' : null, `${t('Waiting')}: ${waits}`),
+    button('activity', 'layers', `${t('Tasks')} (${keyName('activity')})`, waits ? 'waiting' : null, `${t('Waiting')}: ${waits}`),
     button('targets', 'server', t('Targets'), trouble.color, trouble.title),
     el('span.spacer'),
     el('button.tab', { title: `${t('Settings')} (${keyName('settings')})`, 'aria-label': t('Settings'), onclick: () => invoke('open_window', { which: 'settings' }) }, icon('gear')));
   if (!leftOn()) return;
-  const top = leftBody.scrollTop;
-  clear(leftBody);
   if (leftTab === 'activity') {
-    const rows = activityPanel();
-    leftBody.append(el('div.lhead', el('span', t('Activity'))));
-    if (!rows.length) leftBody.append(el('div.note', t('No activity')));
-    else append(leftBody, rows);
-  } else leftBody.append(targetsPanel());
-  leftBody.scrollTop = top;
+    const was = !!(tgt && tgt.list.parentElement === leftBody);
+    if (was) { keepFilesScroll(); tgt.top = leftBody.scrollTop; }
+    const top = was ? 0 : leftBody.scrollTop;
+    clear(leftBody);
+    leftBody.append(el('div.lhead', el('span', t('Tasks')), el('button.rowbtn', { title: `${t('New task')} (${keyName('new-task')})`, 'aria-label': t('New task'), onclick: () => runAction('new-task') }, icon('plus'))));
+    append(leftBody, tasksPanel());
+    leftBody.scrollTop = top;
+  } else targetsPanel();
   applyLeftRow();
 }
 
-const leftRows = () => leftKbd ? [...leftBody.querySelectorAll('.arow, .trow')] : [];
+const leftRows = () => leftKbd ? [...leftBody.querySelectorAll('.krow, .arow, .trow, .wdir')] : [];
 function applyLeftRow() {
   const rows = leftRows();
   for (const r of leftBody.querySelectorAll('.kbd')) r.classList.remove('kbd');
@@ -2150,13 +2399,21 @@ function leaveLeft(focus = true) {
 
 function leftKeys(e) {
   if (!leftKbd) return;
+  // The file tree has its own keys.
+  if (e.target.closest && e.target.closest('.filesbox, input') && e.key !== 'Escape') return;
   if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); leftBack = null; showLeftTab(leftTab === 'activity' ? 'targets' : 'activity'); leftDrawn = null; drawLeft(); return; }
   if (e.key === 'Escape') { e.preventDefault(); leaveLeft(); return; }
   const rows = leftRows();
   if (!rows.length) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); leftRow += e.key === 'ArrowDown' ? 1 : -1; applyLeftRow(); }
   else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); leftRow = e.key === 'Home' ? 0 : rows.length - 1; applyLeftRow(); }
-  else if (e.key === 'Enter') { e.preventDefault(); rows[Math.min(leftRow, rows.length - 1)].click(); }
+  else if (e.key === 'Enter') {
+    // A host's row: ↩ is its +, a new task; ⇧↩ opens its card.
+    e.preventDefault();
+    const r = rows[Math.min(leftRow, rows.length - 1)];
+    const add = r.querySelector('.rowbtn.add');
+    if (add && !e.shiftKey) add.click(); else r.click();
+  }
 }
 
 function watchLeft() {
@@ -2457,8 +2714,8 @@ function applyTerminalSettings(s) {
     if ((refit || renderer) && x.fit && !x.box.classList.contains('hidden')) x.fit.fit();
   }
   if (changed('themeLight', 'themeDark')) {
-    invoke('terminal_themes').then(setThemeFiles, () => {}).then(() => { for (const g of groups()) applyGroupTheme(g); });
-  } else if (changed('opacity')) for (const g of groups()) applyGroupTheme(g);
+    invoke('terminal_themes').then(setThemeFiles, () => {}).then(() => { for (const g of everyGroup()) applyGroupTheme(g); });
+  } else if (changed('opacity')) for (const g of everyGroup()) applyGroupTheme(g);
 }
 
 /// The button says what it would do to the kind of tab shown: a preview's
@@ -2512,13 +2769,23 @@ window.__shellder = {
   run: (name, command) => openTab('probe', name, command, false, { restore: false }),
   close: x => closeTab(x, true),
 };
-let root = null;         // the layout: a group or a split
-let focused = null;      // the group with the keyboard
-let zoomed = null;       // the group shown alone (⌘⇧↩), or null
+// A task is what the window is used for at one time: a container of tabs
+// with a layout of its own, on one host or several, listed in the left
+// side bar's Tasks panel. The window shows one; the others keep running
+// out of sight, their elements in the page and hidden. {id, name (the
+// user's, or null: `taskName`), root (the layout: a group or a split),
+// focused (the group with the keyboard), zoomed (the group shown alone,
+// ⌘⇧↩, or null), el (the box its layout is in), at (when it was last
+// shown, counted)}. "Session" is only what runs on a host by itself: a
+// tmux or screen session, which a tab of a task attaches.
+const tasks = [];        // the newest first
+let task = null;         // the one shown
+let nextTask = 1;
+let shownTasks = 0;
 const closed = [];       // terminal tabs closed, last first reopened (⌘⇧T, ⌘Z), the last `CLOSED_KEPT`
 const CLOSED_KEPT = 50;
 let restoring = false;   // the saved layout is being put back: not saved over meanwhile
-const activeTab = () => focused ? focused.active : null;
+const activeTab = () => task ? task.focused.active : null;
 let nextUid = 1;
 
 // A shell's tab is named by the shell (OSC 0 or 2, when it sets a
@@ -2534,12 +2801,116 @@ const titleOf = x => {
 
 /// The groups, left to right and top to bottom.
 function groupsOf(node) { return node.tabs ? [node] : node.children.flatMap(groupsOf); }
-const groups = () => root ? groupsOf(root) : [];
+/// The groups of the task shown, and every task's.
+const groups = () => task ? groupsOf(task.root) : [];
+const everyGroup = () => tasks.flatMap(k => groupsOf(k.root));
+const tabsOf = k => groupsOf(k.root).flatMap(g => g.tabs);
+
+/// A task with one empty group, in neither the list nor the page yet.
+function newTask(name = null, theme = null, previews = null) {
+  const g = newGroup(theme, previews);
+  const k = { id: nextTask++, name, root: g, focused: g, zoomed: null, el: el('div.taskbox'), at: 0 };
+  g.task = k;
+  return k;
+}
+
+/// The task's layout in the window, the others' hidden: a terminal keeps
+/// its screen and a preview its place, since nothing is taken out.
+function raise(k) {
+  task = k;
+  k.at = ++shownTasks;
+  if (k.el.parentElement !== termBox) termBox.append(k.el);
+  for (const o of termBox.children) o.classList.toggle('hidden', o !== k.el);
+}
+
+/// Another task shown: what its tabs said meanwhile has been seen, and
+/// the terminals not started since the window opened (`asleep`) are.
+function showTask(k) {
+  if (k === task) return;
+  raise(k);
+  followedTab = null;
+  // Laid out once: put in anew, a preview's frame would load again.
+  if (!k.el.firstChild) renderLayout(k);
+  else {
+    renderTerms();
+    syncToastLook();
+    for (const g of groups()) if (g.active && g.active.fit) requestAnimationFrame(() => g.active && g.active.fit && g.active.fit.fit());
+  }
+  for (const g of groups()) {
+    if (g.active) { g.active.activity = g.active.bell = g.active.done = null; lookedAt(g.active); }
+    for (const x of g.tabs) if (x.asleep) { if (x.term) connect(x); else { x.asleep = false; x.preview = previewIn(x.box, x.host, { path: x.name, name: x.title, size: x.size }); } }
+  }
+}
+
+/// A task shown, the keyboard in the tab that had it there.
+function goTask(k) {
+  const x = k.focused.active;
+  if (x) { select(x); return; }
+  showTask(k);
+  renderTerms();
+  renderSide();
+}
+
+/// A new task in front, for what is opened next to go into; the one
+/// shown while it has no tab.
+function openTask() {
+  if (!tabsOf(task).length) return task;
+  const k = newTask(null, task.focused.theme, task.focused.previews);
+  tasks.unshift(k);
+  showTask(k);
+  return k;
+}
+
+/// A task without a tab goes, the one shown before it taking its place;
+/// the last one stays, empty.
+function removeTask(k) {
+  const i = tasks.indexOf(k);
+  if (i < 0 || tasks.length < 2) return;
+  tasks.splice(i, 1);
+  for (const g of groupsOf(k.root)) for (const o of g.observers) o.disconnect();
+  k.el.remove();
+  if (k === task) goTask(tasks.reduce((a, b) => b.at > a.at ? b : a)); else renderTerms();
+}
+
+/// Every tab of the task closed, asked about once when a command runs.
+async function closeTask(k) {
+  const busyTabs = tabsOf(k).filter(x => x.term && !x.ended && x.running);
+  if (busyTabs.length && tset().confirmClose) {
+    const r = await dialog({ title: t('Close this task?'),
+      message: busyTabs.length === 1 ? t('{cmd} is still running in a tab.', { cmd: busyTabs[0].running.cmd || t('A command') }) : t('{n} commands are still running in its tabs.', { n: busyTabs.length }),
+      action: t('Close'), destructive: true });
+    if (!r.ok) return;
+  }
+  for (const x of tabsOf(k)) await closeTab(x, true);
+}
+
+async function renameTask(k) {
+  const r = await dialog({ title: t('Rename'), input: true, preset: taskName(k), action: t('Rename') });
+  if (!r.ok) return;
+  k.name = String(r.value || '').trim() || null;
+  renderTerms();
+}
+
+const lastPart = p => p.split('/').filter(Boolean).pop() || '/';
+
+/// The task's name: the one it was given, else its oldest tab's: the
+/// directory a shell is in, or its host while that is home, a file's
+/// name, a session's.
+function taskName(k) {
+  if (k.name) return k.name;
+  const all = tabsOf(k);
+  if (!all.length) return t('New task');
+  const x = all.reduce((a, b) => b.uid < a.uid ? b : a);
+  if (!x.term) return x.title;
+  if (x.kind !== 'shell') return x.name;
+  const dir = x.cwd || x.was || x.name;
+  return dir && dir !== '/' && dir !== '~' && !isHome(x.host, dir) ? lastPart(dir) : hostName(x.host);
+}
 
 /// A group, with `theme` as its terminals' background and `previews` as
 /// its previews' (null: the system's).
 function newGroup(theme = null, previews = null) {
-  const g = { tabs: [], active: null, parent: null, theme, previews };
+  const g = { task: null, tabs: [], active: null, parent: null, theme, previews };
   // The row: the tabs, which scroll sideways when more than fit, the
   // blank after them (the window's handle, like the top bar's) and at
   // the right the buttons that stay in sight whatever the tabs do. Only
@@ -2597,9 +2968,9 @@ function placeAdd(g) {
 }
 
 function setFocused(g) {
-  focused = g;
+  task.focused = g;
   bellSeen(g.active);
-  if (zoomed && zoomed !== g) setZoom(null);
+  if (task.zoomed && task.zoomed !== g) setZoom(null);
   for (const h of groups()) h.el.classList.toggle('focused', h === g);
 }
 
@@ -2628,12 +2999,13 @@ function layoutEl(node) {
   return node.el;
 }
 
-function renderLayout() {
-  if (zoomed) setZoom(null);
-  clear(termBox);
-  const e = layoutEl(root);
+function renderLayout(k = task) {
+  if (k.zoomed) setZoom(null, k);
+  clear(k.el);
+  const e = layoutEl(k.root);
   e.style.flex = '1 1 0';
-  termBox.append(e);
+  k.el.append(e);
+  if (k !== task) { renderTerms(); return; }
   renderTerms();
   syncToastLook();
   for (const g of groups()) if (g.active && g.active.fit) requestAnimationFrame(() => g.active.fit.fit());
@@ -2684,9 +3056,9 @@ function setShares(node, i, px) {
 /// column around it that runs that way, or the one on its other side
 /// when it is the last there.
 function resizeFocused(dx, dy, px = 10) {
-  if (zoomed) return;
+  if (task.zoomed) return;
   const dir = dx ? 'row' : 'col';
-  let n = focused, p = focused.parent;
+  let n = task.focused, p = task.focused.parent;
   while (p && p.dir !== dir) { n = p; p = p.parent; }
   if (!p) return;
   const forward = dx > 0 || dy > 0;
@@ -2700,7 +3072,7 @@ function resizeFocused(dx, dy, px = 10) {
 /// Every split's children the same size (⌘⌃=).
 function equalizeSplits() {
   const walk = node => { if (node.tabs) return; node.sizes = node.children.map(() => 1); node.children.forEach(walk); };
-  walk(root);
+  walk(task.root);
   renderLayout();
 }
 
@@ -2710,6 +3082,8 @@ function equalizeSplits() {
 /// starts with `g`'s background.
 function splitGroup(g, dir, before = false) {
   const g2 = newGroup(g.theme, g.previews);
+  const k = g.task;
+  g2.task = k;
   const p = g.parent;
   if (p && p.dir === dir) {
     const i = p.children.indexOf(g);
@@ -2719,11 +3093,11 @@ function splitGroup(g, dir, before = false) {
     g2.parent = p;
   } else {
     const node = { dir, children: before ? [g2, g] : [g, g2], sizes: [1, 1], parent: p };
-    if (p) p.children[p.children.indexOf(g)] = node; else root = node;
+    if (p) p.children[p.children.indexOf(g)] = node; else k.root = node;
     g.parent = node;
     g2.parent = node;
   }
-  renderLayout();
+  renderLayout(k);
   return g2;
 }
 
@@ -2731,7 +3105,7 @@ function splitGroup(g, dir, before = false) {
 /// with one child left is that child, folded into a split of the same
 /// direction above it. The only group stays, empty.
 function removeGroup(g) {
-  const p = g.parent;
+  const p = g.parent, k = g.task;
   if (!p) return;
   const i = p.children.indexOf(g);
   p.children.splice(i, 1);
@@ -2743,7 +3117,7 @@ function removeGroup(g) {
     const only = p.children[0];
     const gp = p.parent;
     only.parent = gp;
-    if (!gp) root = only;
+    if (!gp) k.root = only;
     else {
       const j = gp.children.indexOf(p);
       if (!only.tabs && only.dir === gp.dir) {
@@ -2755,8 +3129,8 @@ function removeGroup(g) {
       } else gp.children[j] = only;
     }
   }
-  if (focused === g) focused = groupsOf(neighbour)[0];
-  renderLayout();
+  if (k.focused === g) k.focused = groupsOf(neighbour)[0];
+  renderLayout(k);
 }
 
 /// A tab into the group; a terminal takes the group's colours.
@@ -2786,7 +3160,7 @@ function moveTab(x, g, at) {
   if (from === g && at !== undefined && at > g.tabs.length) at = g.tabs.length;
   addTab(g, x, at);
   showActive(from);
-  if (!from.tabs.length && from !== g) removeGroup(from);
+  if (!from.tabs.length && from !== g) { if (from.parent) removeGroup(from); else removeTask(from.task); }
   select(x);
 }
 
@@ -2807,6 +3181,15 @@ function takeDragged() { const x = dragged; dragged = null; return x; }
 function clearDropMarks() {
   for (const d of termBox.querySelectorAll('.dropzone')) d.remove();
   for (const r of termBox.querySelectorAll('.termtabs.droptarget')) r.classList.remove('droptarget');
+  for (const r of leftBody.querySelectorAll('.ktask.droptarget')) r.classList.remove('droptarget');
+}
+
+/// A tab dropped on a task of the Tasks panel goes into that task.
+function markTask(row) { clearDropMarks(); row.classList.add('droptarget'); }
+function dropOnTask(x, row) {
+  clearDropMarks();
+  const k = tasks.find(o => String(o.id) === row.dataset.task);
+  if (k && k !== x.group.task) moveTab(x, k.focused);
 }
 
 /// Where a drop at (px, py) in `g` would go: {at} among the row's tabs,
@@ -2869,6 +3252,8 @@ function nativeTabDrops() {
     if (p.type === 'drop' && p.paths && p.paths.length) return;
     const { x: px, y: py } = dropPoint(p.position);
     const node = document.elementFromPoint(px, py);
+    const row = node && node.closest('.ktask');
+    if (row) { if (p.type === 'over') markTask(row); else { const x = takeDragged(); if (x) dropOnTask(x, row); } return; }
     const g = node && groups().find(h => h.el.contains(node));
     if (!g) { clearDropMarks(); return; }
     if (p.type === 'over') markDrop(g, node, px, py);
@@ -2884,7 +3269,7 @@ function nativeTabDrops() {
 /// tab of the group is brought up; one shown in another group gets a
 /// tab here as well (so a split can show it twice).
 function openPreview(r, keep = true) {
-  openPreviewIn(focused, r, keep, true);
+  openPreviewIn(task.focused, r, keep, true);
 }
 
 /// The preview of `r` on `h` in `box`. A file on a host has a download
@@ -2892,6 +3277,9 @@ function openPreview(r, keep = true) {
 /// put away: the picker is not a window of ours.
 const previewIn = (box, h, r) => createPreview(box, { source: sourceOf(h), path: r.path, name: r.name, size: r.size,
   onDownload: h === LOCAL || quick ? null : () => download(h, [r.path], r.name) });
+
+/// What stands for the preview of a tab whose task has not been opened.
+const NOT_READ = { focus() {}, find() {}, reload() {}, dispose() {} };
 
 /// An entry of `source` got another name (`files-renamed`, from the Files
 /// tab or the Files window): a preview of it, or of a file in the folder
@@ -2903,17 +3291,17 @@ function previewsRenamed(source, from, to) {
   for (const x of terms) {
     if (x.kind !== 'preview' || JSON.stringify(sourceOf(x.host)) !== where) continue;
     if (x.name !== from && !x.name.startsWith(from + '/')) continue;
-    x.preview.dispose();
+    if (!x.asleep) x.preview.dispose();
     clear(x.box);
     x.name = to + x.name.slice(from.length);
     x.title = x.name.split('/').pop();
-    x.preview = previewIn(x.box, x.host, { path: x.name, name: x.title, size: x.size });
+    if (!x.asleep) x.preview = previewIn(x.box, x.host, { path: x.name, name: x.title, size: x.size });
     any = true;
   }
   if (any) renderTerms();
 }
 
-function openPreviewIn(g, r, keep, sel, h = host) {
+function openPreviewIn(g, r, keep, sel, h = host, asleep = false) {
   let x = g.tabs.find(y => y.kind === 'preview' && y.name === r.path && y.host === h);
   if (!x && !keep) x = g.tabs.find(y => y.kind === 'preview' && y.temporary);
   if (x && (x.name !== r.path || x.host !== h)) {
@@ -2927,7 +3315,8 @@ function openPreviewIn(g, r, keep, sel, h = host) {
   } else if (!x) {
     const box = el('div.termbox.preview');
     x = { host: h, kind: 'preview', name: r.path, title: r.name, size: r.size, command: null, id: null, term: null, fit: null, box, ended: false, temporary: !keep, restore: true, uid: nextUid++ };
-    x.preview = previewIn(box, h, r);
+    // Asleep: read when its task is opened (`showTask`).
+    if (asleep) { x.asleep = true; x.preview = NOT_READ; } else x.preview = previewIn(box, h, r);
     terms.push(x);
     addTab(g, x);
   }
@@ -2944,7 +3333,7 @@ function openPreviewIn(g, r, keep, sel, h = host) {
 /// tab is brought up wherever it is.
 function openSession(kind, id, command, keep) {
   let x = tabOf(kind, id);
-  if (!x && !keep) x = focused.tabs.find(y => y.temporary && y.term);
+  if (!x && !keep) x = task.focused.tabs.find(y => y.temporary && y.term);
   if (x && (x.kind !== kind || x.name !== id || x.host !== host)) {
     // The temporary tab, attached to another session (on any host): hang
     // up on that one and attach this one in the same tab. Its id is
@@ -3024,7 +3413,7 @@ function dropsPaths(box, x) {
 /// `host` the host it runs on, the one shown unless said otherwise (a
 /// tab brought back, a split's copy of a tab from before a switch).
 function openTab(kind, name, command, temporary = false, opts = {}) {
-  return openTabIn(focused, kind, name, command, temporary, opts);
+  return openTabIn(task.focused, kind, name, command, temporary, opts);
 }
 
 // MARK: the terminals' letters
@@ -3097,7 +3486,7 @@ function fitTerm(x) {
   if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
 }
 
-function openTabIn(g, kind, name, command, temporary = false, { restore = true, again = null, select: sel = true, host: h = host, keep = null } = {}) {
+function openTabIn(g, kind, name, command, temporary = false, { restore = true, again = null, select: sel = true, host: h = host, keep = null, asleep = false } = {}) {
   // A shell tab saved by an earlier version carried its directory as a
   // `cd` command: the directory is its name, and the command goes, so
   // that the shell gets the integration.
@@ -3223,7 +3612,7 @@ function openTabIn(g, kind, name, command, temporary = false, { restore = true, 
     return false;
   });
   if (sel) select(x); else { if (!g.active) g.active = x; showActive(g); }
-  connect(x);
+  if (asleep) x.asleep = true; else connect(x);
   return x;
 }
 
@@ -3381,9 +3770,9 @@ function openPathLink(e, x, p) {
   revealOnHost(x.host, path, p.endsWith('/'));
 }
 
-/// `path` on `h` in the right side bar's Files panel, which shows the
-/// host of the tab with the keyboard; on another host (this machine,
-/// for a path of ssh's own), in the Files window of `h`.
+/// `path` on `h` in the Targets panel, which shows the host selected; on
+/// another host (this machine, for a path of ssh's own), in the Files
+/// window of `h`.
 async function revealOnHost(h, path, isDir) {
   // Not on the host: ssh's own words name this machine's files (its
   // ControlSocket, its config), so the path is looked for here next.
@@ -3392,12 +3781,12 @@ async function revealOnHost(h, path, isDir) {
     if (h !== LOCAL && await there(LOCAL)) { toast(t('Not on {host}: {path} is on this machine', { host: hostName(h), path })); h = LOCAL; }
     else { toast(t('{path} is not on {host}', { path, host: hostName(h) }), true); return; }
   }
-  if (h !== host) { invoke('open_window', { which: 'files', host: h }).catch(err => toast(String(err), true)); return; }
+  if (h !== host) { filesWindow(h, isDir ? path.replace(/\/+$/, '') || '/' : path.replace(/\/[^/]*$/, '') || '/'); return; }
   if (isDir) { showInFiles(path.replace(/\/+$/, '') || '/'); return; }
   revealInFiles(path);
 }
 
-/// The Files tab showing the file's directory, with the file selected.
+/// The file's directory open in the Targets panel, the file selected.
 async function revealInFiles(path) {
   const dir = path.replace(/\/[^/]*$/, '') || '/';
   try {
@@ -3587,7 +3976,10 @@ function shellMarks(x) {
     return true;
   });
   term.parser.registerOscHandler(7, url => {
+    const was = x.cwd;
     try { const u = new URL(url); if (u.protocol === 'file:') x.cwd = decodeURIComponent(u.pathname) || '/'; } catch {}
+    renderLeft();
+    if (x.cwd !== was) saveLayout();
     if (x.kind === 'shell' && !x.osc) renderTabsSoon();
     return true;
   });
@@ -3667,7 +4059,7 @@ function osc1337(x, data) {
   if (!m) return false;
   const v = m[1].toLowerCase();
   const stop = v === 'no' || v === 'false';
-  if (!stop && x.group.active !== x) { x.bell = true; renderTerms(); }
+  if (!stop && !onTop(x)) { x.bell = true; renderTerms(); }
   if (!stop) wantsAttention(x, null);
   if (!stop && document.hasFocus() && !document.hidden) return true;
   try { window.__TAURI__.window.getCurrentWindow().requestUserAttention(stop ? null : v === 'yes' || v === 'true' ? 1 : 2).catch(() => {}); } catch {}
@@ -3748,7 +4140,7 @@ const longCommand = () => tset().longCommand || 10;
 function commandDone(x, m, told = false) {
   const secs = m.start ? (Date.now() - m.start) / 1000 : 0;
   const failed = m.exit !== null && m.exit !== 0;
-  const up = x.group.active === x;
+  const up = onTop(x);
   const watched = up && document.hasFocus() && !document.hidden;
   // A command may have changed the tree the Diff panel shows.
   if (x.host === host && showing('diff')) setTimeout(readDiff, 300);
@@ -3783,9 +4175,9 @@ function inputWanted(x) {
   if (x.askedInput === key) return;
   x.askedInput = key;
   const told = bellReady(x, text.length > 60 ? text.slice(0, 60) + '…' : text);
-  const watched = x.group.active === x && document.hasFocus() && !document.hidden;
+  const watched = onTop(x) && document.hasFocus() && !document.hidden;
   if (watched) return;
-  if (x.group.active !== x && !x.done) { x.activity = true; renderTerms(); }
+  if (!onTop(x) && !x.done) { x.activity = true; renderTerms(); }
   if (told) return;
   const cmd = x.running.cmd ? (x.running.cmd.length > 40 ? x.running.cmd.slice(0, 40) + '…' : x.running.cmd) : t('A command');
   notify(x, 'input', hostName(x.host), t('{cmd} waits for input: {line}', { cmd, line: text.length > 60 ? text.slice(0, 60) + '…' : text }));
@@ -3855,10 +4247,10 @@ function applyGroupBell(g) {
 function bellReady(x, line) {
   if (!x.armed) return false;
   const g = x.group;
-  const up = g.active === x;
+  const up = onTop(x);
   const infront = document.hasFocus() && !document.hidden;
   const body = line ? t('{name} waits for input: {line}', { name: titleOf(x), line }) : t('{name} is ready for input', { name: titleOf(x) });
-  if (infront && up && focused === g) { toast(`${hostName(x.host)}: ${body}`); return true; }
+  if (infront && up && task.focused === g) { toast(`${hostName(x.host)}: ${body}`); return true; }
   if (!up) { x.bell = true; renderTerms(); }
   x.rung = true;
   lightGroups();
@@ -3885,7 +4277,7 @@ function bellSeen(x) {
 /// redraw of the tab row there would take the clicked tab from under
 /// the pointer, the click never landing.
 function lightGroups() {
-  for (const g of groups()) g.el.classList.toggle('rung', g.tabs.some(x => x.rung));
+  for (const g of everyGroup()) g.el.classList.toggle('rung', g.tabs.some(x => x.rung));
 }
 
 /// The bell: the tab marked when it is not up, a word when the window is
@@ -3902,14 +4294,15 @@ function rang(x) {
   // Not twice: a notification of the bell that comes with a sound of
   // its own plays that one.
   if ((how === 'sound' || how === 'both') && !(away && ts.notifications && ts.noticeSound && notifyHow('bell') === 'on')) invoke('play_sound', { sound: ts.bellSound || null }).catch(() => {});
-  if (x.group.active !== x) { x.bell = true; renderTerms(); }
+  if (!onTop(x)) { x.bell = true; renderTerms(); }
   wantsAttention(x, null);
   if (away) notify(x, 'bell', hostName(x.host), t('The bell rang in {name}', { name: titleOf(x) }));
 }
 
-/// The tab on screen: up in its group, the group not hidden by another
-/// shown alone, the window not put away.
-const inSight = x => x.group.active === x && (!zoomed || zoomed === x.group) && !document.hidden;
+/// The tab up in its group, in the task shown; and on screen: the group
+/// not hidden by another shown alone, the window not put away.
+const onTop = x => x.group.active === x && x.group.task === task;
+const inSight = x => onTop(x) && (!task.zoomed || task.zoomed === x.group) && !document.hidden;
 
 /// The visible bell: the terminal's edge lit for a moment.
 function flash(x) {
@@ -3935,7 +4328,7 @@ function notify(x, kind, title, body) {
   if (!tset().notifications) return;
   const how = notifyHow(kind);
   if (how === 'off') return;
-  if (document.hasFocus() && !document.hidden && x.group.active === x) { toast(`${title}: ${body}`); return; }
+  if (document.hasFocus() && !document.hidden && onTop(x)) { toast(`${title}: ${body}`); return; }
   // A program's own (OSC 9, OSC 777, OSC 99) could come by the hundred:
   // a few in ten seconds per tab, the rest dropped.
   const now = Date.now();
@@ -4041,7 +4434,7 @@ const factsOf = x => ({
 function activityOf(x, now) {
   // The terminal is gone and the tab still there (the connection
   // dropped, the login failed): listed as such, to be connected again.
-  if (x.ended) return quick ? null : { tab: x.uid, state: 'lost', title: clip(titleOf(x), 120), host: x.host, place: null, message: x.exit != null ? t('Exit status {code}', { code: x.exit }) : null, since: x.endedAt || 0, progress: null, watched: !!(x.armed || x.rearm), kept: !!x.keep };
+  if (x.ended && !x.asleep) return quick ? null : { tab: x.uid, state: 'lost', title: clip(titleOf(x), 120), host: x.host, place: null, message: x.exit != null ? t('Exit status {code}', { code: x.exit }) : null, since: x.endedAt || 0, progress: null, watched: !!(x.armed || x.rearm), kept: !!x.keep };
   const s = statusOf(factsOf(x), now);
   const cmd = (x.running && x.running.cmd) || (x.finished && x.finished.cmd) || null;
   // At rest: a shell at its prompt, a full-screen program. Listed by
@@ -4078,7 +4471,7 @@ function reportActivity() {
   let marks = false;
   // In the order of the tabs, group by group: the order the panel keeps
   // the ones at rest in.
-  for (const x of new Set([...groups().flatMap(g => g.tabs), ...terms])) {
+  for (const x of new Set([...everyGroup().flatMap(g => g.tabs), ...terms])) {
     if (!x.term) continue;
     // A program typed into that was at work and writes no more is back
     // at a prompt of its own: listed as ended when nobody saw it, once
@@ -4090,12 +4483,13 @@ function reportActivity() {
     const a = activityOf(x, now);
     const waits = !!a && a.state === 'waiting';
     if (waits !== !!x.waits) { x.waits = waits; marks = true; }
-    if (a) entries.push(a);
+    if (a) entries.push(quick ? a : { ...a, task: x.group.task.id, within: clip(taskName(x.group.task), 120) });
   }
   if (marks) renderTerms(false);
   const saying = JSON.stringify(entries);
   if (saying === activitySaid) return;
   activitySaid = saying;
+  renderLeft();
   invoke('activity_report', { entries }).catch(() => {});
 }
 
@@ -4114,7 +4508,7 @@ function drawActivity() {
 
 /// How long ago, in one unit: a list read at a glance.
 const ACTIVITY_ICON = { waiting: 'bell', working: 'spinner', failed: 'xcircle', done: 'circlecheck', lost: 'unplug', detached: 'eject', idle: 'terminal' };
-const activityNames = () => ({ watched: t('Watched'), waiting: t('Waiting'), working: t('Running'), ended: t('Ended'), lost: t('Connection lost'), detached: t('Detached'), idle: t('Idle') });
+const activityNames = () => ({ waiting: t('Waiting'), working: t('Running'), ended: t('Ended'), lost: t('Connection lost'), detached: t('Detached'), idle: t('Idle') });
 
 /// A tab as a row: what runs in it, where (this window, with the host
 /// when it is not the one the window shows; the host for a tab of
@@ -4150,11 +4544,12 @@ function detachedSave(list) {
 const detachedAdd = d => detachedSave([...detachedList().filter(o => o.host !== d.host || o.name !== d.name), d]);
 const detachedDrop = d => detachedSave(detachedList().filter(o => o.host !== d.host || o.name !== d.name));
 
-/// A detached shell in a tab again, in the group with the keyboard.
+/// A detached shell in a tab again, in a task of its own.
 function attachKept(d) {
   detachedDrop(d);
   leaveLeft(false);
-  openTabIn(focused, 'shell', '', null, false, { host: d.host, keep: d.name });
+  openTask();
+  openTabIn(task.focused, 'shell', '', null, false, { host: d.host, keep: d.name });
 }
 
 function detachedMenu(e, d) {
@@ -4176,24 +4571,80 @@ function activityGo(i) {
   select(x);
 }
 
-/// The Activity panel, the left side bar's first: every terminal tab of
-/// every window, whatever host it runs on. The ones that wait,
-/// the ones at work, the ones that ended unseen, and the ones at rest,
-/// so that the panel is all there is to go to; the row of the tab that
-/// is up here is marked. A click on a row (↩ on the one the keyboard
-/// marks) brings its tab up, in this window or its own.
-function activityPanel() {
-  const groups = grouped([...activityAll, ...detachedList().map(d => ({ window: null, tab: null, state: 'detached', title: d.title, host: d.host, place: null, message: null, since: d.at, progress: null, detached: d }))], MY_WINDOW, true);
-  if (!groups.length) return [];
-  const names = activityNames();
-  const cur = activeTab();
-  const box = el('div.alist.apanel');
-  for (const g of groups) {
-    box.append(el('div.asect', names[g.state], el('span.n', String(g.items.length))));
-    for (const i of g.items) box.append(i.detached
-      ? activityRow(i, false, () => attachKept(i.detached), e => detachedMenu(e, i.detached))
-      : activityRow(i, !!cur && i.window === MY_WINDOW && i.tab === cur.uid, () => activityGo(i), e => activityMenu(e, i)));
+/// A tab of this window as the Tasks panel lists it: what it is doing as
+/// the app is told (`activityOf`), a file's or a diff's no more than its
+/// name.
+function tabItem(x, now) {
+  const a = x.term ? activityOf(x, now) : { tab: x.uid, state: 'idle', title: x.title, since: 0, message: null, progress: null, watched: false, kept: false };
+  // At rest a shell is its directory, the title it gives itself left
+  // aside: most say who and where, which the task's row does.
+  if (a.state === 'idle' && x.kind === 'shell' && !x.running) {
+    const dir = x.cwd || x.was || (x.osc ? null : x.name);
+    a.title = dir ? isHome(x.host, dir) ? '~' : lastPart(dir) : x.osc || t('Shell');
   }
+  return { ...a, window: MY_WINDOW, icon: x.kind === 'shell' ? 'terminal' : x.kind === 'preview' ? 'doc' : x.kind === 'diff' ? 'gitcompare' : 'play', shown: x === activeTab() };
+}
+const taskItems = now => tasks.map(k => {
+  const hosts = [...new Set(tabsOf(k).map(x => x.host))], name = taskName(k);
+  return { id: k.id, name, where: hosts.length > 1 || hosts.length && hostName(hosts[0]) !== name ? hosts.map(hostName).join(', ') : null,
+    current: k === task, items: tabsOf(k).map(x => tabItem(x, now)) };
+});
+
+function taskTab(i) {
+  const x = i.window === MY_WINDOW ? terms.find(y => y.uid === i.tab) : null;
+  const progress = i.state === 'working' && i.progress !== null && i.progress !== undefined;
+  const age = i.state === 'idle' || !i.since ? null : ageOf(i.since, Date.now());
+  return el('div.arow', { class: i.state + (i.shown ? ' at' : ''), title: i.title, onclick: () => activityGo(i), oncontextmenu: e => x && !x.term ? tabMenu(e, x) : activityMenu(e, i) },
+    icon(i.state === 'idle' ? i.icon || 'terminal' : ACTIVITY_ICON[i.state]),
+    el('div.what', el('div.title', i.title), i.message ? el('div.msg', i.message) : null,
+      progress ? el('div.bar', el('div', { style: `width:${i.progress}%` })) : null),
+    i.watched ? icon('bell', 'watched') : null,
+    age ? el('span.age', progress ? `${i.progress}% · ${age}` : age) : null);
+}
+
+/// The Tasks panel, the left side bar's first: the window's tasks, the
+/// newest first, each its name, its host and its tabs with what they are
+/// doing; the tasks of the other windows; the kept shells no tab shows. A
+/// click on a task shows it as it was left, one on a tab brings that up. A
+/// task that is one tab of the same name, or a shell at home, is the one
+/// line.
+function tasksPanel() {
+  const box = el('div.alist.apanel');
+  for (const k of taskItems(Date.now())) {
+    const real = tasks.find(o => o.id === k.id);
+    const only = k.items.length === 1 && [k.name, '~'].includes(k.items[0].title) && !k.items[0].message ? k.items[0] : null;
+    const waits = k.items.some(i => i.state === 'waiting');
+    const menuOf = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
+      { title: t('Rename…'), icon: 'pencil', run: () => renameTask(real) },
+      { sep: true },
+      { title: t('Close'), icon: 'close', run: () => closeTask(real) }]); };
+    const card = el('div.ktask', { class: k.current ? 'current' : '', dataset: { task: String(k.id) },
+      ondragover: e => { if (!dragged) return; e.preventDefault(); markTask(card); }, ondragleave: () => card.classList.remove('droptarget'),
+      ondrop: e => { if (!dragged) return; e.preventDefault(); const x = takeDragged(); if (x) dropOnTask(x, card); } },
+      el('div.krow', { title: k.name, onclick: () => { leaveLeft(false); goTask(real); }, oncontextmenu: menuOf },
+        only ? icon(only.state === 'idle' ? only.icon : ACTIVITY_ICON[only.state]) : null,
+        el('span.name', k.name), waits ? el('span.dot') : null, k.where ? el('span.where', k.where) : null,
+        el('button.rowbtn.shut', { title: t('Close'), 'aria-label': t('Close'), onclick: e => { e.stopPropagation(); closeTask(real); } }, icon('close'))),
+      only ? null : k.items.map(taskTab));
+    box.append(card);
+  }
+  const others = new Map();
+  for (const i of activityAll) {
+    if (i.window === MY_WINDOW) continue;
+    const key = `${i.window}|${i.task || 0}`;
+    if (!others.has(key)) others.set(key, { name: i.within || hostName(i.host), hosts: new Set(), items: [] });
+    const o = others.get(key);
+    o.hosts.add(i.host);
+    o.items.push(i);
+  }
+  if (others.size) box.append(el('div.asect', t('Other windows')));
+  for (const o of others.values()) {
+    const where = [...o.hosts].map(hostName).join(', ');
+    box.append(el('div.ktask', el('div.krow', { title: o.name, onclick: () => activityGo(o.items[0]) }, el('span.name', o.name), o.items.some(i => i.state === 'waiting') ? el('span.dot') : null, where !== o.name ? el('span.where', where) : null), o.items.map(taskTab)));
+  }
+  const gone = detachedList();
+  if (gone.length) box.append(el('div.asect', t('Detached'), el('span.n', String(gone.length))));
+  for (const d of gone.sort((a, b) => b.at - a.at)) box.append(activityRow({ window: null, tab: null, state: 'detached', title: d.title, host: d.host, place: null, message: null, since: d.at, progress: null }, false, () => attachKept(d), e => detachedMenu(e, d)));
   return [box];
 }
 
@@ -4336,13 +4787,14 @@ function showSideTab(key) {
 function paletteItems() {
   const out = [];
   const cur = activeTab();
-  for (const g of groups()) for (const x of g.tabs) {
+  for (const g of everyGroup()) for (const x of g.tabs) {
     if (x === cur) continue;
     out.push({ id: `tab:${x.uid}`, kind: t('Tab'), icon: x.kind === 'diff' ? 'gitcompare' : x.preview ? 'doc' : 'terminal', title: titleOf(x), more: `${hostName(x.host)} ${x.cwd || ''}`,
-      sub: x.host !== host ? hostName(x.host) : null, run: () => select(x) });
+      sub: g.task !== task ? taskName(g.task) : x.host !== host ? hostName(x.host) : null, run: () => select(x) });
   }
   if (!quick) {
-    out.push({ id: 'left:activity', kind: t('Panel'), icon: 'activity', title: t('Activity'), more: 'activity', run: () => showLeftTab('activity') });
+    for (const k of tasks) if (k !== task) out.push({ id: `task:${k.id}`, kind: t('Task'), icon: 'layers', title: taskName(k), more: tabsOf(k).map(titleOf).join(' '), run: () => goTask(k) });
+    out.push({ id: 'left:activity', kind: t('Panel'), icon: 'layers', title: t('Tasks'), more: 'tasks activity', run: () => showLeftTab('activity') });
     out.push({ id: 'left:targets', kind: t('Panel'), icon: 'server', title: t('Targets'), more: 'targets hosts', run: () => showLeftTab('targets') });
     for (const tab of sideTabs()) out.push({ id: `side:${tab.key}`, kind: t('Panel'), icon: tab.icon, title: tab.title, more: tab.key, run: () => showSideTab(tab.key) });
   }
@@ -4655,7 +5107,7 @@ function hidePasteAsk(x) {
 function duplicateInto(x, g) {
   if (!x || (x.term && !x.restore && !x.wheel)) return openTabIn(g, 'shell', '', null);
   if (x.term) return openTabIn(g, x.kind, x.kind === 'shell' && x.cwd ? x.cwd : x.name, x.again || x.command, false, { again: x.again, host: x.host });
-  if (x.kind === 'diff') { const f = focused; focused = g; openDiff(x.spec, true); focused = f; return g.active; }
+  if (x.kind === 'diff') { const f = task.focused; task.focused = g; openDiff(x.spec, true); task.focused = f; return g.active; }
   return openPreviewIn(g, { path: x.name, name: x.title, size: x.size }, true, true, x.host);
 }
 
@@ -4663,7 +5115,7 @@ function duplicateInto(x, g) {
 /// the keyboard, showing what its tab shows (⌘D, ⌘⇧D).
 function splitFocused(dir) {
   const x = activeTab();
-  const g2 = splitGroup(focused, dir);
+  const g2 = splitGroup(task.focused, dir);
   duplicateInto(x, g2);
 }
 
@@ -4673,10 +5125,10 @@ function focusGroup(g) { if (g.active) select(g.active); else setFocused(g); }
 /// The group after (`step` 1) or before (-1) the one with the keyboard,
 /// left to right and top to bottom, round the ends (⌘] and ⌘[).
 function focusNeighbourGroup(step) {
-  if (zoomed) setZoom(null);
+  if (task.zoomed) setZoom(null);
   const all = groups();
   if (all.length < 2) return;
-  focusGroup(all[(all.indexOf(focused) + step + all.length) % all.length]);
+  focusGroup(all[(all.indexOf(task.focused) + step + all.length) % all.length]);
 }
 
 /// The group in that direction from the one with the keyboard (⌘⌥ and
@@ -4685,11 +5137,11 @@ function focusNeighbourGroup(step) {
 function focusTowards(dx, dy) {
   if (sideKbd) { if (dx < 0) leaveSide(); return; }
   if (leftKbd) { if (dx > 0) leaveLeft(); return; }
-  if (zoomed) setZoom(null);
-  const r = focused.el.getBoundingClientRect();
+  if (task.zoomed) setZoom(null);
+  const r = task.focused.el.getBoundingClientRect();
   let best = null, bestGap = 0, bestOverlap = 0;
   for (const g of groups()) {
-    if (g === focused) continue;
+    if (g === task.focused) continue;
     const s = g.el.getBoundingClientRect();
     const gap = dx > 0 ? s.left - r.right : dx < 0 ? r.left - s.right : dy > 0 ? s.top - r.bottom : r.top - s.bottom;
     const overlap = dx ? Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) : Math.min(r.right, s.right) - Math.max(r.left, s.left);
@@ -4704,16 +5156,16 @@ function focusTowards(dx, dy) {
 /// The group shown alone in the window, the others hidden (⌘⇧↩), or
 /// null: every group again. The keyboard moving to another group, and
 /// any change of the layout, bring them back.
-function setZoom(g) {
-  zoomed = g;
-  termBox.classList.toggle('zoomed', !!g);
+function setZoom(g, k = task) {
+  k.zoomed = g;
+  k.el.classList.toggle('zoomed', !!g);
   // The group and the splits down to it are shown, the rest hidden.
-  for (const e of termBox.querySelectorAll('.zoom')) e.classList.remove('zoom');
+  for (const e of k.el.querySelectorAll('.zoom')) e.classList.remove('zoom');
   for (let n = g; n; n = n.parent) n.el.classList.add('zoom');
   renderTerms();
 }
 
-function toggleZoom() { setZoom(zoomed || groups().length < 2 ? null : focused); }
+function toggleZoom() { setZoom(task.zoomed || groups().length < 2 ? null : task.focused); }
 
 /// A tab whose connection was lost (ssh's exit status 255) connects
 /// again as soon as it is shown or takes the keyboard: no Return needed.
@@ -4721,15 +5173,17 @@ function toggleZoom() { setZoom(zoomed || groups().length < 2 ? null : focused);
 /// screen until Return, so what it said can be read.
 const LOST = 255;
 function wake(x) {
-  if (x && x.term && x.ended && x.exit === LOST && terms.includes(x)) connect(x);
+  if (x && x.term && x.ended && (x.asleep || x.exit === LOST) && terms.includes(x)) connect(x);
 }
 
 async function connect(x) {
-  x.ended = false;
+  x.ended = x.asleep = false;
   x.term.reset();
   for (const m of [...x.marks]) dropMark(m);
   x.marks = [];
   x.running = null;
+  // Where it was, for the task's name until the shell says where it is.
+  x.was = x.cwd || x.was || null;
   x.cwd = null;
   x.osc = null;
   x.kitty = null;
@@ -4810,7 +5264,7 @@ function termData(x, data) {
   if (x.question) { x.question = null; activitySoon(); }
   x.term.write(bytes, () => { parsed(x, bytes.length); watchPrompt(x); });
   // Output in a tab that is not up marks it, once.
-  if (!x.activity && !x.done && !x.bell && x.group.active !== x) { x.activity = true; renderTerms(); }
+  if (!x.activity && !x.done && !x.bell && !onTop(x)) { x.activity = true; renderTerms(); }
 }
 
 function termExit(x, code) {
@@ -4845,12 +5299,14 @@ function termExit(x, code) {
 function select(x, focus = true) {
   const g = x.group;
   g.active = x;
+  if (g.task !== task) showTask(g.task);
+  followedTab = null;
   x.activity = x.bell = x.done = null;
-  focused = g;
+  task.focused = g;
   lookedAt(x);
   bellSeen(x);
   wake(x);
-  if (zoomed && zoomed !== g) setZoom(null);
+  if (task.zoomed && task.zoomed !== g) setZoom(null);
   showActive(g);
   renderTerms();
   // The keyboard a frame later, unless the command palette has opened
@@ -4863,8 +5319,8 @@ function select(x, focus = true) {
 }
 
 /// Close the tab: hang up (a tmux client detaches, the session lives on);
-/// a preview lets its file go. A group left without a tab goes, unless
-/// it is the only one. A kept shell ends with its tab, unless it is to
+/// a preview lets its file go. A group left without a tab goes, and a
+/// task left without one, unless it is the only one. A kept shell ends with its tab, unless it is to
 /// be left on its host (`leave`: *Detach*), or cannot be told to end
 /// (its terminal is gone): it is then listed as detached, to come back
 /// to or to end from there, and never left where nothing shows it.
@@ -4897,7 +5353,7 @@ async function closeTab(x, force = false, leave = false) {
   for (const k of ['watch', 'waitTimer', 'offerTimer', 'scrollTimer', 'progressTimer', 'flashTimer']) clearTimeout(x[k]);
   noticesSeen(x);
   if (x.term && x.restore) {
-    closed.push({ group: x.group, kind: x.kind, name: x.name, command: x.again || x.command, again: x.again, host: x.host });
+    closed.push({ group: x.group, alone: tabsOf(x.group.task).length === 1 ? { name: x.group.task.name } : null, kind: x.kind, name: x.name, command: x.again || x.command, again: x.again, host: x.host });
     if (closed.length > CLOSED_KEPT) closed.shift();
   }
   const g = detachTab(x);
@@ -4905,7 +5361,8 @@ async function closeTab(x, force = false, leave = false) {
   activitySoon();
   if (x.term) { dropWebgl(x); x.term.dispose(); } else x.preview.dispose();
   if (!g.tabs.length && g.parent) removeGroup(g);
-  else if (g.active && focused === g) select(g.active);
+  else if (!g.tabs.length && tasks.length > 1) removeTask(g.task);
+  else if (g.active && g.task === task && task.focused === g) select(g.active);
   else { showActive(g); renderTerms(); renderSide(); }
   if (x.term) setTimeout(poll, 500);
 }
@@ -4919,23 +5376,29 @@ function closeFocusedTab() {
 /// ⌘⌥W: the group with the keyboard goes, every tab of it (the last
 /// group stays, empty).
 async function closeFocusedGroup() {
-  for (const y of [...focused.tabs]) await closeTab(y);
+  for (const y of [...task.focused.tabs]) await closeTab(y);
 }
 
 /// ⌘⇧T, ⌘Z: the terminal tab closed last comes back, its command run
 /// again (a session attached again), in its group when that is still
-/// there, else in the group with the keyboard.
+/// there, in a task of its own when it was one, else in the group with
+/// the keyboard.
 function reopenClosed() {
   const c = closed.pop();
   if (!c) return;
-  const g = groups().includes(c.group) ? c.group : focused;
+  let g = c.group;
+  if (!everyGroup().includes(g)) {
+    // It was all its task had: the task comes back with it.
+    if (c.alone) openTask().name = c.alone.name;
+    g = task.focused;
+  }
   openTabIn(g, c.kind, c.name, c.command, false, { again: c.again, host: c.host });
 }
 
 /// The tab after (`step` 1) or before (-1) the one with the keyboard, in
 /// its group's row, round the ends.
 function selectNeighbour(step) {
-  const g = focused;
+  const g = task.focused;
   if (!g || g.tabs.length < 2) return;
   const n = g.tabs.length;
   select(g.tabs[(g.tabs.indexOf(g.active) + step + n) % n]);
@@ -4948,6 +5411,7 @@ function tabMenu(e, x) {
     { title: t('Split right'), icon: 'splitright', run: () => duplicateInto(x, splitGroup(x.group, 'row')) },
     { title: t('Split down'), icon: 'splitdown', run: () => duplicateInto(x, splitGroup(x.group, 'col')) }];
   if (x.temporary) items.push({ sep: true }, { title: t('Keep this tab'), run: () => keepTab(x) });
+  if (!quick && tabsOf(x.group.task).length > 1) items.push({ sep: true }, { title: t('Move to a new task'), icon: 'layers', run: () => { const k = newTask(null, x.group.theme, x.group.previews); tasks.unshift(k); moveTab(x, k.root); } });
   if (x.keep) items.push({ sep: true }, { title: t('Detach'), run: () => closeTab(x, true, true) });
   // A preview's file: its folder in the column's Files tab with the
   // file selected, as a path clicked in a terminal is shown, and its
@@ -5023,6 +5487,7 @@ function renameTabs() {
     }
     placeAdd(g);
   }
+  renderLeft();
 }
 
 /// Every group's tab row: the tabs, +, and at the right the terminals'
@@ -5030,18 +5495,22 @@ function renameTabs() {
 /// every change, since every change comes here (`save` false: the
 /// change was the tabs' words only).
 function renderTerms(save = true) {
-  // The right side bar follows the tab with the keyboard to its host.
+  // The host selected follows the tab with the keyboard to its host when
+  // that tab changes (another tab, or its host): a host picked in the
+  // Targets panel stays until then.
   const cur = activeTab();
-  if (cur) follow(cur.host);
+  const was = followedTab;
+  if (cur) followedTab = `${cur.uid}\n${cur.host}`;
+  if (cur && followedTab !== was) follow(cur.host);
   for (const g of groups()) {
     clear(g.tabsEl);
     clear(g.ends);
-    g.el.classList.toggle('focused', g === focused);
+    g.el.classList.toggle('focused', g === task.focused);
     for (const x of g.tabs) g.tabsEl.append(tabEl(x, g));
-    g.add = el('button.add', { title: t('A new shell on {host} ({key})', { host: hostName(host), key: keyName('new-tab') }), onclick: () => { focused = g; openTab('shell', cwdForNew(), null); } }, icon('plus'));
+    g.add = el('button.add', { title: t('A new shell on {host} ({key})', { host: hostName(hostForNew()), key: keyName('new-tab') }), onclick: () => { task.focused = g; newShell(); } }, icon('plus'));
     (g.addOut ? g.ends : g.tabsEl).append(g.add);
     g.ends.append(g.bellBtn, g.toggle,
-      zoomed === g ? el('button.splitbtn', { title: t('Shown alone: bring the other groups back ({key})', { key: keyName('zoom') }), onclick: () => setZoom(null) }, icon('unzoom'))
+      task.zoomed === g ? el('button.splitbtn', { title: t('Shown alone: bring the other groups back ({key})', { key: keyName('zoom') }), onclick: () => setZoom(null) }, icon('unzoom'))
         : el('button.splitbtn', { title: t('A second group of tabs beside this one ({right}) or under it ({down}), showing what this tab shows', { right: keyName('split-right'), down: keyName('split-down') }), onclick: e => splitMenu(e.currentTarget, g) }, icon('splitright')));
     placeAdd(g);
     showActive(g);
@@ -5052,6 +5521,7 @@ function renderTerms(save = true) {
   }
   lightGroups();
   clearLights();
+  renderLeft();
   if (save) saveLayout();
 }
 
@@ -5086,19 +5556,22 @@ function serialize(node) {
   if (node.tabs) {
     const kept = node.tabs.filter(x => x.restore);
     return { tabs: kept.map(x => x.term
-      ? { host: x.host, kind: x.kind, name: x.name, command: x.again || x.command, temporary: x.temporary, bell: x.armed || x.rearm || undefined, keep: x.keep || undefined }
+      ? { host: x.host, kind: x.kind, name: x.name, cwd: x.cwd || x.was || undefined, command: x.again || x.command, temporary: x.temporary, bell: x.armed || x.rearm || undefined, keep: x.keep || undefined }
       : { host: x.host, kind: 'preview', path: x.name, name: x.title, size: x.size, temporary: x.temporary }),
       active: kept.indexOf(node.active), theme: node.theme, previews: node.previews, bell: node.bell || undefined };
   }
   return { dir: node.dir, sizes: node.sizes, children: node.children.map(serialize) };
 }
 
-/// Saved with every change. The group with the keyboard is its place
-/// among the groups that come back: one with no tab to keep does not.
+/// Saved with every change: the tasks with a tab that comes back, each
+/// its name, its layout and the group with the keyboard, that one's place
+/// among the groups that come back (one with no tab to keep does not).
 function saveLayout() {
-  if (restoring || !root || quick) return;
-  const kept = groups().filter(g => g.tabs.some(x => x.restore));
-  try { localStorage.setItem(layoutKey(), JSON.stringify({ layout: serialize(root), focused: kept.indexOf(focused) })); } catch {}
+  if (restoring || !task || quick) return;
+  const stays = g => g.tabs.some(x => x.restore);
+  const kept = tasks.filter(k => groupsOf(k.root).some(stays));
+  const out = kept.map(k => ({ name: k.name || undefined, layout: serialize(k.root), focused: groupsOf(k.root).filter(stays).indexOf(k.focused) }));
+  try { localStorage.setItem(layoutKey(), JSON.stringify({ tasks: out, current: kept.indexOf(task) })); } catch {}
 }
 
 /// A group's saved tabs with its plain shells (a shell tab running no
@@ -5117,13 +5590,39 @@ function oneShell(tabs, active) {
   return tabs.filter(x => !plain(x) || x === keep);
 }
 
-/// The saved layout, put back; false when there is none worth it (the
-/// window then opens with a shell).
+/// The saved tasks, put back; false when there is none worth it (the
+/// window then opens with a shell). Every task is laid out, but only the
+/// one that was shown connects its terminals: another's wait for it to be
+/// shown (`asleep`, `showTask`), so that a window with many tasks does
+/// not log in everywhere at once.
 function restoreLayout() {
   if (quick) return false;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(layoutKey())); } catch {}
-  if (!saved || !saved.layout) return false;
+  if (!saved) return false;
+  // (A layout saved before there were tasks is the one task.)
+  const list = Array.isArray(saved.tasks) ? saved.tasks : [saved];
+  const blank = task;
+  restoring = true;
+  let shown = null;
+  list.forEach((one, i) => {
+    const k = one && one.layout ? restoreTask(one) : null;
+    if (k && (!shown || i === saved.current)) shown = k;
+  });
+  if (!shown) { restoring = false; raise(blank); return false; }
+  tasks.splice(tasks.indexOf(blank), 1);
+  for (const o of blank.root.observers) o.disconnect();
+  blank.el.remove();
+  task = null;
+  showTask(shown);
+  restoring = false;
+  goTask(shown);
+  return true;
+}
+
+/// One saved task, last in the list, its tabs asleep; null when nothing
+/// of it comes back.
+function restoreTask(saved) {
   const pending = [];
   // The tree first, with what each group is to hold. A group with no
   // tab to bring back (its tabs were all one-off actions) is not made,
@@ -5147,41 +5646,48 @@ function restoreLayout() {
     return n;
   };
   let tree;
-  try { tree = build(saved.layout); } catch { return false; }
-  if (!tree) return false;
-  restoring = true;
-  root = tree;
-  const all = groups();
-  focused = all[saved.focused] || all[0];
-  renderLayout();
+  try { tree = build(saved.layout); } catch { return null; }
+  if (!tree) return null;
+  const all = groupsOf(tree);
+  const k = { id: nextTask++, name: typeof saved.name === 'string' && saved.name ? saved.name : null, root: tree, focused: all[saved.focused] || all[0], zoomed: null, el: el('div.taskbox'), at: 0 };
+  for (const g of all) g.task = k;
+  tasks.push(k);
+  // In the window while its tabs are made: a terminal opened out of
+  // sight has no size to go by.
+  raise(k);
+  renderLayout(k);
   for (const [g, node] of pending) {
     node.tabs.forEach((tab, i) => {
       const h = tab.host || host;   // a layout saved before tabs had hosts: the window's
       let x;
-      if (tab.kind === 'preview') x = openPreviewIn(g, { path: tab.path, name: tab.name, size: tab.size }, !tab.temporary, false, h);
-      else x = openTabIn(g, tab.kind, tab.name, tab.command, !!tab.temporary, { select: false, host: h, keep: KEEP_NAME.test(tab.keep || '') ? tab.keep : null });
+      if (tab.kind === 'preview') x = openPreviewIn(g, { path: tab.path, name: tab.name, size: tab.size }, !tab.temporary, false, h, true);
+      else x = openTabIn(g, tab.kind, tab.name, tab.command, !!tab.temporary, { select: false, host: h, keep: KEEP_NAME.test(tab.keep || '') ? tab.keep : null, asleep: true });
+      if (x.term && typeof tab.cwd === 'string') x.was = tab.cwd;
       if (x.bellBtn && !!tab.bell !== x.armed) armBell(x, !!tab.bell);
       if (i === node.active) g.active = x;
     });
     if (!g.active) g.active = g.tabs[0] || null;
     showActive(g);
   }
-  restoring = false;
-  if (focused.active) select(focused.active); else renderTerms();
-  return true;
+  return k;
 }
 
 /// Where a new shell starts: the directory of the shell with the
-/// keyboard, when it is on the host shown and says where it is (the
+/// keyboard, when it says where it is (the
 /// shell integration); home otherwise.
-const cwdForNew = () => { const x = activeTab(); return x && x.term && x.kind === 'shell' && x.host === host && x.cwd ? x.cwd : ''; };
+const cwdForNew = () => { const x = activeTab(); return x && x.term && x.kind === 'shell' && x.cwd ? x.cwd : ''; };
+/// And on which host: the one of the tab with the keyboard, whatever
+/// card was opened since.
+const hostForNew = () => (activeTab() || { host }).host;
+const newShell = () => openTab('shell', cwdForNew(), null, false, { host: hostForNew() });
 
 /// The window's actions by name (`keys.js` says which key is which);
 /// false for one that is not the window's.
 function runAction(a, e) {
-  const tab = n => focused.tabs[n];
+  const tab = n => task.focused.tabs[n];
   switch (a) {
-    case 'new-tab': openTab('shell', cwdForNew(), null); break;
+    case 'new-tab': newShell(); break;
+    case 'new-task': if (!quick) { const h = hostForNew(); openTask(); openTab('shell', '', null, false, { host: h }); } break;
     case 'search': { const x = activeTab(); if (x && x.term) openSearch(x); else if (x && x.preview) x.preview.find(); break; }
     case 'close-tab': closeFocusedTab(); break;
     case 'close-group': closeFocusedGroup(); break;
@@ -5190,7 +5696,7 @@ function runAction(a, e) {
     case 'new-window': invoke('open_window', { which: 'console', host, fresh: true }); break;
     case 'next-tab': selectNeighbour(1); break;
     case 'prev-tab': selectNeighbour(-1); break;
-    case 'tab-last': if (tab(focused.tabs.length - 1)) select(tab(focused.tabs.length - 1)); break;
+    case 'tab-last': if (tab(task.focused.tabs.length - 1)) select(tab(task.focused.tabs.length - 1)); break;
     case 'split-right': splitFocused('row'); break;
     case 'split-down': splitFocused('col'); break;
     case 'next-group': focusNeighbourGroup(1); break;
@@ -5243,7 +5749,7 @@ async function init() {
   setTitle(hostTitle());
   if (quick) { document.body.classList.add('quick'); setTitle(t('Quick terminal')); }
   // The system's look changed: the groups that follow it do too.
-  dark.addEventListener('change', () => { for (const g of groups()) if (!g.theme || !g.previews) applyGroupTheme(g); });
+  dark.addEventListener('change', () => { for (const g of everyGroup()) if (!g.theme || !g.previews) applyGroupTheme(g); });
   // A notification of a tab clicked: the window is up (windows.rs
   // `bring_up`), the tab comes up in it.
   await listen('notice-clicked', ({ tab }) => { const x = terms.find(y => y.uid === tab); if (x) select(x); });
@@ -5256,7 +5762,7 @@ async function init() {
   await listen('files-renamed', ({ source, from, to }) => previewsRenamed(source, from, to));
   // A theme file written or deleted (the settings window, an editor):
   // the colours read again, the terminals redrawn.
-  await listen('themes-changed', () => invoke('terminal_themes').then(files => { setThemeFiles(files); for (const g of groups()) applyGroupTheme(g); }).catch(() => {}));
+  await listen('themes-changed', () => invoke('terminal_themes').then(files => { setThemeFiles(files); for (const g of everyGroup()) applyGroupTheme(g); }).catch(() => {}));
   // A window that is not on screen parses late (its timers are): its
   // terminals are not held to that pace meanwhile.
   const sayHeld = () => invoke('term_hold', { held: !document.hidden }).catch(() => {});
@@ -5267,7 +5773,7 @@ async function init() {
     if (x) termData(x, data); else heldBack(id).data.push(data);
   });
   // A shell detached or come back to in another window.
-  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); });
+  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); else if (e.key && e.key.startsWith(OPENED)) renderLeft(); });
   await listen('term-exit', ({ id, code }) => {
     const x = terms.find(y => y.id === id);
     if (x) termExit(x, code); else heldBack(id).exit = code;
@@ -5280,6 +5786,7 @@ async function init() {
   leftBody.tabIndex = -1;
   leftEl.classList.toggle('collapsed', leftHidden);
   watchLeft();
+  setInterval(readCard, ROW_EVERY);
   // The window's keys (`keys.js`): what the terminal did not take.
   // The letters' size is the window's too, so it works from the column.
   document.addEventListener('keydown', e => {
@@ -5295,7 +5802,7 @@ async function init() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (!error) start(); });
   // The window coming back to front: the terminal with the keyboard has
   // it again, so a light left for it goes out.
-  window.addEventListener('focus', () => { for (const g of groups()) if (g !== focused) lookedAt(g.active); bellSeen(focused && focused.active); if (focused && focused.active && inSight(focused.active)) wake(focused.active); });
+  window.addEventListener('focus', () => { for (const g of groups()) if (g !== task.focused) lookedAt(g.active); bellSeen(task.focused && task.focused.active); if (task.focused && task.focused.active && inSight(task.focused.active)) wake(task.focused.active); });
   if (keys.MAC) watchFirstClick();
   nativeTabDrops();
   watchWheelChord();
@@ -5332,7 +5839,8 @@ async function init() {
     for (const x of terms) if (x.term && !x.ended && x.id !== null) invoke('term_close', { id: x.id, leave: true }).catch(() => {});
   });
   restoring = true;
-  root = focused = newGroup(quick ? lastTheme() : null);
+  tasks.push(newTask(null, quick ? lastTheme() : null));
+  raise(tasks[0]);
   // A choice made in a Console while the quick terminal is up, or while
   // it was away (its page hidden is not told of everything).
   if (quick) {

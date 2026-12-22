@@ -109,33 +109,14 @@ test('the tabs at rest come last and keep their places', () => {
     item('console-b', 3, 'waiting', 50),
     item('console-c', 1, 'idle', 0),
   ];
-  const g = grouped(items, 'console-b');
+  const g = grouped(items);
   assert.deepEqual(g.map(x => x.state), ['waiting', 'idle']);
-  // This window's first, then window by window, each as it was said:
-  // the order of its tabs, not of their numbers.
-  assert.deepEqual(g[1].items.map(i => `${i.window}/${i.tab}`), ['console-b/1', 'console-a/7', 'console-a/2', 'console-c/1']);
-  assert.deepEqual(grouped(items)[1].items.map(i => `${i.window}/${i.tab}`), ['console-a/7', 'console-a/2', 'console-b/1', 'console-c/1']);
+  // Window by window, each as it was said: the order of its tabs, not
+  // of their numbers.
+  assert.deepEqual(g[1].items.map(i => `${i.window}/${i.tab}`), ['console-a/7', 'console-a/2', 'console-b/1', 'console-c/1']);
   // The list, the menu bar and the Dock have the ones with something to say.
   assert.deepEqual(busy(items).map(i => `${i.window}/${i.tab}`), ['console-b/3']);
   assert.deepEqual(grouped(busy([item('w', 1, 'idle', 0)])), []);
-});
-
-test('the watched tabs lead the panel and do not move', () => {
-  const item = (window, tab, s, since, watched = false) => ({ window, tab, state: s, since, watched });
-  const items = [
-    item('console-a', 1, 'idle', 0, true),
-    item('console-a', 2, 'waiting', 50),
-    item('console-b', 5, 'waiting', 10, true),
-    item('console-b', 6, 'idle', 0),
-  ];
-  const g = grouped(items, 'console-b', true);
-  assert.deepEqual(g.map(x => x.state), ['watched', 'waiting', 'idle']);
-  // Whatever they do, in the places of the ones at rest; and in no other group.
-  assert.deepEqual(g[0].items.map(i => `${i.window}/${i.tab}`), ['console-b/5', 'console-a/1']);
-  assert.deepEqual(g[1].items.map(i => i.tab), [2]);
-  assert.deepEqual(g[2].items.map(i => i.tab), [6]);
-  // The list has no such group: each tab under what it does.
-  assert.deepEqual(grouped(busy(items)).map(x => [x.state, x.items.map(i => i.tab)]), [['waiting', [5, 2]]]);
 });
 
 test('a program\'s own title comes with its report, and the tabs that lost their terminal have a group', () => {
@@ -146,10 +127,10 @@ test('a program\'s own title comes with its report, and the tabs that lost their
   assert.equal(s.title, 'Deploy to staging');
   assert.equal(s.text, 'Allow kubectl apply?');
   const item = (window, tab, st, since) => ({ window, tab, state: st, since });
-  const g = grouped([item('a', 1, 'idle', 0), item('a', 2, 'lost', 100), item('b', 1, 'lost', 300), item('a', 3, 'done', 50)], 'a', true);
+  const g = grouped([item('a', 1, 'idle', 0), item('a', 2, 'lost', 100), item('b', 1, 'lost', 300), item('a', 3, 'done', 50)]);
   assert.deepEqual(g.map(x => [x.state, x.items.map(i => `${i.window}/${i.tab}`)]), [['ended', ['a/3']], ['lost', ['b/1', 'a/2']], ['idle', ['a/1']]]);
   // The kept shells no tab shows come after them, before the ones at rest.
-  const d = grouped([item('a', 1, 'idle', 0), item(null, null, 'detached', 10), item(null, null, 'detached', 20), item('a', 2, 'lost', 100)], 'a', true);
+  const d = grouped([item('a', 1, 'idle', 0), item(null, null, 'detached', 10), item(null, null, 'detached', 20), item('a', 2, 'lost', 100)]);
   assert.deepEqual(d.map(x => [x.state, x.items.map(i => i.since)]), [['lost', [100]], ['detached', [20, 10]], ['idle', [0]]]);
 });
 

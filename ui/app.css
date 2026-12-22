@@ -505,7 +505,7 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .console .left .lights { height: 34px; box-sizing: border-box; flex: none; background: var(--bg-bar); border-bottom: 1px solid var(--border); }
 .console .leftbody { flex: 1; min-height: 0; display: flex; }
 .console .left .tabstrip .spacer { flex: 1; }
-.console .lcol { position: relative; width: 240px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: none; }
+.console .lcol { position: relative; width: 260px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: none; }
 .console .lcol .scroll { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; min-height: 0; outline: none; }
 .console .left.collapsed .lcol { display: none; }
 .console .left.kbd .lcol { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -534,10 +534,44 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .console .trow .sub { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .console .trow .sub.bad { color: var(--red); }
 .console .trow .rowbtn .icon { width: 13px; height: 13px; }
-.console .trow .rowbtn.lock:not(.on) { visibility: hidden; }
-.console .trow:hover .rowbtn, .console .trow .rowbtn:focus-visible { visibility: visible; }
+.console .trow .rowbtn.lock:not(.on) { opacity: .45; }
+.console .trow:hover .rowbtn.lock { opacity: 1; }
 .console .trow .rowbtn.lock.on { color: var(--accent); }
 .console .trow .rowbtn.add { color: var(--text); }
+/* A host's card: its row, and open, under it its summary and its
+   directories. */
+.console .tcard { border: 1px solid transparent; border-radius: 8px; }
+.console .tcard.open { background: var(--bg); border-color: var(--border); margin: 3px 0; }
+.console .tcard.open .trow:hover { background: none; }
+.console .tbody { padding: 0 6px 6px; }
+/* A line of words and a row of meters, as high on every host: one without
+   a GPU has a meter less, not a line less, and an error keeps to it. */
+.console .tstat { container-type: inline-size; height: 44px; padding: 0 4px; font-size: 11px; line-height: 14px; overflow: hidden; }
+.console .tstat:empty { display: none; }
+.console .tstat .about { color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .tstat .meters { display: flex; gap: 8px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.console .tstat .meter { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.console .tstat .meter .k { color: var(--secondary); white-space: nowrap; overflow: hidden; }
+.console .tstat .meter .bar { grid-column: 1 / -1; height: 3px; margin-top: 2px; }
+/* A narrow column has no room for both: the bar says how much. */
+@container (max-width: 220px) { .console .tstat .meter .v { display: none; } }
+.console .thead { display: flex; align-items: center; min-height: 26px; padding: 4px 0 0 4px; border-top: 1px solid var(--border); }
+.console .thead .k { flex: 1; font-size: 11px; font-weight: 600; color: var(--secondary); }
+.console .tstat .note { padding: 0; max-height: 28px; overflow: hidden; }
+.console .tstat .note.bad { color: var(--red); }
+/* The directories: rows, and under the one open its tree, as high as its
+   rows up to half the window. */
+.console .tfiles .dbox { display: flex; flex-direction: column; }
+.console .tfiles .filesbox .panes { flex: none; }
+.console .tfiles .filesbox .pane .tree { flex: none; max-height: 50vh; }
+.console .wdir { display: flex; align-items: center; gap: 5px; padding: 3px 6px 3px 4px; border-radius: 6px; cursor: default; white-space: nowrap; }
+.console .wdir:hover { background: var(--bg-chip); }
+.console .wdir.kbd { box-shadow: inset 0 0 0 2px var(--accent); }
+.console .wdir .disclosure { width: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--secondary); }
+.console .wdir .disclosure .icon { width: 10px; height: 10px; transition: transform .1s; }
+.console .wdir .disclosure.open .icon { transform: rotate(90deg); }
+.console .wdir .label { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+.console .wdir .where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--secondary); }
 /* The Activity button: a dot at its picture's corner while a tab waits,
    in any window, ringed in the bar's colour so that it stands off the
    picture's line; and its list, a popup of rows, each a tab. */
@@ -569,9 +603,24 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .menu.activity .afoot kbd { font-family: inherit; font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--bg-chip); border: 1px solid var(--border); }
 .alist .arow.idle .title { color: var(--secondary); }
 .alist .arow.idle.at .title { color: var(--text); }
-/* The Activity panel: the same rows in the Console's column. */
-.console .side .apanel { padding: 2px 6px 10px; }
-.console .side .apanel .arow.kbd { box-shadow: inset 0 0 0 2px var(--accent); }
+/* The Tasks panel: a task's name over its tabs. */
+.console .apanel { padding: 2px 6px 10px; }
+.console .apanel .kbd { box-shadow: inset 0 0 0 2px var(--accent); }
+.console .ktask { border: 1px solid transparent; border-radius: 8px; margin-bottom: 4px; padding: 2px; }
+.console .ktask.current { background: var(--bg); border-color: var(--border); }
+.console .ktask.droptarget { border-color: var(--accent); }
+.console .krow { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: default; min-width: 0; }
+.console .krow:hover { background: var(--bg-chip); }
+.console .krow > .icon { width: 14px; height: 14px; flex: none; color: var(--secondary); }
+.console .krow .name { flex: 0 1 auto; min-width: 30px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .krow .where { flex: 1 1 0; min-width: 0; text-align: right; font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .krow .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--orange); }
+.console .krow .shut { margin-left: auto; }
+.console .krow:not(:hover) .shut { display: none; }
+.console .krow .shut .icon { width: 11px; height: 11px; }
+.console .apanel .arow { padding: 3px 6px; }
+.console .ktask .arow.idle .title { font-family: inherit; }
+.console .apanel .arow > .icon.watched { width: 11px; height: 11px; margin-top: 4px; color: var(--orange); }
 .console .tabstrip .tab { position: relative; }
 .console .tabstrip .tab .dot { display: none; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 1.5px var(--bg); }
 .console .tabstrip .tab.waiting .dot { display: block; }
@@ -824,10 +873,11 @@ body.console.immersive .termtabs, .console.immersive .left .lights, .console.imm
 .console .filesbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .console .filesbox .panes { flex: 1; min-height: 0; }
 .console .filesbox .pane { min-width: 0; border-right: none; }
-.console .filesbox .pane .top { height: 32px; padding: 0 4px; }
-.console .filesbox .pane .top .source { font-size: 12px; }
-.console .filesbox .pane .pathbar { padding: 2px 4px; }
-.console .filesbox .transfers .strip { padding: 0 8px; }
+.console .filesbox.shut { flex: none; }
+.console .filesbox.shut .panes { display: none; }
+.console .filesbox .pane tr:not(.selected) td { background: none; }
+.console .filesbox .pane td .cell { margin-left: 12px; }
+.console .copies .transfers .strip { padding: 0 8px; }
 .console .stats { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .console .stats > * { min-width: 0; }
 .console .card > .crow { padding: 8px 12px; }
@@ -841,10 +891,10 @@ body.console.immersive .termtabs, .console.immersive .left .lights, .console.imm
 .console .gauge .row { justify-content: space-between; }
 .console .gauge .k { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console .gauge .v { color: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; flex: none; }
-.console .gauge .bar { height: 6px; background: var(--bg-chip); border-radius: 3px; overflow: hidden; }
-.console .gauge .bar > div { height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
-.console .gauge .bar > div.orange { background: var(--orange); }
-.console .gauge .bar > div.red { background: var(--red); }
+.console .gauge .bar, .console .tstat .bar { height: 6px; background: var(--bg-chip); border-radius: 3px; overflow: hidden; }
+.console .gauge .bar > div, .console .tstat .bar > div { height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
+.console .gauge .bar > div.orange, .console .tstat .bar > div.orange { background: var(--orange); }
+.console .gauge .bar > div.red, .console .tstat .bar > div.red { background: var(--red); }
 .console table.procs { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .console .procs th { text-align: left; font-weight: 500; color: var(--secondary); padding: 0 4px 3px; white-space: nowrap; }
 /* Fixed columns for the numbers and the user, the command gets the rest. */
@@ -901,6 +951,8 @@ body.console.immersive .termtabs, .console.immersive .left .lights, .console.imm
 /* The tabs are in groups, each a tab row over the tab shown, laid out
    in a tree of splits whose dividers drag. */
 .console .term { flex: 1; min-height: 0; display: flex; }
+/* A task's layout; the window shows one task's, the others' hidden. */
+.console .taskbox { flex: 1; min-width: 0; min-height: 0; display: flex; }
 .console .split { display: flex; min-width: 0; min-height: 0; }
 .console .split.dir-row { flex-direction: row; }
 .console .split.dir-col { flex-direction: column; }
@@ -914,8 +966,8 @@ body.console.immersive .termtabs, .console.immersive .left .lights, .console.imm
 /* A group shown alone (⌘⇧↩): the others and the dividers are gone meanwhile, and
    the group and the splits down to it take all the room (a share under 1 of a
    flex that is alone in its row would take only that share of the room). */
-.console #term.zoomed .group:not(.zoom), .console #term.zoomed .split:not(.zoom), .console #term.zoomed .divider { display: none; }
-.console #term.zoomed .zoom { flex: 1 1 0 !important; }
+.console .taskbox.zoomed .group:not(.zoom), .console .taskbox.zoomed .split:not(.zoom), .console .taskbox.zoomed .divider { display: none; }
+.console .taskbox.zoomed .zoom { flex: 1 1 0 !important; }
 /* A group without the keyboard shows its tab in the faint colour. */
 .console .group:not(.focused) .ttab.active { color: var(--secondary); }
 .console .termtabs .splitbtn { background: none; padding: 0 5px; align-self: center; flex: none; color: var(--secondary); }

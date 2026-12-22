@@ -112,6 +112,8 @@
       r = live[host] = clone(D.reading);
       r.at = now();
       r.cpuPercent = 37;
+      // The sessions are in directories the demo's file tree has.
+      for (const x of [...(r.tmux || []), ...(r.screen || [])]) x.path = { '/home/alice/src': '/home/alice/project/src', '/data/train': '/home/alice/project/data' }[x.path] || x.path;
       if (host === LOCAL) {
         Object.assign(r, { hostname: 'macbook', os: 'macOS 26.1', kernel: 'Darwin 25.1.0', cpus: 12, gpus: [], slurm: null, pbs: null, docker: null, vnc: [], tmux: [], screen: null, volumes: [], users: 1 });
         r.logins = [{ user: USER, tty: 'console', since: '2026-11-20 08:30', from: null }];

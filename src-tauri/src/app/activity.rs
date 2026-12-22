@@ -1,10 +1,10 @@
 //! What the terminals of every window are doing, gathered in one place:
 //! the tabs that wait for the user, the ones at work, the ones that ended
-//! unseen, and the ones at rest, which only the Console's Activity panel
+//! unseen, and the ones at rest, which only the Console's Tasks panel
 //! lists. A Console page knows its own tabs only (it works their state
 //! out, `ui/activity.js`, and says it with `activity_report` whenever it
 //! changed); here the reports of all windows are one list, sent back to
-//! every window as `activity` for the Console's Activity list, which so
+//! every window as `activity` for the Console's Tasks panel, which so
 //! shows the other windows' tabs too, and read by the menu bar item
 //! (the ones waiting, at the top of its menu) and the Dock's badge (how
 //! many wait). A row chosen anywhere comes here as a window and a tab:
@@ -44,7 +44,7 @@ pub enum State {
     /// failed. The tab is still there, to be connected again.
     Lost,
     /// At rest: a shell at its prompt, a full-screen program. Listed by
-    /// the Console's Activity panel, which is every tab there is, and
+    /// the Console's Tasks panel, which is every tab there is, and
     /// by nothing else.
     Idle,
 }
@@ -70,14 +70,19 @@ pub struct Entry {
     /// A percent, for a program that says how far it is.
     #[serde(default)]
     pub progress: Option<u8>,
-    /// The tab's ready bell is on: the user watches it, and the panel
-    /// lists it before all others.
+    /// The tab's ready bell is on: the user watches it.
     #[serde(default)]
     pub watched: bool,
     /// Its shell is a kept one (`core::term::kept`), which can be left
     /// on its host.
     #[serde(default)]
     pub kept: bool,
+    /// The task it is a tab of, by the page's own number, and that
+    /// task's name: the other windows list it under it.
+    #[serde(default)]
+    pub task: u64,
+    #[serde(default)]
+    pub within: String,
 }
 
 /// A tab of the one list: its report and the window it is in.
@@ -120,6 +125,7 @@ fn tidy(mut entries: Vec<Entry>) -> Vec<Entry> {
     for e in &mut entries {
         e.title = tidy_text(&e.title);
         e.host = tidy_text(&e.host);
+        e.within = tidy_text(&e.within);
         e.place = e.place.as_deref().map(tidy_text).filter(|s| !s.is_empty());
         e.message = e
             .message
@@ -218,7 +224,7 @@ pub fn go(app: &AppHandle, window: &str, tab: u64) -> bool {
     true
 }
 
-/// What a row of the Activity panel can have done to its tab from
+/// What a row of the Tasks panel can have done to its tab from
 /// another window: the ready bell switched, the tab marked unread or
 /// seen, a tab whose terminal is gone connected again, a kept shell
 /// detached, the tab closed.
@@ -308,6 +314,8 @@ mod tests {
             progress: None,
             watched: false,
             kept: false,
+            task: 1,
+            within: String::new(),
         }
     }
 
