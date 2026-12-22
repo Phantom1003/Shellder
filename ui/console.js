@@ -3151,6 +3151,7 @@ function openTabIn(g, kind, name, command, temporary = false, { restore = true, 
   // group's active tab hides it): a terminal opened out of sight has no
   // size to go by.
   term.open(box);
+  term.textarea.addEventListener('focus', () => wake(x));
   keepImeInput(term);
   x.fit.fit();
   // Drawn with WebGL where the view gives a context, which keeps a
@@ -4714,6 +4715,15 @@ function setZoom(g) {
 
 function toggleZoom() { setZoom(zoomed || groups().length < 2 ? null : focused); }
 
+/// A tab whose connection was lost (ssh's exit status 255) connects
+/// again as soon as it is shown or takes the keyboard: no Return needed.
+/// Any other end (a command that failed, a login refused) stays on
+/// screen until Return, so what it said can be read.
+const LOST = 255;
+function wake(x) {
+  if (x && x.term && x.ended && x.exit === LOST && terms.includes(x)) connect(x);
+}
+
 async function connect(x) {
   x.ended = false;
   x.term.reset();
@@ -4839,6 +4849,7 @@ function select(x, focus = true) {
   focused = g;
   lookedAt(x);
   bellSeen(x);
+  wake(x);
   if (zoomed && zoomed !== g) setZoom(null);
   showActive(g);
   renderTerms();
@@ -5284,7 +5295,7 @@ async function init() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (!error) start(); });
   // The window coming back to front: the terminal with the keyboard has
   // it again, so a light left for it goes out.
-  window.addEventListener('focus', () => { for (const g of groups()) if (g !== focused) lookedAt(g.active); bellSeen(focused && focused.active); });
+  window.addEventListener('focus', () => { for (const g of groups()) if (g !== focused) lookedAt(g.active); bellSeen(focused && focused.active); if (focused && focused.active && inSight(focused.active)) wake(focused.active); });
   if (keys.MAC) watchFirstClick();
   nativeTabDrops();
   watchWheelChord();

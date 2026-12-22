@@ -526,7 +526,9 @@ preview up it does the same for the files the group's previews show,
 a choice of their own (a dark shell beside a light file); a group split
 off it starts with the same choices, and they are kept with the layout.
 A tab whose ssh ended cleanly (an `exit`, a detach) closes itself;
-one that ended any other way says so, and Return in it tries again. In the
+one that ended any other way says so, and Return in it tries again; one
+whose connection was lost (exit status 255) tries again by itself when it
+is brought up or clicked. In the
 terminals ⌘C copies a selection (and is the interrupt otherwise), ⌘V
 pastes, ⌘K clears; ⌘ and the wheel, ⌘+ and ⌘− make the letters
 bigger or smaller and ⌘0 puts them back, in every terminal of the window

@@ -75,7 +75,7 @@ When a command is still running in the tab, Shellder asks first: *Close this tab
 
 ## The ended tab
 
-A terminal tab whose command ended cleanly (an `exit`, a detach) closes itself. One that ended any other way stays as an ended tab: its name is in italics, its last output stays on screen with a line that says it is closed and with which exit status, and Return in it connects again.
+A terminal tab whose command ended cleanly (an `exit`, a detach) closes itself. One that ended any other way stays as an ended tab: its name is in italics, its last output stays on screen with a line that says it is closed and with which exit status, and Return in it connects again. One whose connection was lost (exit status 255) connects again by itself when it is brought up or clicked.
 
 ## Tab marks, the host label and tab progress
 
