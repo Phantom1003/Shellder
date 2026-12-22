@@ -60,7 +60,6 @@ The host list on the left, the selected host's page on the right, the log panel 
 | **Configuration card** | 配置卡片 | What `ssh -G` says the host's configuration comes to. | Effective configuration (not named in the manual) |
 | **log panel** | 日志面板 | The log under the Host Settings window's two columns, opened and closed with ⌘L. | log panel |
 | **menu bar icon** | 菜单栏图标 | Shellder's icon in the menu bar; its *menu bar menu* (菜单栏菜单) has a *host submenu* (主机子菜单) per host. | menu bar item, menu bar icon, tray |
-| **menu bar panel** | 菜单栏面板 | The small window a click on the menu bar icon opens under it: the tabs with something to say and the hosts. | tray panel, sessions window |
 
 ## Settings and the prompt window
 

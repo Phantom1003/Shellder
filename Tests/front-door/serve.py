@@ -31,8 +31,6 @@ def main():
         print(line, flush=True)
         if line == "page main" and "asking for the Host Settings window" not in said:
             failed.append("the main window opened by itself")
-        if line == "page tray" and "asking for the menu bar panel" not in said:
-            failed.append("the menu bar panel opened by itself")
         if line == "page main" and not any(l.startswith("page console-") for l in said):
             failed.append("the main window came before any Console")
         said.append(line)

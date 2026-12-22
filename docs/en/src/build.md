@@ -44,7 +44,7 @@ By default closing the last window quits the app and its masters.
 
 With *Run in background* switched on, closing the window instead takes the app out of the Dock and keeps the connections alive in the background. The app is then reached from the menu bar icon, or by launching it again:
 
-- a click on the menu bar icon opens the [menu bar panel](host-settings.md#the-menu-bar-panel), whose *Open Shellder* brings up the Console that had the keyboard focus last, or opens one;
+- a click on the menu bar icon shows the [menu bar menu](host-settings.md#the-menu-bar-menu), whose *Open Shellder* brings up the Console that had the keyboard focus last, or opens one;
 - a right click shows the menu bar menu.
 
 A Console or Files window minimized to the Dock still counts as open: closing the Host Settings window beside it leaves the app in the Dock with that window.

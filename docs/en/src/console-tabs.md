@@ -138,7 +138,7 @@ The quick terminal has no side bar. ⌘. opens the **Activity list** there inste
 
 A tab is looked at when it is the one shown in its group and its window is in front. Looking at a tab moves what ended there back to *Idle*, and a bell or a notification with it; a question stays until it is answered. A tab that waits has an orange tab mark while it is not the one shown.
 
-The [menu bar panel](host-settings.md#the-menu-bar-panel), a click on the menu bar icon, lists the same rows without a Console in front. The tabs that wait also head the menu bar menu and show on the icon, as a dot or a number, and the Dock icon carries their number as a badge.
+The [menu bar menu](host-settings.md#the-menu-bar-menu) lists the same tabs, all but the ones at rest, without a Console in front. The tabs that wait also show on the menu bar icon, as a dot or a number, and the Dock icon carries their number as a badge.
 
 A command's start and end are told by the shell integration; the questions, the bell, the notifications and the progress need none. A program can also say its state itself, with the escape sequence OSC 7501 (`state=working`, `blocked`, `done` or `error`, with a message the row shows): *blocked* is a tab that waits, and what a program says of itself is taken before what the terminal makes out.
 

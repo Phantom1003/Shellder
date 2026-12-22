@@ -788,8 +788,6 @@
     term_resize: ({ id, cols, rows }) => { const sh = terms.get(id); if (sh) sh.resize(cols, rows); },
     term_close: ({ id }) => { terms.delete(id); },
     kept_end: () => null,
-    tray_panel_fit: () => null,
-    tray_panel_hide: () => null,
     term_reset: (_, label) => { for (const [id, sh] of terms) if (sh.label === label) terms.delete(id); },
     term_type_password: ({ id }) => { const sh = terms.get(id); if (sh) sh.password(); },
     'plugin:clipboard-manager|read_text': () => '',

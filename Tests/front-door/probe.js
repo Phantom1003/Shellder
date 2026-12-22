@@ -5,8 +5,7 @@
 // the two hosts of the test's ssh config, each with a lock and a + and
 // no Connect switch; Host Settings in fd-db's row menu opens the Host
 // Settings window, whose page has to come up with
-// fd-db selected, and the menu bar item's panel, asked for from there,
-// lists nothing, counts the tab at rest and goes with Esc. The Console's tabs have to be this machine's: the
+// fd-db selected. The Console's tabs have to be this machine's: the
 // pages of a copy with a state directory of its own keep their storage
 // apart, and a layout of another copy's, with tabs on its hosts, is
 // none of this one's to bring back.
@@ -80,24 +79,6 @@
       const row = await until('a host selected in the main window', 10000, () => $('.host-row.selected'));
       await say(`the main window is on ${row.dataset.alias}`);
       if (row.dataset.alias !== 'fd-db') throw new Error(`the main window opened on ${row.dataset.alias}, not on fd-db`);
-      await say('asking for the menu bar panel');
-      await T.core.invoke('open_window', { which: 'tray' });
-      return;
-    }
-    // The menu bar item's panel: no tab has anything to say and no host
-    // is switched on, so it says so, counts the Console's shell among
-    // the tabs at rest, and Esc puts it away.
-    if (label === 'tray') {
-      const rest = await until('the tab at rest in the panel', 10000, () => { const r = $('.tpanel .tfoot .rest'); return r && r.textContent.match(/[0-9]/) && r.textContent; });
-      const none = $('.tpanel .anone');
-      await say(`the panel says: ${none ? none.textContent : 'rows'}; ${rest}`);
-      if (!none || $$('.tpanel .arow').length) throw new Error('rows in a panel with nothing to list');
-      if (!$('.tpanel .tfoot button')) throw new Error('no way to the app from the panel');
-      await until('the panel as tall as its line', 5000, () => innerHeight < 200);
-      await say(`the panel is ${innerHeight} points tall`);
-      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      await until('the panel put away', 5000, () => document.visibilityState === 'hidden');
-      await say('the panel went with Esc');
       await say('DONE');
     }
   } catch (e) {

@@ -63,7 +63,6 @@ DATA = [
     ("log panel", "日志面板", "The log under the Host Settings window's two columns, opened and closed with ⌘L.", "主机设置窗口两栏下方的日志，用 ⌘L 打开和收起。", "log panel"),
     ("menu bar icon", "菜单栏图标", "Shellder's icon in the menu bar; its *menu bar menu* (菜单栏菜单) has a *host submenu* (主机子菜单) per host.", "Shellder 在菜单栏上的图标；它的“菜单栏菜单”里每台主机有一个“主机子菜单”。", "menu bar item, menu bar icon, tray"),
 
-    ("menu bar panel", "菜单栏面板", "The small window a click on the menu bar icon opens under it: the tabs with something to say and the hosts.", "点击菜单栏图标后在图标下方打开的小窗口：有话要说的标签页和主机。", "tray panel, sessions window"),
 
     (S, "Settings and the prompt window", "设置与提示窗口", "", ""),
     ("Settings window", "设置窗口", "The app's one settings window, in pages: its own (General, Connections) and the terminals' (Terminal, Manners, Quick terminal, Theme, Keys).", "应用唯一的设置窗口，分成几页：应用自身的（通用、连接）和终端的（终端、行为、快捷终端、主题、快捷键）。", "Settings, Console settings, the Console settings window"),

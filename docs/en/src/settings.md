@@ -28,7 +28,7 @@ Both are off until you switch them on: nothing is written to `~/Library/LaunchAg
 | *Menu bar style* | How the icon says that tabs wait for you: *Dot*, *Count* (the default) or *Count and host* |
 | *Invert menu bar icon* | Linux only: turns the icon light for a dark panel. macOS tints the picture itself, so the setting is not shown there |
 
-By default, closing the last window quits the app and its masters. With *Run in background* on, the app stays reachable from the menu bar icon (a click opens the [menu bar panel](host-settings.md#the-menu-bar-panel), a right click shows its menu) or by launching it again.
+By default, closing the last window quits the app and its masters. With *Run in background* on, the app stays reachable from the menu bar icon (a click shows its [menu](host-settings.md#the-menu-bar-menu)) or by launching it again.
 
 A Console or Files window minimised to the Dock still counts as open: closing the Host Settings window beside it leaves the app in the Dock with that window.
 

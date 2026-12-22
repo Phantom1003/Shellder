@@ -70,17 +70,10 @@ pub const QUICK: &str = "quick";
 /// The Console's settings window: the terminals, the quick terminal, the
 /// themes, the keys.
 pub const TERMPREFS: &str = "termprefs";
-/// The menu bar item's panel: the tabs of every window and the hosts,
-/// under the icon; hidden rather than closed.
-pub const TRAY: &str = "tray";
 /// The phone's one window (`ui/phone.html`): its sessions, its hosts and
 /// its settings, where a desktop has its Consoles and the Host Settings
 /// window (`platform::phone_ui`).
 pub const PHONE: &str = "phone";
-/// Its width, and its height until its page has said what it needs.
-const TRAY_PANEL: (f64, f64) = (360.0, 300.0);
-/// The tallest it gets.
-const TRAY_PANEL_TALLEST: f64 = 560.0;
 /// How much of the screen the quick terminal takes until it is dragged.
 const QUICK_WIDTH: f64 = 1.0;
 const QUICK_HEIGHT: f64 = 0.33;
@@ -205,8 +198,7 @@ fn own_windows(app: &AppHandle) -> Vec<WebviewWindow> {
 /// window beside it is not closing the last one.
 fn any_open(app: &AppHandle, except: Option<&str>) -> bool {
     own_windows(app).iter().any(|w| {
-        w.label() != TRAY
-            && Some(w.label()) != except
+        Some(w.label()) != except
             && (w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false))
     })
 }
@@ -387,11 +379,7 @@ fn present(app: &AppHandle, w: &WebviewWindow) {
         );
         return;
     }
-    // The menu bar item's panel is no window of the Dock's: the app
-    // stays what it was.
-    if label != TRAY {
-        apply_activation_policy(app, true);
-    }
+    apply_activation_policy(app, true);
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();
@@ -801,151 +789,6 @@ pub fn take_host_to_show() -> Option<String> {
 /// showed then: the window `show_home` brings up, and the host it opens
 /// a Console on when none is left.
 static HOME: Mutex<Option<(String, String)>> = Mutex::new(None);
-
-/// When the menu bar item's panel was last put away because the
-/// keyboard left it: the click on the item that took the keyboard is
-/// not also the click that opens it again.
-static TRAY_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
-const TRAY_SAME_CLICK: Duration = Duration::from_millis(300);
-/// The application in front (its pid) when the panel came over it, ours
-/// not being active then: made active again when the panel is put away
-/// with the keyboard, as for the quick terminal (`hide_quick`).
-static TRAY_OVER: Mutex<Option<i32>> = Mutex::new(None);
-
-/// The menu bar item's panel, the page `traypanel.html`: shown under
-/// the item (`under`, the middle of its lower edge in physical pixels;
-/// at the pointer without, which is the menu's item on a panel that
-/// reports no click), put away when it is there. No Dock tile comes
-/// with it, and it goes with the keyboard.
-pub fn toggle_tray_panel(app: &AppHandle, under: Option<(f64, f64)>) {
-    let open = app.get_webview_window(TRAY);
-    if open
-        .as_ref()
-        .is_some_and(|w| w.is_visible().unwrap_or(false))
-    {
-        hide_tray_panel(app, true);
-        return;
-    }
-    let same_click = TRAY_HIDDEN
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .is_some_and(|t| t.elapsed() < TRAY_SAME_CLICK);
-    if same_click {
-        return;
-    }
-    let w = match open {
-        Some(w) => w,
-        None => {
-            let b = WebviewWindowBuilder::new(app, TRAY, WebviewUrl::App("traypanel.html".into()))
-                .title("Shellder")
-                .decorations(false)
-                .resizable(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .visible_on_all_workspaces(true)
-                .inner_size(TRAY_PANEL.0, TRAY_PANEL.1);
-            match build(b) {
-                Ok(w) => w,
-                Err(e) => {
-                    log::error(format!("cannot open the menu bar item's panel: {e}"));
-                    return;
-                }
-            }
-        }
-    };
-    let at = under.or_else(|| app.cursor_position().ok().map(|p| (p.x, p.y)));
-    if let Some((x, y)) = at {
-        place_tray_panel(app, &w, x, y);
-    }
-    *TRAY_OVER.lock().unwrap_or_else(|e| e.into_inner()) =
-        if app_active() { None } else { app_in_front() };
-    present(app, &w);
-}
-
-/// Under the point, centred on it, and inside its screen: a panel at
-/// the screen's foot has the window above the point.
-fn place_tray_panel(app: &AppHandle, w: &WebviewWindow, x: f64, y: f64) {
-    let Some(screen) = app
-        .monitor_from_point(x, y)
-        .ok()
-        .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten())
-    else {
-        return;
-    };
-    let size = w
-        .outer_size()
-        .map(|s| (f64::from(s.width), f64::from(s.height)))
-        .unwrap_or((
-            TRAY_PANEL.0 * screen.scale_factor(),
-            TRAY_PANEL.1 * screen.scale_factor(),
-        ));
-    let (left, top) = tray_panel_at(
-        (x, y),
-        size,
-        (
-            f64::from(screen.position().x),
-            f64::from(screen.position().y),
-            f64::from(screen.size().width),
-            f64::from(screen.size().height),
-        ),
-        4.0 * screen.scale_factor(),
-    );
-    let _ = w.set_position(tauri::PhysicalPosition::new(left, top));
-}
-
-/// Where a panel of `size` goes for the point `at` on the screen
-/// `(x, y, width, height)`: centred under it with `gap` between, kept
-/// `gap` inside the screen's sides, and above the point when it would
-/// run off the screen's foot.
-fn tray_panel_at(
-    at: (f64, f64),
-    size: (f64, f64),
-    screen: (f64, f64, f64, f64),
-    gap: f64,
-) -> (i32, i32) {
-    let (sx, sy, sw, sh) = screen;
-    let left = (at.0 - size.0 / 2.0)
-        .min(sx + sw - size.0 - gap)
-        .max(sx + gap);
-    let mut top = at.1 + gap;
-    if top + size.1 > sy + sh {
-        top = (at.1 - gap - size.1).max(sy);
-    }
-    (left.round() as i32, top.round() as i32)
-}
-
-/// The panel as tall as its page needs (`height`, in points), no taller
-/// than [`TRAY_PANEL_TALLEST`].
-pub fn fit_tray_panel(app: &AppHandle, height: f64) {
-    if let Some(w) = app.get_webview_window(TRAY) {
-        let h = height.clamp(80.0, TRAY_PANEL_TALLEST);
-        let _ = w.set_size(tauri::LogicalSize::new(TRAY_PANEL.0, h));
-    }
-}
-
-/// The panel away. `by_key` when it goes while it has the keyboard (Esc,
-/// the item clicked again, a row chosen): the application it came over
-/// is made active first, or AppKit would bring a Console forward over
-/// it. Without, the keyboard has left it already.
-pub fn hide_tray_panel(app: &AppHandle, by_key: bool) {
-    let Some(w) = app.get_webview_window(TRAY) else {
-        return;
-    };
-    unwant(TRAY);
-    if !w.is_visible().unwrap_or(false) {
-        return;
-    }
-    let over = TRAY_OVER.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if by_key {
-        if let Some(pid) = over {
-            activate_app(pid);
-        }
-    } else {
-        *TRAY_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-    }
-    let _ = w.hide();
-}
 
 /// A Console window got the keyboard, or the one that has it was
 /// switched to another host: it is the app's home from now on, and its
@@ -2153,13 +1996,7 @@ pub fn on_window_event(model: &Arc<Model>, window: &tauri::Window, event: &Windo
         WindowEvent::Focused(false) if window.label() == QUICK => {
             quick_unfocused(window.app_handle())
         }
-        // So does the menu bar item's panel.
-        WindowEvent::Focused(false) if window.label() == TRAY => {
-            hide_tray_panel(window.app_handle(), false)
-        }
-        WindowEvent::Focused(true)
-            if window.label() != QUICK && window.label() != PROMPT && window.label() != TRAY =>
-        {
+        WindowEvent::Focused(true) if window.label() != QUICK && window.label() != PROMPT => {
             home_is(window.label());
             quick_keeps_keyboard(window.app_handle())
         }
@@ -2176,11 +2013,6 @@ pub fn on_window_event(model: &Arc<Model>, window: &tauri::Window, event: &Windo
         let label = window.label().to_string();
         if label == PROMPT {
             api.prevent_close();
-            return;
-        }
-        if label == TRAY {
-            api.prevent_close();
-            hide_tray_panel(app, true);
             return;
         }
         if label == MAIN {
@@ -2219,46 +2051,6 @@ pub fn quit(model: &Arc<Model>, app: &AppHandle) {
         model.shutdown();
         app.exit(0);
     });
-}
-
-#[cfg(test)]
-mod tray_panel_tests {
-    use super::tray_panel_at;
-
-    const SCREEN: (f64, f64, f64, f64) = (0.0, 0.0, 1440.0, 900.0);
-
-    #[test]
-    fn the_panel_hangs_under_the_item_and_stays_on_its_screen() {
-        // Centred under the point, a gap below it.
-        assert_eq!(
-            tray_panel_at((700.0, 24.0), (360.0, 300.0), SCREEN, 4.0),
-            (520, 28)
-        );
-        // An item near the right edge: the panel is kept inside.
-        assert_eq!(
-            tray_panel_at((1400.0, 24.0), (360.0, 300.0), SCREEN, 4.0),
-            (1076, 28)
-        );
-        assert_eq!(
-            tray_panel_at((10.0, 24.0), (360.0, 300.0), SCREEN, 4.0),
-            (4, 28)
-        );
-        // A panel at the screen's foot: the window is above the point.
-        assert_eq!(
-            tray_panel_at((700.0, 880.0), (360.0, 300.0), SCREEN, 4.0),
-            (520, 576)
-        );
-        // A screen that does not begin at the origin.
-        assert_eq!(
-            tray_panel_at(
-                (1500.0, 24.0),
-                (360.0, 300.0),
-                (1440.0, 0.0, 1920.0, 1080.0),
-                4.0
-            ),
-            (1444, 28)
-        );
-    }
 }
 
 #[cfg(test)]

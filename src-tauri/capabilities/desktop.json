@@ -13,8 +13,7 @@
     "files-*",
     "console-*",
     "quick",
-    "termprefs",
-    "tray"
+    "termprefs"
   ],
   "permissions": [
     "updater:default"

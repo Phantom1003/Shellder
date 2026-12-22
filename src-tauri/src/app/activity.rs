@@ -6,8 +6,8 @@
 //! changed); here the reports of all windows are one list, sent back to
 //! every window as `activity` for the Console's Tasks panel, which so
 //! shows the other windows' tabs too, and read by the menu bar item
-//! (the ones waiting, at the top of its menu) and the Dock's badge (how
-//! many wait). A row chosen anywhere comes here as a window and a tab:
+//! (all but the ones at rest, at the top of its menu) and the Dock's
+//! badge (how many wait). A row chosen anywhere comes here as a window and a tab:
 //! the window is brought up and its page told which tab to show, the way
 //! a click on a notification does it (`notices`).
 //!
@@ -254,22 +254,33 @@ pub fn go_next(app: &AppHandle, from: Option<(&str, u64)>) -> bool {
     }
 }
 
-/// The list as it is now to every window, and what waits to the menu bar
-/// item and the Dock.
+/// The list as it is now to every window, and the tabs with something to
+/// say to the menu bar item's menu and the Dock.
 fn publish(app: &AppHandle) {
-    let _ = app.emit("activity", items());
-    // The menu bar and the Dock show who waits and nothing else: a tab at
-    // work reports its progress every second, which is none of theirs.
-    let waiting: Vec<Told> = waiting()
+    let all = items();
+    let _ = app.emit("activity", &all);
+    // The menu lists the tabs that are not at rest, with how far a
+    // program is; a tab at rest changing is none of its business.
+    let busy: Vec<Told> = all
         .into_iter()
-        .map(|i| (i.window, i.entry.tab, i.entry.title, i.entry.message))
+        .filter(|i| i.entry.state != State::Idle)
+        .map(|i| {
+            (
+                i.window,
+                i.entry.tab,
+                i.entry.state,
+                i.entry.title,
+                i.entry.host,
+                i.entry.progress,
+            )
+        })
         .collect();
     {
         let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
-        if *told == waiting {
+        if *told == busy {
             return;
         }
-        *told = waiting;
+        *told = busy;
     }
     let h = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -291,11 +302,11 @@ fn publish(app: &AppHandle) {
     });
 }
 
-/// A waiting tab as the menu bar shows it: its window, its number, what
-/// runs in it and what it waits for.
-type Told = (String, u64, String, Option<String>);
+/// A tab as the menu shows it: its window, its number, what it is doing,
+/// what runs in it, its host and how far it is.
+type Told = (String, u64, State, String, String, Option<u8>);
 
-/// Who waited when the menu bar and the Dock were last told.
+/// The tabs the menu bar and the Dock were last told of.
 static TOLD: Mutex<Vec<Told>> = Mutex::new(Vec::new());
 
 #[cfg(test)]

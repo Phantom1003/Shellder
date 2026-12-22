@@ -264,26 +264,19 @@ at the next start every one is under *Detached*.
   chosen with a Console group's button (`console-term-theme` in
   localStorage);
   `console_showing` skips it, or switching a Console to Local would
-  find it; `toggle_tray_panel` is the menu bar item's left click: the
-  `tray` window, the page `traypanel.html`, undecorated and always on
-  top, built at the first click and hidden rather than closed, placed
-  under the item (`tray_panel_at`, with a unit test), as tall as its
-  page says (`tray_panel_fit`), no Dock tile coming with it (`present`
-  leaves the activation policy, `any_open` does not count it), gone
-  with the keyboard, the click on the item that took the keyboard not
-  opening it again (`TRAY_SAME_CLICK`), and put away with the keyboard
-  as the quick terminal is, the application it came over made active
-  first; a page asks for it with `open_window` and `tray`, at that
-  window's top, which is how `Tests/front-door.sh` gets it on the
-  display that is no screen), `tray` (the menu bar item: the picture
+  find it), `tray` (the menu bar item: the picture
   faded while no master is up, the tabs that wait said as
   `tray_style` in the prefs has it, `Style`: a dot drawn into the
   picture, their number beside it, or the number and the host of the
-  one waiting longest; the menu, the right button's, with the waiting
-  tabs at its head and the hosts as submenus; `ui/traypanel.js` is the
-  panel's page: `activity.js`'s `grouped` rows without the ones at
-  rest, the hosts that are on, up, under way or failed with their
-  switches, the detached shells and the tabs at rest as numbers),
+  one waiting longest; one menu on either button (a web panel under
+  the item was tried and dropped: wordier than a menu, and AppKit
+  moved it whenever its page changed its height): the tabs that are
+  not at rest at its head in `sections` (*Waiting*, *Running*,
+  *Ended*, *Lost*, eight each, a line a tab, `tab_line`),
+  the hosts as submenus, then *Open Shellder*, *Settings* and *Quit*;
+  built again whenever `signature` changed, which `activity::publish`
+  has it look at when a tab not at rest changed, its progress
+  included: a menu already open shows what it was opened with),
   `updater`, `notices` (the Console's
   notifications of the system's: each carries its window label and tab
   number, a click brings that tab up through `windows::bring_up` and
@@ -308,9 +301,9 @@ at the next start every one is under *Detached*.
   `activity_go`, the window brought
   up as for a notification and its page sent `notice-clicked`, and
   `activity_next` goes round the waiting tabs, the longest wait first;
-  the tabs that wait head the tray's menu, their number is the tray's
-  title and the Dock's badge, and those are told only when who waits
-  changed, a tab at work reporting its progress every second),
+  the tabs not at rest head the tray's menu, the number of those that
+  wait is the tray's title and the Dock's badge, and those are told
+  only when a tab not at rest changed, not when one at rest did),
   `sound` (the bell's and the notifications' sound: a file, the
   system's alert sound for none; `sounds` lists the system's, the
   macOS Sounds folders or the Linux sound themes; on macOS a file of a
@@ -833,9 +826,7 @@ and their + and no switch, this machine's card open right under its row
 with its summary and the Files window's button, and no Files panel on
 the right, and *Host Settings* in a host
 row's menu has
-to bring the Host Settings window up on that host's page; the menu bar item's panel, asked for from there, has to
-list nothing, count the Console's shell among the tabs at rest, be no
-taller than that and go with Esc. `serve.py` there holds the pages to that order. It leaves
+to bring the Host Settings window up on that host's page. `serve.py` there holds the pages to that order. It leaves
 its work directory in `/tmp`; CI does not run it.
 
 `Tests/kept-shell.sh` does a kept shell in the app itself, started as

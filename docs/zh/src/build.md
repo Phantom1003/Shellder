@@ -44,7 +44,7 @@ cargo run --release --manifest-path scripts/menubar-template/Cargo.toml -- \
 
 打开“后台执行”之后，关闭窗口只是让应用离开 Dock，连接在后台继续保持。这时通过菜单栏图标，或再次启动应用，就能回到它：
 
-- 点击菜单栏图标打开[菜单栏面板](host-settings.md#菜单栏面板)，其中的“打开 Shellder”把最后拥有键盘焦点的控制台带到前面，没有时新开一个；
+- 点击菜单栏图标显示[菜单栏菜单](host-settings.md#菜单栏菜单)，其中的 *Open Shellder* 把最后拥有键盘焦点的控制台带到前面，没有时新开一个；
 - 右键点击显示菜单栏菜单。
 
 最小化到 Dock 的控制台或文件窗口仍然算打开着：这时关闭主机设置窗口，应用会带着那个窗口留在 Dock 里。

@@ -1,13 +1,14 @@
-//! Menu bar item: connection overview and quick actions. A left click
-//! toggles the window, the menu is on the right button. The tabs that
-//! wait for the user in any Console (`activity`) head the menu, each an
-//! item that brings its tab up, and their number stands beside the icon.
+//! Menu bar item: one menu, on either button. The tabs of every Console
+//! that have something to say (`activity`: waiting, running, ended,
+//! connection lost) head it, each an item that brings its tab up; the
+//! hosts follow as submenus, then the app's own items. What stands
+//! beside the icon is the tabs that wait.
 
 use std::sync::{Arc, Mutex};
 
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::AppHandle;
 
 use super::model::{Model, Snapshot};
@@ -125,32 +126,7 @@ pub fn install(app: &AppHandle, model: &Arc<Model>) -> tauri::Result<()> {
         .icon(icon(false, prefs::load().invert_menu_bar_icon, false))
         .icon_as_template(true)
         .tooltip("Shellder")
-        .show_menu_on_left_click(false)
-        .on_tray_icon_event(move |tray, event| {
-            // A click is the sessions' panel under the icon; the menu is
-            // the right button's. (A Linux panel reports no click: the
-            // menu has an item for the panel.)
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                rect,
-                ..
-            } = event
-            {
-                let scale = tray
-                    .app_handle()
-                    .primary_monitor()
-                    .ok()
-                    .flatten()
-                    .map_or(1.0, |m| m.scale_factor());
-                let at = rect.position.to_physical::<f64>(scale);
-                let size = rect.size.to_physical::<f64>(scale);
-                windows::toggle_tray_panel(
-                    tray.app_handle(),
-                    Some((at.x + size.width / 2.0, at.y + size.height)),
-                );
-            }
-        })
+        .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| handle(app, &m, event.id().as_ref()))
         .build(app)?;
     *shown() = NOTHING_SHOWN;
@@ -192,20 +168,9 @@ fn handle(app: &AppHandle, model: &Arc<Model>, id: &str) {
                 move || windows::show_settings(&app, Some("general"))
             })
             .unwrap_or(()),
-        "connect-all" => model.connect_all(),
-        "disconnect-all" => model.disconnect_all(),
         "quit" => windows::quit(&model, &app),
-        "panel" => {
-            let _ = app.run_on_main_thread({
-                let app = app.clone();
-                move || windows::toggle_tray_panel(&app, None)
-            });
-        }
-        "next-waiting" => {
-            activity::go_next(&app, None);
-        }
         other => {
-            // A waiting tab's item: `go:TAB:WINDOW` (the label last, since
+            // A tab's item: `go:TAB:WINDOW` (the label last, since
             // a host's name in it may hold a colon).
             if let Some(rest) = other.strip_prefix("go:") {
                 if let Some((tab, window)) = rest.split_once(':') {
@@ -278,34 +243,67 @@ fn host_controls(snap: &Snapshot, alias: &str) -> Vec<(String, String)> {
     out
 }
 
-/// A waiting tab as its menu item says it: the command, what it waits
-/// for, and the host, cut to a menu's width.
-fn waiting_line(i: &activity::Item) -> String {
-    let e = &i.entry;
-    let mut what = e.title.clone();
-    if let Some(m) = &e.message {
-        what = format!("{what}: {m}");
+/// The menu's sections: the tabs with something to say, by what they
+/// are doing, the ones waiting and running longest first, the ones that
+/// ended latest first. A tab at rest is in none.
+fn sections(items: Vec<activity::Item>) -> Vec<(&'static str, Vec<activity::Item>)> {
+    use activity::State::*;
+    let oldest = |a: &activity::Item, b: &activity::Item| {
+        (a.entry.since, &a.window, a.entry.tab).cmp(&(b.entry.since, &b.window, b.entry.tab))
+    };
+    let mut out = Vec::new();
+    for (name, states, latest) in [
+        ("Waiting", &[Waiting][..], false),
+        ("Running", &[Working][..], false),
+        ("Ended", &[Failed, Done][..], true),
+        ("Lost", &[Lost][..], true),
+    ] {
+        let mut these: Vec<activity::Item> = items
+            .iter()
+            .filter(|i| states.contains(&i.entry.state))
+            .cloned()
+            .collect();
+        these.sort_by(|a, b| if latest { oldest(b, a) } else { oldest(a, b) });
+        if !these.is_empty() {
+            out.push((name, these));
+        }
     }
-    if what.chars().count() > WAITING_LETTERS {
-        what = what.chars().take(WAITING_LETTERS).collect::<String>() + "…";
-    }
-    format!("{what} — {}", e.host)
+    out
 }
 
-/// How many waiting tabs the menu lists, and the letters of each.
-const WAITING_SHOWN: usize = 8;
-const WAITING_LETTERS: usize = 60;
+/// A tab as its item says it: the command, the host, and how far it is
+/// for a program that says so, cut to a menu's width.
+fn tab_line(i: &activity::Item) -> String {
+    let e = &i.entry;
+    let mut what = e.title.clone();
+    if what.chars().count() > TAB_LETTERS {
+        what = what.chars().take(TAB_LETTERS).collect::<String>() + "…";
+    }
+    let host = if crate::core::ssh::is_local(&e.host) {
+        "Local"
+    } else {
+        &e.host
+    };
+    match e.progress {
+        Some(p) if e.state == activity::State::Working => format!("{what} — {host} · {p}%"),
+        _ => format!("{what} — {host}"),
+    }
+}
+
+/// How many tabs a section lists, and the letters of each.
+const TABS_SHOWN: usize = 8;
+const TAB_LETTERS: usize = 60;
 
 /// What the menu is made of: it is built again when this changed.
-fn signature(snap: &Snapshot, waiting: &[activity::Item]) -> String {
+fn signature(snap: &Snapshot, tabs: &[(&str, Vec<activity::Item>)]) -> String {
     let mut s = String::new();
-    for i in waiting {
-        s.push_str(&format!(
-            "{}|{}|{};",
-            i.window,
-            i.entry.tab,
-            waiting_line(i)
-        ));
+    for (name, items) in tabs {
+        s.push_str(name);
+        s.push(':');
+        for i in items.iter().take(TABS_SHOWN) {
+            s.push_str(&format!("{}|{}|{};", i.window, i.entry.tab, tab_line(i)));
+        }
+        s.push_str(&format!("{};", items.len()));
     }
     for h in &snap.hosts {
         let st = snap
@@ -384,9 +382,10 @@ pub fn refresh(app: &AppHandle, snap: &Snapshot) {
         let _ = tray.set_title(title.as_deref());
         shown.title = title;
     }
-    let sig = signature(snap, &waiting);
+    let tabs = sections(activity::items());
+    let sig = signature(snap, &tabs);
     if shown.menu != sig {
-        match build_menu(app, snap, &waiting) {
+        match build_menu(app, snap, &tabs) {
             Ok(menu) => {
                 let _ = tray.set_menu(Some(menu));
                 shown.menu = sig;
@@ -488,59 +487,39 @@ fn host_item(
 fn build_menu(
     app: &AppHandle,
     snap: &Snapshot,
-    waiting: &[activity::Item],
+    tabs: &[(&str, Vec<activity::Item>)],
 ) -> tauri::Result<Menu<tauri::Wry>> {
     let mut b = MenuBuilder::new(app);
-    if !waiting.is_empty() {
+    for (name, items) in tabs {
         b = b.item(&MenuItem::with_id(
             app,
-            "waiting",
-            "Waiting",
+            format!("section:{name}"),
+            *name,
             false,
             None::<&str>,
         )?);
-        for i in waiting.iter().take(WAITING_SHOWN) {
+        for i in items.iter().take(TABS_SHOWN) {
             b = b.item(&MenuItem::with_id(
                 app,
                 format!("go:{}:{}", i.entry.tab, i.window),
-                waiting_line(i),
+                tab_line(i),
                 true,
                 None::<&str>,
             )?);
         }
-        if waiting.len() > WAITING_SHOWN {
+        if items.len() > TABS_SHOWN {
             b = b.item(&MenuItem::with_id(
                 app,
-                "waiting-more",
-                format!("and {} more", waiting.len() - WAITING_SHOWN),
+                format!("more:{name}"),
+                format!("{} more", items.len() - TABS_SHOWN),
                 false,
                 None::<&str>,
             )?);
         }
-        b = b.item(&MenuItem::with_id(
-            app,
-            "next-waiting",
-            "Go to the Next One Waiting",
-            true,
-            None::<&str>,
-        )?);
+    }
+    if !tabs.is_empty() {
         b = b.item(&PredefinedMenuItem::separator(app)?);
     }
-    b = b.item(&MenuItem::with_id(
-        app,
-        "open",
-        "Open Shellder",
-        true,
-        None::<&str>,
-    )?);
-    b = b.item(&MenuItem::with_id(
-        app,
-        "panel",
-        "Activity",
-        true,
-        None::<&str>,
-    )?);
-    b = b.item(&PredefinedMenuItem::separator(app)?);
     let (shown, folded) = split_hosts(snap);
     for h in shown {
         b = b.item(&host_item(app, snap, h)?);
@@ -569,19 +548,11 @@ fn build_menu(
     b = b.item(&PredefinedMenuItem::separator(app)?);
     b = b.item(&MenuItem::with_id(
         app,
-        "connect-all",
-        "Connect All",
+        "open",
+        "Open Shellder",
         true,
         None::<&str>,
     )?);
-    b = b.item(&MenuItem::with_id(
-        app,
-        "disconnect-all",
-        "Disconnect All",
-        true,
-        None::<&str>,
-    )?);
-    b = b.item(&PredefinedMenuItem::separator(app)?);
     if snap.update.state == "available" {
         if let Some(v) = &snap.update.version {
             b = b.item(&MenuItem::with_id(
@@ -637,35 +608,78 @@ mod tests {
         assert_eq!(names(&folded), ["f", "g", "i"]);
     }
 
-    #[test]
-    fn a_waiting_tab_is_one_line_of_the_menu() {
-        let item = |title: &str, message: Option<&str>| activity::Item {
-            window: "console-web".into(),
+    fn tab(window: &str, n: u64, state: activity::State, since: u64) -> activity::Item {
+        activity::Item {
+            window: window.into(),
             entry: activity::Entry {
-                tab: 1,
-                state: activity::State::Waiting,
-                title: title.into(),
+                tab: n,
+                state,
+                title: format!("tab {n}"),
                 host: "web".into(),
                 place: None,
-                message: message.map(str::to_string),
-                since: 1,
+                message: None,
+                since,
                 progress: None,
                 watched: false,
                 kept: false,
                 task: 1,
                 within: String::new(),
             },
-        };
+        }
+    }
+
+    #[test]
+    fn a_tab_is_one_line_of_the_menu() {
+        let mut i = tab("console-web", 1, activity::State::Waiting, 1);
+        i.entry.title = "sudo apt upgrade".into();
+        i.entry.message = Some("Password:".into());
+        assert_eq!(tab_line(&i), "sudo apt upgrade — web");
+        i.entry.state = activity::State::Working;
+        i.entry.progress = Some(45);
+        assert_eq!(tab_line(&i), "sudo apt upgrade — web · 45%");
+        i.entry.host = crate::core::ssh::LOCAL.into();
+        i.entry.progress = None;
+        assert_eq!(tab_line(&i), "sudo apt upgrade — Local");
+        i.entry.title = "x".repeat(200);
         assert_eq!(
-            waiting_line(&item("sudo apt upgrade", Some("Password:"))),
-            "sudo apt upgrade: Password: — web"
+            tab_line(&i).chars().count(),
+            TAB_LETTERS + 1 + " — Local".chars().count()
         );
-        assert_eq!(waiting_line(&item("claude", None)), "claude — web");
-        let long = waiting_line(&item(&"x".repeat(200), None));
+    }
+
+    #[test]
+    fn the_sections_are_what_the_tabs_do_and_none_is_at_rest() {
+        use activity::State::*;
+        let s = sections(vec![
+            tab("a", 1, Idle, 0),
+            tab("a", 2, Done, 100),
+            tab("b", 1, Working, 300),
+            tab("a", 3, Waiting, 500),
+            tab("b", 2, Failed, 200),
+            tab("a", 4, Working, 100),
+            tab("b", 3, Lost, 50),
+        ]);
+        let got: Vec<(&str, Vec<(&str, u64)>)> = s
+            .iter()
+            .map(|(n, is)| {
+                (
+                    *n,
+                    is.iter()
+                        .map(|i| (i.window.as_str(), i.entry.tab))
+                        .collect(),
+                )
+            })
+            .collect();
         assert_eq!(
-            long.chars().count(),
-            WAITING_LETTERS + 1 + " — web".chars().count()
+            got,
+            [
+                ("Waiting", vec![("a", 3)]),
+                ("Running", vec![("a", 4), ("b", 1)]),
+                ("Ended", vec![("b", 2), ("a", 2)]),
+                ("Lost", vec![("b", 3)]),
+            ]
         );
+        assert!(sections(vec![tab("a", 1, Idle, 0)]).is_empty());
     }
 
     #[test]

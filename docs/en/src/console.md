@@ -6,7 +6,7 @@ The Console is a host's window of readings and terminals. It shows what the host
 
 ## Opening a Console
 
-Shellder opens with a Console: launching the app, a click on its Dock icon while no window is open and *Open Shellder* in the menu bar panel or the menu bar menu all bring up the Console that had the keyboard focus last. With no Console window open they open one, on the host the last one opened on, and on this machine the first time or when that host is gone from the ssh config.
+Shellder opens with a Console: launching the app, a click on its Dock icon while no window is open and *Open Shellder* in the menu bar menu all bring up the Console that had the keyboard focus last. With no Console window open they open one, on the host the last one opened on, and on this machine the first time or when that host is gone from the ssh config.
 
 A Console opens tabs on every host (a click in the [Targets panel](#the-targets-panel)), so one window is enough. A host can still have a Console window of its own, opened on it:
 

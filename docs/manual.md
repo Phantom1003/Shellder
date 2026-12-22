@@ -652,10 +652,9 @@ in front) loses what ended there, its bell and its notification; a
 question stays until it is answered, and the tab has an orange dot
 while it is not up. An orange dot on the button says that a tab waits,
 in any window (the pointer resting on it says how many); the same tabs
-head the menu bar item's menu (*Waiting*, eight at most, and *Go to
-the Next One Waiting*) and show on its icon, as a dot or a number, and
-on the Dock icon as a badge; the menu bar item's panel lists them with
-the tabs at work and the ones that ended. A program can say its
+head the menu bar item's menu (*Waiting*, with *Running*, *Ended* and
+*Lost* under it, eight a section at most) and show on its
+icon, as a dot or a number, and on the Dock icon as a badge. A program can say its
 state itself (OSC 7501, the program status protocol of Rex:
 `state=working`, `blocked`, `done`, `error` or `idle`, an `id` for one
 task of several, `kind`, `progress`, and `title` and `msg` in base64),
@@ -1004,7 +1003,7 @@ on Linux, the development packages of what every Tauri app links against
 apt, dnf, pacman or zypper). `./build.sh --deps` does only that.
 
 The app opens with a Console: a launch, the Dock icon with no window
-open and *Open Shellder* in the menu bar item's panel or menu bring up the
+open and *Open Shellder* in the menu bar item's menu bring up the
 Console that had the keyboard last, or open one on the host the last one
 showed (this machine the first time, or when that host is gone from the
 ssh config). The app has a Host Settings window (host list with the Connect switches and locks,
@@ -1017,8 +1016,7 @@ terminals" above) and a menu bar item. By default closing the last window
 quits the app and its masters. With "Run in background" switched on,
 closing the window instead leaves the Dock
 and keeps the connections alive in the background, reachable from the menu
-bar icon (a click brings up the Console, another one while it is in front
-puts it away, its terminals going on, a right click shows its menu) or by launching it again. A Console or
+bar icon (a click shows its menu) or by launching it again. A Console or
 Files window minimized to the Dock still counts as open: closing the Host Settings
 window beside it leaves the app in the Dock with that window. Quitting
 takes every ssh the app started with it, the terminals', the sessions'
@@ -1027,16 +1025,13 @@ background master (ControlPersist is off for them, whatever the config
 says): macOS 26 reports an app whose processes stay behind as still
 running in the background.
 
-A click on the menu bar icon opens its panel under it, a small window
-that goes with the keyboard (Esc, a click elsewhere, the icon again): the
-tabs of every Console window that wait, are at work, ended unseen or lost
-their connection, a row each as in the Activity panel (a click brings the
-tab up), the hosts that are switched on, connected, under way or failed,
-each with its dot, its state and its Connect switch (a click opens the
-host's Console), and at its foot the number of detached shells and of tabs
-at rest and *Open Shellder*. ↑, ↓ and Return work in it. A right click is
-the menu, which has *Activity* for the panel on a Linux panel that
-reports no click.
+A click on the menu bar icon, with either button, shows its menu: at its
+head the tabs of every Console window that wait, are at work, ended
+unseen or lost their connection, under *Waiting*, *Running*, *Ended* and
+*Lost*, a line each (what runs, the host, the progress of a
+program that reports it; an item brings the tab up); then a submenu per
+host; then *Open Shellder*, *Settings* and *Quit Shellder*. The menu
+shows what was true when it opened.
 
 While tabs wait, the icon says so as "Menu bar style" in Settings has it:
 *Dot* (a dot at the picture's corner), *Count* (their number beside the

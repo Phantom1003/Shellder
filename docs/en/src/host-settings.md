@@ -135,44 +135,26 @@ On Linux, Ctrl takes the place of ⌘. The keys of the other windows are in [Key
 
 With *Run in background* and *Show in menu bar* switched on in [Settings](settings.md), Shellder has an icon in the menu bar.
 
-- A click opens the [menu bar panel](#the-menu-bar-panel); another click puts it away.
-- A right click shows the menu bar menu.
+- A click, or a right click, shows the [menu bar menu](#the-menu-bar-menu).
 - The icon is faded while no master is up and plain as soon as one is. Errors and questions do not change it.
 - While tabs of the Consoles wait for you (see [The Activity panel](console-tabs.md#the-activity-panel)) it says so in the style chosen with *Menu bar style* in Settings: *Dot*, a dot at the picture's corner; *Count*, their number beside it, which is the default; *Count and host*, the number and the host of the tab that has waited longest. The Dock icon carries the number as a badge.
 - The pointer resting on it says how many masters are up.
 
 On Linux the panel shows the picture as drawn, dark; *Invert menu bar icon* in Settings turns it light for a dark panel. The icon needs a StatusNotifier host there (KDE has one, GNOME needs the AppIndicator extension).
 
-### The menu bar panel
-
-A click on the menu bar icon opens the menu bar panel under it: the tabs of every Console window that have something to say, as the [Activity panel](console-tabs.md#the-activity-panel) lists them, and the hosts.
-
-{{#include figures/tray-panel.html}}
-
-| Part | What it shows |
-|---|---|
-| *Waiting*, *Running*, *Ended*, *Connection lost* | A tab a row: what runs in it, its host and directory, what it waits for or how it ended, its progress, and for how long. A click brings the tab up, its window with it |
-| *Hosts* | The hosts that are switched on, connected, under way or failed: the dot and the state in words, and the Connect switch. A click on the row opens the host's Console |
-| the foot | How many kept shells are detached and how many tabs are at rest, and *Open Shellder* |
-
-↑ and ↓ move through the rows, Return opens the one marked, Esc puts the panel away; so does a click anywhere else, and another click on the icon. The panel is as tall as what it lists.
-
-On a Linux panel that reports no click on the icon, *Activity* in the menu bar menu opens the panel at the pointer.
-
 ### The menu bar menu
 
 | Item | What it does |
 |---|---|
-| *Waiting*, then a tab a line | Shown while tabs of the Consoles wait for you: what runs in each, what it waits for and its host, the one that has waited longest first, eight at most. An item brings its tab up, its window with it |
-| *Go to the Next One Waiting* | Brings up the tab that has waited longest |
-| *Open Shellder* | Brings up the Console that had the keyboard focus last, or opens one |
-| *Activity* | Opens the menu bar panel |
+| *Waiting*, *Running*, *Ended*, *Lost* | The tabs of every Console window that have something to say, as the [Activity panel](console-tabs.md#the-activity-panel) lists them, a line each: what runs in it, its host, and the progress of a program that reports it. Eight a section at most. An item brings its tab up, its window with it |
 | one host submenu per host | See below. ● marks a host whose master is up, ◐ a master that is not Shellder's, ○ any other |
 | *Other hosts (n)* | The rest of the hosts, when there are more than fit: hosts that are on or connected come first, six hosts are listed, and the others are folded in here |
-| *Connect All*, *Disconnect All* | Switches every host on, or off |
+| *Open Shellder* | Brings up the Console that had the keyboard focus last, or opens one |
 | *Update to …* | Shown when a newer version is available; opens the Settings window |
 | *Settings* | Opens the Settings window |
 | *Quit Shellder* | Quits the app and closes its masters |
+
+The menu is what was true when it opened: open it again to see a tab's progress move.
 
 ### A host submenu
 

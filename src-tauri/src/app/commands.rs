@@ -302,22 +302,6 @@ pub async fn window_ready(app: AppHandle, window: tauri::Window) -> Result<(), S
     Ok(())
 }
 
-/// The menu bar item's panel says how tall its page is, in points.
-#[tauri::command]
-pub async fn tray_panel_fit(app: AppHandle, height: f64) -> Result<(), String> {
-    let a = app.clone();
-    let _ = app.run_on_main_thread(move || windows::fit_tray_panel(&a, height));
-    Ok(())
-}
-
-/// The menu bar item's panel put away: Esc in it, or a row chosen.
-#[tauri::command]
-pub async fn tray_panel_hide(app: AppHandle) -> Result<(), String> {
-    let a = app.clone();
-    let _ = app.run_on_main_thread(move || windows::hide_tray_panel(&a, true));
-    Ok(())
-}
-
 /// The host the Host Settings window was opened for, for its page to select when
 /// it starts: once, none for a window opened for no host.
 #[tauri::command]
@@ -335,7 +319,6 @@ pub fn settings_page() -> Option<String> {
 #[tauri::command]
 pub async fn open_window(
     app: AppHandle,
-    window: tauri::Window,
     which: String,
     host: Option<String>,
     fresh: Option<bool>,
@@ -350,15 +333,6 @@ pub async fn open_window(
         },
         // The Console that is the app's front door.
         "home" => windows::show_home(&a),
-        // The menu bar item's panel, asked for by a page: under the
-        // middle of that window's top edge.
-        "tray" => {
-            let under = window.outer_position().ok().map(|p| {
-                let w = window.outer_size().map_or(0.0, |s| f64::from(s.width));
-                (f64::from(p.x) + w / 2.0, f64::from(p.y) + 40.0)
-            });
-            windows::toggle_tray_panel(&a, under)
-        }
         "settings" => windows::show_settings(&a, page.as_deref()),
         "files" => {
             if let Some(h) = host {

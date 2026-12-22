@@ -60,7 +60,6 @@
 | **配置卡片** | Configuration card | `ssh -G` 给出的这台主机的最终配置。 | Effective configuration (not named in the manual) |
 | **日志面板** | log panel | 主机设置窗口两栏下方的日志，用 ⌘L 打开和收起。 | log panel |
 | **菜单栏图标** | menu bar icon | Shellder 在菜单栏上的图标；它的“菜单栏菜单”里每台主机有一个“主机子菜单”。 | menu bar item, menu bar icon, tray |
-| **菜单栏面板** | menu bar panel | 点击菜单栏图标后在图标下方打开的小窗口：有话要说的标签页和主机。 | tray panel, sessions window |
 
 ## 设置与提示窗口
 

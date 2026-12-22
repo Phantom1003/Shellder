@@ -292,24 +292,6 @@ ACTIVITY = {
     ],
 }
 
-# The menu bar item's panel: the tabs of every window that have something
-# to say, and the hosts that are switched on.
-TRAY_PANEL = {
-    "name": "tray-panel",
-    "page": "traypanel.html",
-    "label": "tray",
-    "size": (360, 560),
-    "alt": ("The menu bar panel", "菜单栏面板"),
-    "activity": ACTIVITY["activity"],
-    "setup": "await sleep(600);",
-    "parts": [
-        ("section", "$('.tpanel .asect')", "tr", own("section", "The tabs in one state each: waiting, running, ended, connection lost.", "分区", "每种状态一个分区：等待中、运行中、已结束、已断开。")),
-        ("activity row", "$('.tpanel .arow')", "bl", own("activity row", "One tab; a click brings it up in its window.", "活动行", "一个标签页；点一下就在它的窗口里显示出来。")),
-        ("hosts", "$('.tpanel .arow.hrow')", "bl", own("host row", "A host that is switched on: its state and its Connect switch. A click opens its Console.", "主机行", "已打开的主机：状态和连接开关。点一下打开它的控制台。")),
-        ("rest", "$('.tpanel .tfoot .rest')", "tl", own("the rest", "How many shells are detached and how many tabs are at rest.", "其余", "有多少已分离的 shell、多少空闲的标签页。")),
-    ],
-}
-
 SESSIONS = {
     "name": "console-sessions",
     **CONSOLE_PAGE,
@@ -533,4 +515,4 @@ FRONT_CONSOLE = {
     "parts": [],
 }
 
-SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, STATUS, ACTIVITY, TRAY_PANEL, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]
+SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, STATUS, ACTIVITY, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]

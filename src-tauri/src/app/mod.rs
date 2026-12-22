@@ -59,7 +59,7 @@ pub fn run(background: bool, login_item: bool) {
             use tauri_plugin_window_state::StateFlags;
             let mut b = tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE - StateFlags::DECORATIONS)
-                .with_denylist(&[windows::PROMPT, windows::QUICK, windows::TRAY]);
+                .with_denylist(&[windows::PROMPT, windows::QUICK]);
             if crate::core::config::get().state_dir_overridden {
                 b = b.with_filename(crate::core::config::path_str(
                     &crate::core::config::get()
@@ -152,8 +152,6 @@ pub fn run(background: bool, login_item: bool) {
             commands::term_type_password,
             commands::term_resize,
             commands::term_close,
-            commands::tray_panel_fit,
-            commands::tray_panel_hide,
             commands::kept_end,
             commands::term_reset,
             commands::notify,
