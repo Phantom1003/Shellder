@@ -26,6 +26,7 @@
 // where it is dragged by.
 import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, steadyThumb, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, isRunning, failed, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead, pointAnchor } from './shellder.js';
 import * as keys from './keys.js';
+import { keepImeInput } from './imeinput.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
 import { createFilesView, folderPicker, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
@@ -3094,27 +3095,6 @@ function fitTerm(x) {
   const lx = Math.max(0, w - cols * cell.width), ly = Math.max(0, h - rows * cell.height);
   box.style.padding = `${ly / 2}px ${pad + lx / 2}px`;
   if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
-}
-
-/// A full-width sign typed with the macOS Chinese input source (？ ！
-/// （, Shift held) reached the shell on its second press only. WebKit
-/// hands what the input method commits to the terminal's textarea
-/// before it sends the key's own keydown (keyCode 229), so the one
-/// keydown xterm has seen by then is Shift's: its `_keyDownSeen` is up
-/// and `_inputEvent` takes the text for one its keydown already sent,
-/// and drops it (xtermjs/xterm.js#6144); Shift's up only comes after
-/// the sign's own, which cleared the flag, so the second press went
-/// through. A modifier's keydown sends nothing, so the flag goes down
-/// again right after it: the text then comes in through `_inputEvent`,
-/// and the keydown after it, finding the textarea unchanged, sends
-/// nothing more. A private field of xterm's, so guarded: a version
-/// without it is left alone.
-function keepImeInput(term) {
-  const core = term._core;
-  if (!core || !('_keyDownSeen' in core) || !term.textarea) return;
-  // Registered after xterm's own capture listener on the textarea, so
-  // it runs after it.
-  term.textarea.addEventListener('keydown', e => { if (MODIFIER_KEYS.has(e.key) || e.key === 'CapsLock') core._keyDownSeen = false; }, true);
 }
 
 function openTabIn(g, kind, name, command, temporary = false, { restore = true, again = null, select: sel = true, host: h = host, keep = null } = {}) {

@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../ui/vendor/xterm.css">
+<div id="box" style="width:600px;height:300px"></div>
+<pre id="results"></pre>
+<script src="../../ui/vendor/xterm.js"></script>
+<script type="module">
+// The events WebKit sends for text an input method puts in at once, made
+// here in its order (the text, then the key's keydown, 229), given to a
+// terminal, and what the terminal sends to its shell.
+let done = false;
+window.__state = () => JSON.stringify({ done });
+const out = [];
+try {
+  const { keepImeInput } = await import('../../ui/imeinput.js');
+  const rest = ms => new Promise(r => setTimeout(r, ms));
+  async function sent(steps) {
+    const term = new Terminal({ allowProposedApi: true });
+    const box = document.getElementById('box');
+    term.open(box);
+    keepImeInput(term);
+    let got = '';
+    term.onData(d => { got += d; });
+    const ta = term.textarea;
+    const key = (type, k, keyCode) => ta.dispatchEvent(new KeyboardEvent(type, { key: k, keyCode, which: keyCode, bubbles: true, cancelable: true, composed: true }));
+    const text = s => { ta.value += s; ta.dispatchEvent(new InputEvent('input', { data: s, inputType: 'insertText', bubbles: true, composed: true })); };
+    const does = {
+      shift: () => key('keydown', 'Shift', 16),
+      unshift: () => key('keyup', 'Shift', 16),
+      ime: s => { text(s); key('keydown', s, 229); },          // WebKit's order
+      late: s => { key('keydown', s, 229); text(s); },         // the other engines'
+      kd: s => key('keydown', s, 229),
+      text, wait: rest,
+      // iOS: a trailing space is a no-break one until more follows.
+      nbsp: () => { ta.value += '\u00a0'; ta.dispatchEvent(new InputEvent('input', { data: ' ', inputType: 'insertText', bubbles: true, composed: true })); },
+      press: s => { key('keydown', s, 32); ta.dispatchEvent(new KeyboardEvent('keypress', { key: s, keyCode: 32, charCode: 32, which: 32, bubbles: true, cancelable: true })); },
+      del: () => { key('keydown', 'Backspace', 229); ta.value = ta.value.slice(0, -1); ta.dispatchEvent(new InputEvent('input', { data: null, inputType: 'deleteContentBackward', bubbles: true, composed: true })); },
+      comp: s => {
+        const c = (type, data) => ta.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
+        c('compositionstart', ''); c('compositionupdate', s); ta.value += s;
+        ta.dispatchEvent(new InputEvent('input', { data: s, inputType: 'insertFromComposition', isComposing: true, bubbles: true, composed: true }));
+        c('compositionend', s);
+      },
+      // A sign that ends a composition, in the same go.
+      compsign: ([s, sign]) => { does.comp(s); text(sign); },
+      plain: s => key('keydown', s, s.toUpperCase().charCodeAt(0)),
+      up: s => key('keyup', s, 57),
+    };
+    for (const [what, arg] of steps) { await does[what](arg); await rest(15); }
+    await rest(30);
+    term.dispose();
+    box.textContent = '';
+    return got;
+  }
+  const cases = [
+    ['one sign with Shift', [['shift'], ['ime', '（'], ['up', '（'], ['unshift']], '（'],
+    ['9 let go before 0', [['shift'], ['ime', '（'], ['up', '（'], ['ime', '）'], ['up', '）'], ['unshift']], '（）'],
+    ['9 still held when 0 comes', [['shift'], ['ime', '（'], ['ime', '）'], ['up', '（'], ['up', '）'], ['unshift']], '（）'],
+    ['three keys held', [['ime', '，'], ['ime', '。'], ['ime', '、'], ['up', '，'], ['up', '。'], ['up', '、']], '，。、'],
+    ['a sign over a held digit', [['plain', '1'], ['ime', '，'], ['up', '1'], ['up', '，']], '1，'],
+    ['the keydown first, keys held', [['shift'], ['late', '（'], ['late', '）'], ['up', '（'], ['up', '）']], '（）'],
+    ['plain digits held', [['plain', '9'], ['plain', '0'], ['up', '9'], ['up', '0']], '90'],
+    ['iOS: a word, a space, a comma', [['comp', '你'], ['kd', ' '], ['nbsp'], ['up', ' '], ['kd', '，'], ['text', '，'], ['up', '，']], '你 ，'],
+    ['iOS: text at once after its keydown', [['late', '，'], ['late', ' '], ['late', '。']], '， 。'],
+    ['iOS: a space sent at its keypress', [['press', ' '], ['up', 'a'], ['text', ' '], ['up', ' ']], ' '],
+    ['a sign that ends a composition', [['kd', '，'], ['compsign', ['你', '，']], ['up', '，']], '你，'],
+    ['a deletion', [['ime', '，'], ['up', '，'], ['del']], '，\x7f'],
+  ];
+  for (const [name, steps, want] of cases) {
+    const got = await sent(steps);
+    out.push(`${got === want ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(got)}${got === want ? '' : `, not ${JSON.stringify(want)}`}`);
+  }
+} catch (e) { out.push(`FAIL ${e}`); }
+document.getElementById('results').textContent = out.join('\n');
+done = true;
+</script>

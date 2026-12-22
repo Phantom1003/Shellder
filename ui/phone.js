@@ -11,6 +11,7 @@
 // tmux on its host where the settings say so and tmux is there, so that
 // one cut off when the phone put the app away comes back whole.
 
+import { keepImeInput } from './imeinput.js';
 import {
   invoke, listen, startPage, pageReady, watchState, currentState, t, el, clear, icon,
   hostColor, stateLabel, isUp, failed, fmtBytes, fmtDuration, fmtFileDate, clipboardWrite, LOCAL,
@@ -247,6 +248,7 @@ function openTab(host, { keep = undefined, command = null, title = '', dir = nul
   if (ta) {
     asTyped(ta);
     watchKeyboard(x, ta);
+    keepImeInput(x.term);
   }
   // tmux answers a kept shell's program for its terminal; xterm would
   // answer the same question a second time, typed into the shell.

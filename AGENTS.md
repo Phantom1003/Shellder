@@ -798,6 +798,17 @@ domain). A pointer that only moves reaches no page in a window that is
 not the active one, so that a bar comes out under the pointer is not
 checked; CI does not run the script.
 
+`Tests/ime-input.sh` checks that what an input method puts into a
+terminal at once is sent once (`ui/imeinput.js`, the Console's terminals
+and the phone's), on macOS with `swiftc` and `python3`: the page in
+`Tests/ime-input/` gives xterm.js the events as WebKit sends them, in
+the system's WebKit in a window on no screen
+(`Tests/render-bench/webkit.swift`). On macOS the text comes before its
+keydown (（ and ） with 9 still held when 0 comes); on iOS some
+milliseconds after it, a space at the end a no-break one in the textarea
+(， and a space after a Pinyin word). The events are the page's own, no
+input method runs; CI does not run the script.
+
 `Tests/pdf-copy.sh` runs `Tests/pdf-copy/test.mjs` in node (its own
 test runner, no npm): lines set as a page sets them, in columns, and
 what a copy of them gives (`paragraphStarts` and `joined` of
