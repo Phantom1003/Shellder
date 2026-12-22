@@ -40,7 +40,7 @@
 <script type="module">
 try {
   const { webPage } = await import('/ui/preview.js');
-  const box = webPage('<!doctype html><html><body style="margin:0"><a href="https://example.com/report" target="_blank" style="position:absolute;left:20px;top:20px;width:80px;height:30px;background:#fff">out</a><a id="inside" href="#end" style="position:absolute;left:20px;top:60px">in</a><div style="height:3000px;background:#f00"></div><div style="height:3000px;background:#00f"></div><script>document.title = "ran"</' + 'script></body></html>', 'page');
+  const box = webPage('<!doctype html><html><body style="margin:0"><a href="https://example.com/report" target="_blank" style="position:absolute;left:20px;top:20px;width:80px;height:30px;background:#fff">out</a><a id="inside" href="#end" style="position:absolute;left:20px;top:60px">in</a><div style="height:3000px;background:#f00"><span style="position:absolute;left:120px;top:20px">a needle</span></div><div style="height:3000px;background:#00f"><p>another Needle</p></div><script>document.title = "ran" /* needle */</' + 'script></body></html>', 'page');
   const frame = box.querySelector('iframe');
   await new Promise(done => { frame.addEventListener('load', done); document.querySelector('.preview .body').append(box); });
   const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -72,6 +72,23 @@ try {
   strip.scrollTop = 0;
   await sleep(100);
   check('the thumb of an area under the title strip starts under the strip', thumb && thumb.top >= bar.bottom, thumb ? `its top at ${thumb.top}, the strip's bottom at ${bar.bottom}` : 'no thumb');
+
+  // The web page's search (⌘F): in the frame's document, its script's text left out, the matches marked there.
+  const finder = await box.finder(() => {});
+  const found = finder && await finder.find('needle') && finder.at.length;
+  check('a web page is searched', found === 2, finder ? `${found} matches` : 'no search');
+  if (finder && found) {
+    const marks = frame.contentWindow.CSS.highlights;
+    finder.mark(finder.nearest(), false);
+    check('the matches in sight are marked in the page', marks.get('preview-found').size === 1 && marks.get('preview-found-now').size === 1, `${marks.get('preview-found').size} marked, ${marks.get('preview-found-now').size} reached`);
+    finder.mark(1, true);
+    const y = frame.contentWindow.scrollY;
+    check('a match reached far down is scrolled to', y > 2500 && y < 3100, `scrolled to ${y}`);
+    finder.dispose();
+    check('a search let go marks nothing', marks.get('preview-found').size === 0 && marks.get('preview-found-now').size === 0, `${marks.get('preview-found').size} still marked`);
+    frame.contentWindow.scrollTo(0, 0);
+    await sleep(2200);
+  }
 
   check("a web page's link into itself is left as it is", frame.contentDocument.getElementById('inside').getAttribute('href') === '#end', frame.contentDocument.getElementById('inside').getAttribute('href'));
   window.__state = JSON.stringify({ checks, clicks: [

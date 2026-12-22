@@ -431,7 +431,9 @@ at the next start every one is under *Detached*.
   session, raw over the IPC, up to a limit per kind; a tab on screen
   follows its file through `files_stamp`, inode, size and time, and
   draws a change into a box laid over the old one unseen until it is
-  at the reader's place; ⌘F searches a text, a Markdown page or a PDF,
+  at the reader's place; ⌘F searches a text, a Markdown page, a web
+  page (in its frame's document, marked with that document's own
+  highlights, its scrolls told by `webPage`'s watch) or a PDF,
   every match kept as a number, its place in the text, and the ones
   in view marked with the CSS Highlight API, ranges that leave the
   content as it is; a PDF's are found in pdf.js's text of every page and
@@ -783,7 +785,9 @@ frame's) and tells from the colour in the area's middle, in a picture
 of the view, whether it scrolled; the page itself checks what no drag
 shows: that the thumb under the strip starts under it, and that the web
 page runs no script, has no bar of its own, shows no thumb at rest,
-shows it once it scrolls and loses it again; before the drags it clicks
+shows it once it scrolls and loses it again, and that a search of it
+finds its text and not its script's, marks it in the frame and
+scrolls to a match; before the drags it clicks
 the web page's link to the web, twice, and the page has to have asked
 the app to open it each time. Once with the system's
 bars shown always and once shown only while scrolling, the setting

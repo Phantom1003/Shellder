@@ -266,7 +266,7 @@ The preview header holds the file's path, then its size (with the page for a PDF
 | Button | Shown for | What it does |
 |---|---|---|
 | *Back to where the link was (⌘←)* | a PDF, after a link into it | Returns to where the link was followed. |
-| *Find in the file (⌘F)* | text, Markdown, PDF | Opens the [find strip](#the-find-strip). |
+| *Find in the file (⌘F)* | text, Markdown, web page, PDF | Opens the [find strip](#the-find-strip). |
 | *Wrap long lines* | text | Wraps lines longer than the tab is wide. |
 | *Colour the syntax* | text whose language is known | Turns the syntax colours off and on. The choice is kept. |
 | *The file as written, instead of the page it makes* | Markdown, web page | Switches to the source view and back. |
@@ -302,7 +302,7 @@ A PDF's pages are one under the other, or, in the two-page view, two by two side
 - a capital in the text makes the search mind the case;
 - Esc closes the strip.
 
-A web page is searched in its source view. A picture, a video and a recording have no find strip. The find strip of a terminal works the same way, see [Inside a terminal](console-terminals.md).
+A web page is searched as it is shown, its source view as written. A picture, a video and a recording have no find strip. The find strip of a terminal works the same way, see [Inside a terminal](console-terminals.md).
 
 ### Size limits
 

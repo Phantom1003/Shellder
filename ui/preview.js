@@ -69,7 +69,11 @@ const asText = bytes => new TextDecoder('utf-8').decode(bytes);
 /// document, since a rule of the window's page on the iframe element
 /// leaves the frame with no bar but is not one the page's rules lose
 /// to; the boxes that scroll inside the page keep the system's bars.
-const FRAME_BARS = '<style>html::-webkit-scrollbar,body::-webkit-scrollbar{width:0!important;height:0!important}</style>';
+///
+/// The marks of a search (`domFinder`) are the frame document's own
+/// highlights, painted by the rules put in with the bars'.
+const FRAME_BARS = '<style>html::-webkit-scrollbar,body::-webkit-scrollbar{width:0!important;height:0!important}'
+  + '::highlight(preview-found){background-color:rgba(255,204,0,.4)}::highlight(preview-found-now){background-color:rgba(255,149,0,.75)}</style>';
 export function framedPage(html) {
   const doctype = /^(?:\s|<!--[\s\S]*?-->|<\?[^>]*>)*<!doctype[^>]*>/i.exec(html);
   const at = doctype ? doctype[0].length : 0;
@@ -164,12 +168,19 @@ export function webPage(html, title) {
     } catch { /* as above */ }
   };
   let left = 0, top = 0, moved = -Infinity;
+  // A search's: told when the page moved or was laid out anew, which no
+  // listener of this page's on the frame's document hears.
+  let moves = null, wide = 0, high = 0;
   const watch = () => {
     if (!frame.isConnected) return;
     let wait = 500;
     if (frame.getClientRects().length) {
       taken();
       const a = area();
+      if (moves && a && (a.scrollTop !== top || a.scrollLeft !== left || a.clientWidth !== wide || a.clientHeight !== high)) {
+        wide = a.clientWidth; high = a.clientHeight;
+        moves();
+      }
       right.classList.toggle('hidden', !(a && a.scrollHeight > a.clientHeight + 1));
       bottom.classList.toggle('hidden', !(a && a.scrollWidth > a.clientWidth + 1));
       const now = performance.now();
@@ -179,8 +190,24 @@ export function webPage(html, title) {
     }
     if (wait) setTimeout(watch, wait); else requestAnimationFrame(watch);
   };
-  frame.addEventListener('load', () => { armAll(); watch(); }, { once: true });
-  return el('div.webframe', frame, bottom, right);
+  const loaded = new Promise(done => frame.addEventListener('load', () => { armAll(); watch(); done(); }, { once: true }));
+  const box = el('div.webframe', frame, bottom, right);
+  /// The page's search, once it is loaded (`domFinder` in the frame's
+  /// document); null for a page the frame went away to.
+  box.finder = async changed => {
+    await loaded;
+    const doc = frame.contentDocument, win = frame.contentWindow, a = area();
+    if (!doc || !doc.body || !a) return null;
+    // The document's own scrolling box is the frame's whole view, where
+    // its rectangle is the document's, which moves as it scrolls.
+    const view = a !== (doc.scrollingElement || doc.documentElement) ? () => a.getBoundingClientRect() : () => ({ top: 0, bottom: a.clientHeight, left: 0, right: a.clientWidth });
+    const f = domFinder(doc.body, a, changed, { win, view });
+    moves = f.moved;
+    const dispose = f.dispose;
+    f.dispose = () => { moves = null; dispose(); };
+    return f;
+  };
+  return box;
 }
 
 // MARK: syntax
@@ -427,11 +454,31 @@ const MARK_MAX = 2000;
 const HL = typeof Highlight === 'function' && typeof CSS !== 'undefined' && CSS.highlights ? { all: new Highlight(), now: new Highlight() } : null;
 if (HL) { HL.now.priority = 1; CSS.highlights.set('preview-found', HL.all); CSS.highlights.set('preview-found-now', HL.now); }
 
-/// One preview's ranges among them.
-function marker() {
+/// The two highlights of a web page's frame, made the first time it is
+/// searched; null where its WebKit has no such API.
+function frameHighlights(win) {
+  if (win === window) return HL;
+  try {
+    if (typeof win.Highlight !== 'function' || !win.CSS || !win.CSS.highlights) return null;
+    let hl = win.CSS.highlights.get('preview-found') && { all: win.CSS.highlights.get('preview-found'), now: win.CSS.highlights.get('preview-found-now') };
+    if (!hl) {
+      hl = { all: new win.Highlight(), now: new win.Highlight() };
+      hl.now.priority = 1;
+      win.CSS.highlights.set('preview-found', hl.all);
+      win.CSS.highlights.set('preview-found-now', hl.now);
+    }
+    return hl;
+  } catch { return null; }
+}
+
+/// One preview's ranges among the highlights of `win` (the window's own,
+/// or a web page's frame's).
+function marker(win = window) {
+  const HL = frameHighlights(win);
   const all = new Set();
   let now = null;
   const self = {
+    shown: !!HL,
     add(r) { all.add(r); if (HL) HL.all.add(r); },
     drop(r) { all.delete(r); if (HL) HL.all.delete(r); },
     now(r) { if (now && HL) HL.now.delete(now); now = r || null; if (now && HL) HL.now.add(now); },
@@ -483,7 +530,9 @@ function rectsAreZoomed() {
 }
 
 // What a match does not run across: a line, a paragraph, a cell.
-const FIND_BLOCKS = 'span.line, p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary, div';
+const FIND_BLOCKS = 'span.line, p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary, div, section, article, header, footer, nav, aside, main, dt, dd, caption, figcaption, button, label';
+// What has text that is not shown as such (a web page's).
+const FIND_SKIP = 'script, style, noscript, template, textarea, select';
 
 /// The search of a text drawn as elements (the lines of a text, a
 /// Markdown page): the text nodes under `root` read as one string, a
@@ -496,8 +545,14 @@ const FIND_BLOCKS = 'span.line, p, li, h1, h2, h3, h4, h5, h6, td, th, pre, bloc
 /// all it has). `box` is what scrolls: the matches in view are the
 /// ones marked, looked for again as it scrolls and as the text is laid
 /// out anew (a zoom, the lines wrapped).
-function domFinder(root, box, changed) {
-  const marks = marker();
+///
+/// A web page's search is the same in its frame's document: `win` is
+/// that frame's window, whose highlights mark the matches, and `view`
+/// the part of it in sight. The frame's scrolls and resizes are not
+/// heard here: its page tells them (`moved`).
+function domFinder(root, box, changed, { win = window, view = () => box.getBoundingClientRect() } = {}) {
+  const doc = root.ownerDocument;
+  const marks = marker(win);
   let index = null;
   let stale = false;   // the content is not what was read any more
   let length = 0;      // a match's: the text looked for
@@ -515,16 +570,18 @@ function domFinder(root, box, changed) {
   watch.observe(root, { childList: true, subtree: true, characterData: true });
   const read = () => {
     const nodes = [], starts = [], parts = [];
-    let len = 0, parent = null, block = null;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let len = 0, parent = null, block = null, skip = false;
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n; (n = walker.nextNode());) {
       if (!n.data) continue;
       if (n.parentNode !== parent) {
+        skip = !!n.parentNode.closest(FIND_SKIP);
+        if (skip) { parent = n.parentNode; continue; }
         const b = n.parentNode.closest(FIND_BLOCKS);
         if (parent && b !== block) { parts.push('\n'); len++; }
         block = b;
         parent = n.parentNode;
-      }
+      } else if (skip) continue;
       nodes.push(n);
       starts.push(len);
       parts.push(n.data);
@@ -536,7 +593,7 @@ function domFinder(root, box, changed) {
     const { nodes, starts } = index;
     const pos = self.at[i], end = pos + length;
     const a = lastAt(starts, pos), b = lastAt(starts, end - 1);
-    const r = document.createRange();
+    const r = doc.createRange();
     r.setStart(nodes[a], pos - starts[a]);
     r.setEnd(nodes[b], end - starts[b]);
     return r;
@@ -557,8 +614,8 @@ function domFinder(root, box, changed) {
     frame = 0;
     marks.reset();
     const n = self.at.length;
-    if (!HL || !index || !n || !box.clientHeight) return;
-    const b = box.getBoundingClientRect();
+    if (!marks.shown || !index || !n || !box.clientHeight) return;
+    const b = view();
     let from = firstThat(n, i => rectOf(i).bottom > b.top - 300);
     let to = firstThat(n, i => rectOf(i).top > b.bottom + 300);
     if (to - from > MARK_MAX) {
@@ -589,7 +646,7 @@ function domFinder(root, box, changed) {
   };
   /// The first match at the tab's top or below it.
   self.nearest = () => {
-    const top = box.getBoundingClientRect().top;
+    const top = view().top;
     const i = firstThat(self.at.length, k => rectOf(k).bottom > top);
     return i < self.at.length ? i : 0;
   };
@@ -605,12 +662,13 @@ function domFinder(root, box, changed) {
       for (let d = r.startContainer.parentElement.closest('details:not([open])'); d; d = d.parentElement.closest('details:not([open])')) d.open = true;
       const q = r.getClientRects()[0] || r.getBoundingClientRect();
       const z = rectsAreZoomed() ? 1 : parseFloat(root.style.zoom) || 1;
-      const at = { top: q.top * z, bottom: q.bottom * z, left: q.left * z, right: q.right * z }, b = box.getBoundingClientRect();
+      const at = { top: q.top * z, bottom: q.bottom * z, left: q.left * z, right: q.right * z }, b = view();
       if (at.top < b.top + 48 || at.bottom > b.bottom - 24) box.scrollTop += at.top - b.top - box.clientHeight / 3;
       if (at.left < b.left + 80 || at.right > b.right - 32) box.scrollLeft += at.left - b.left - box.clientWidth / 3;
     }
     remark();
   };
+  self.moved = later;
   self.clear = () => { asked = false; clearTimeout(timer); cancelAnimationFrame(frame); frame = 0; marks.clear(); self.at = []; reached = -1; };
   self.dispose = () => { self.clear(); watch.disconnect(); sizer.disconnect(); box.removeEventListener('scroll', later); index = null; };
   return self;
@@ -797,10 +855,10 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
   /// the next match (⇧↩ and ↩), Esc closes it. Every match is marked,
   /// the one reached brighter; a capital in the text makes the search
   /// mind the case. What searches is the content's own `finder`: a
-  /// text's and a Markdown page's elements, a PDF's pages (all of them,
-  /// drawn or not). A picture, a recording and a web page in its frame,
-  /// which nothing here can look into, have none, and no strip; a web
-  /// page is searched as written, with the header's button for that.
+  /// text's, a Markdown page's and a web page's elements (the last in
+  /// its frame's document, once it is loaded), a PDF's pages (all of
+  /// them, drawn or not). A picture and a recording have none, and no
+  /// strip.
   let finder = null;
   let strip = null;      // the strip up: its box, field and count
   let reached = -1;      // the match reached, among the finder's
@@ -1071,7 +1129,12 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
           // In a frame that runs nothing of the file (`webPage`); a
           // link to a place in the page goes there (`framedPage`).
           sourceButton.classList.remove('hidden');
-          append(body, [cut, webPage(asText(bytes), name)]);
+          const page = webPage(asText(bytes), name);
+          append(body, [cut, page]);
+          page.finder(() => search(false)).then(f => {
+            // Another content may be on screen by the time it is loaded.
+            if (f && page.isConnected && !finder) setFinder(f); else if (f) f.dispose();
+          });
           break;
         }
         case 'image': {
