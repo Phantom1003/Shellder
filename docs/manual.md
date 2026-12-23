@@ -931,7 +931,7 @@ every Console window. What follows are the defaults on macOS.
 | ⌘⇧↩ | the group alone, as large as the window, and back |
 | ⌘↩, ⌃⌘F | the window full screen, and back (with a password offered in the tab, ⌘↩ types it instead) |
 | ⌘C, ⌘V, ⌘A, ⌘K | copies a selection (the interrupt without one), pastes, selects all, clears the terminal |
-| ⌘F | finds in the terminal, or in the file a preview tab shows (a text, a Markdown page, a PDF): ↩ and ⇧↩ the next and the previous match, Esc back to the terminal or the file |
+| ⌘F | finds in the terminal, or in the file a preview tab shows (a text, a Markdown page, a web page, a PDF): ↩ and ⇧↩ the next and the previous match, Esc back to the terminal or the file |
 | ⌘↑, ⌘↓ | the terminal scrolled to the previous, the next prompt (the shell integration marks them) |
 | ⌘⇧A | selects the last command's output (the shell integration tells where it is) |
 | ⌘+, ⌘−, ⌘0, ⌘ and the wheel | the letters bigger, smaller, back to 13 points |

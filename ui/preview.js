@@ -109,6 +109,15 @@ export function framedPage(html) {
 /// drawn here: a page cannot write a link that reads as one of these.
 /// A link taken is named anew, so that a second click is one too. The
 /// address it had is its tooltip.
+///
+/// Nor is a key heard once a click has put the keyboard in the frame,
+/// where every key of the window's would be lost, ⌘F first. So the
+/// keyboard is taken back to the box the page is in (`takeBack`), unless
+/// a field or a control of the page has it, and what the frame did with
+/// it is done here: the scrolling keys, ⌘A and a copy of what is
+/// selected in the page (`heldKeys`). `framepress` on that box says that
+/// the page was clicked, which no mouse event does. A phone's page is
+/// left the focus: a touch selects there.
 export function webPage(html, title) {
   const frame = el('iframe.webpage', { title });
   frame.setAttribute('sandbox', 'allow-same-origin');
@@ -167,6 +176,65 @@ export function webPage(html, title) {
       invoke('open_url', { url: link.url }).catch(() => {});
     } catch { /* as above */ }
   };
+  const holder = () => box.closest('[tabindex]');
+  const takeBack = () => {
+    if (document.activeElement !== frame || document.body.classList.contains('phone')) return;
+    try {
+      const at = frame.contentDocument.activeElement;
+      if (at && at.closest('input, textarea, select, button, summary, a[href], area[href], audio, video, [contenteditable]')) return;
+    } catch { /* a page the frame went away to */ }
+    const to = holder();
+    if (!to) return;
+    to.focus({ preventScroll: true });
+    to.dispatchEvent(new CustomEvent('framepress', { bubbles: true }));
+  };
+  const heldKeys = () => {
+    const to = holder();
+    if (!to) return;
+    // The box outlives this page when another is read into it.
+    const mine = e => e.target === to && frame.isConnected;
+    to.addEventListener('keydown', e => {
+      if (!mine(e) || e.altKey || e.defaultPrevented) return;
+      const mod = e.metaKey || e.ctrlKey, a = area();
+      if (!a) return;
+      const by = (x, y, behavior = 'auto') => a.scrollBy({ left: x, top: y, behavior });
+      const paged = dir => by(0, dir * Math.max(a.clientHeight * 0.875, a.clientHeight - 40), e.repeat ? 'auto' : 'smooth');
+      const end = dir => by(0, dir * a.scrollHeight);
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'a') {
+        const doc = frame.contentDocument;
+        doc.getSelection().selectAllChildren(doc.body);
+      } else if (e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) end(e.key === 'ArrowUp' ? -1 : 1);
+      else if (mod) return;
+      else if (e.key === ' ') paged(e.shiftKey ? -1 : 1);
+      else if (e.shiftKey) return;
+      else if (e.key === 'ArrowUp') by(0, -40);
+      else if (e.key === 'ArrowDown') by(0, 40);
+      else if (e.key === 'ArrowLeft') by(-40, 0);
+      else if (e.key === 'ArrowRight') by(40, 0);
+      else if (e.key === 'PageUp') paged(-1);
+      else if (e.key === 'PageDown') paged(1);
+      else if (e.key === 'Home') end(-1);
+      else if (e.key === 'End') end(1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    // The system's Copy, the menu's and the key's: what is selected in
+    // the page, with its elements.
+    to.addEventListener('copy', e => {
+      if (!frame.isConnected || !document.getSelection().isCollapsed) return;
+      try {
+        const doc = frame.contentDocument, sel = doc.getSelection();
+        if (!sel || sel.isCollapsed) return;
+        const part = document.implementation.createHTMLDocument('').createElement('div');
+        for (let i = 0; i < sel.rangeCount; i++) part.append(sel.getRangeAt(i).cloneContents());
+        for (const x of part.querySelectorAll('script, style')) x.remove();
+        e.clipboardData.setData('text/plain', sel.toString());
+        e.clipboardData.setData('text/html', part.innerHTML);
+        e.preventDefault();
+      } catch { /* as above */ }
+    });
+  };
   let left = 0, top = 0, moved = -Infinity;
   // A search's: told when the page moved or was laid out anew, which no
   // listener of this page's on the frame's document hears.
@@ -176,6 +244,7 @@ export function webPage(html, title) {
     let wait = 500;
     if (frame.getClientRects().length) {
       taken();
+      takeBack();
       const a = area();
       if (moves && a && (a.scrollTop !== top || a.scrollLeft !== left || a.clientWidth !== wide || a.clientHeight !== high)) {
         wide = a.clientWidth; high = a.clientHeight;
@@ -190,7 +259,7 @@ export function webPage(html, title) {
     }
     if (wait) setTimeout(watch, wait); else requestAnimationFrame(watch);
   };
-  const loaded = new Promise(done => frame.addEventListener('load', () => { armAll(); watch(); done(); }, { once: true }));
+  const loaded = new Promise(done => frame.addEventListener('load', () => { armAll(); heldKeys(); watch(); done(); }, { once: true }));
   const box = el('div.webframe', frame, bottom, right);
   /// The page's search, once it is loaded (`domFinder` in the frame's
   /// document); null for a page the frame went away to.

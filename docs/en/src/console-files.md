@@ -135,7 +135,7 @@ A PDF's pages are one under the other, or, in the two-page view, two by two side
 
 ### The find strip
 
-⌘F, or the magnifier on the preview header, opens the find strip in a text, a Markdown page or a PDF (all its pages):
+⌘F, or the magnifier on the preview header, opens the find strip in a text, a Markdown page, a web page or a PDF (all its pages):
 
 - every match is marked, the one reached brighter, and the strip shows the count;
 - ↩ goes to the next match and ⇧↩ to the previous one, as the strip's arrows do;

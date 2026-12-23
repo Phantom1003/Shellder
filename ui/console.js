@@ -2945,6 +2945,8 @@ function newGroup(theme = null, previews = null) {
   // not drawn again here: the click that follows wants the element it
   // started on.
   g.el = el('div.group', { onmousedown: () => setFocused(g) }, g.row, g.body);
+  // A click in a web page's preview, whose frame keeps the mouse to itself.
+  g.el.addEventListener('framepress', () => setFocused(g));
   applyGroupTheme(g);
   takesTabs(g);
   // Not while the group is hidden behind a zoomed one: fitted to no

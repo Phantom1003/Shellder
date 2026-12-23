@@ -60,7 +60,7 @@ The Tasks panel and the Activity list are described in [Tasks, tabs and groups](
 | Key | Does |
 | --- | --- |
 | ⌘C, ⌘V, ⌘A, ⌘K | copies a selection (the interrupt without one), pastes, selects all, clears the terminal |
-| ⌘F | the find strip: finds in the terminal, or in the file a preview tab shows (a text, a Markdown page, a PDF). ↩ and ⇧↩ go to the next and the previous match, Esc back to the terminal or the file |
+| ⌘F | the find strip: finds in the terminal, or in the file a preview tab shows (a text, a Markdown page, a web page, a PDF). ↩ and ⇧↩ go to the next and the previous match, Esc back to the terminal or the file |
 | ⌘↑, ⌘↓ | the terminal scrolled to the previous, the next prompt mark (the shell integration sets them) |
 | ⌘⇧A | selects the last command's output (the shell integration tells where it is) |
 | ⌘+, ⌘−, ⌘0, ⌘ and the wheel | the letters bigger, smaller, back to 13 points |

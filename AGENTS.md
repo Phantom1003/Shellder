@@ -792,6 +792,17 @@ domain). A pointer that only moves reaches no page in a window that is
 not the active one, so that a bar comes out under the pointer is not
 checked; CI does not run the script.
 
+`Tests/web-page-keys.sh` clicks in a web page's preview and types, on
+macOS with `swiftc` and `python3`, in the system's WebKit in a window on
+no screen: of a key pressed while the frame has the keyboard this page
+hears nothing, so `webPage` takes the keyboard back to the preview's box
+within a tenth of a second (`takeBack`; not from a field or a control
+of the page, nor on a phone) and does there what the frame did with it
+(`heldKeys`: the scrolling keys, ⌘A, a copy of the page's selection),
+and a `framepress` event on the box gives the Console's group the
+keyboard as a mousedown does elsewhere. The script puts the clipboard
+back as it was; CI does not run it.
+
 `Tests/ime-input.sh` checks that what an input method puts into a
 terminal at once is sent once (`ui/imeinput.js`, the Console's terminals
 and the phone's), on macOS with `swiftc` and `python3`: the page in

@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- The keyboard after a click in a web page's preview, for keys.swift,
+     which clicks and types at the web view itself and reads `__saw`
+     and `__look()` between. The page is preview.js's `createPreview`
+     over a stand-in for the app. -->
+<html class="mac">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/ui/app.css">
+<style>html, body { margin: 0; height: 100%; } #box { position: absolute; inset: 0; }</style>
+<script>
+  const file = '<!doctype html><html><body style="margin:0;font:20px sans-serif"><p id="words" style="position:absolute;left:20px;top:20px;margin:0">needle <b>bold</b></p>'
+    + '<input id="field" style="position:absolute;left:20px;top:80px;width:200px;height:30px"><div id="stop" tabindex="-1" style="position:absolute;left:20px;top:140px;width:200px;height:30px">a place</div><div style="height:6000px"></div></body></html>';
+  window.__TAURI__ = { core: { invoke: async cmd => cmd === 'files_read' ? new TextEncoder().encode(file).buffer : cmd === 'files_stamp' ? { stamp: '1', size: file.length } : null },
+    event: { listen: async () => () => {} } };
+  window.__state = '';
+  window.__saw = { keys: [], presses: 0, copied: null };
+</script>
+</head>
+<body class="console">
+<div class="termbox preview" id="box"></div>
+<script type="module">
+try {
+  const { createPreview } = await import('/ui/preview.js');
+  const box = document.getElementById('box');
+  const preview = createPreview(box, { source: { kind: 'local' }, path: '/tmp/a.html', name: 'a.html', size: file.length });
+  box.addEventListener('framepress', () => { window.__saw.presses++; });
+  document.addEventListener('keydown', e => {
+    window.__saw.keys.push(e.key);
+    if (e.metaKey && e.key === 'f') { e.preventDefault(); preview.find(); }
+  });
+  const until = async what => { for (let i = 0; i < 100; i++) { const v = what(); if (v) return v; await new Promise(done => setTimeout(done, 50)); } throw new Error('the preview did not come up'); };
+  const frame = await until(() => box.querySelector('iframe'));
+  const doc = await until(() => frame.contentDocument && frame.contentDocument.getElementById('words') && frame.contentDocument);
+  await new Promise(done => setTimeout(done, 400));
+  const r = frame.getBoundingClientRect();
+  window.__look = () => JSON.stringify({ ...window.__saw, top: Math.round(frame.contentWindow.scrollY), find: !!box.querySelector('.search input') && document.activeElement === box.querySelector('.search input'),
+    field: doc.getElementById('field').value, chosen: String(doc.getSelection()), inFrame: document.activeElement === frame });
+  window.__reset = () => { frame.contentWindow.scrollTo(0, 0); window.__saw.keys = []; window.__saw.presses = 0; };
+  window.__state = JSON.stringify({ x: r.left, y: r.top });
+} catch (e) { window.__state = JSON.stringify({ error: String(e && e.stack || e) }); }
+</script>
+</body>
+</html>
