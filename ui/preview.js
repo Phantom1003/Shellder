@@ -5,6 +5,7 @@
 // piece of music in the system's player; anything else is named for what
 // it is. The bytes come the way a listing does, through the host's master
 // or its session (`files_read`), up to a limit per kind of file.
+import { createTrail } from './trail.js';
 import { invoke, t, el, clear, append, icon, fmtBytes, realDpr, menuAt, clipboardWrite, barEdge, barMoved } from './shellder.js';
 import { copied } from './pdfcopy.js';
 
@@ -118,7 +119,12 @@ export function framedPage(html) {
 /// selected in the page (`heldKeys`). `framepress` on that box says that
 /// the page was clicked, which no mouse event does. A phone's page is
 /// left the focus: a touch selects there.
-export function webPage(html, title) {
+///
+/// A link into the page is followed by the frame itself, and is known by
+/// the fragment its address then has, which is taken off again, so that
+/// the same link followed once more is seen too. `jumped` is told, with
+/// where the page was; `box.place` and `box.goTo` read and set that.
+export function webPage(html, title, jumped = () => {}) {
   const frame = el('iframe.webpage', { title });
   frame.setAttribute('sandbox', 'allow-same-origin');
   frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -150,7 +156,7 @@ export function webPage(html, title) {
     }, { passive: true });
   }
   const links = new Map(), tag = `shellder-${crypto.randomUUID()}`;
-  let named = 0;
+  let named = 0, address = 'about:srcdoc';
   const arm = (a, url) => {
     const name = `${tag}-${named++}`;
     links.set(name, { a, url });
@@ -169,8 +175,14 @@ export function webPage(html, title) {
   };
   const taken = () => {
     try {
-      const name = frame.contentWindow.location.hash.slice(1), link = links.get(name);
-      if (!link) return;
+      const win = frame.contentWindow, href = win.location.href;
+      if (href === address) return;
+      address = href;
+      if (!href.includes('#')) return;
+      const name = win.location.hash.slice(1), link = links.get(name);
+      win.history.replaceState(null, '', href.slice(0, href.indexOf('#')));
+      address = win.location.href;
+      if (!link) { if (!name.startsWith(tag)) jumped({ left, top }); return; }
       links.delete(name);
       arm(link.a, link.url);
       invoke('open_url', { url: link.url }).catch(() => {});
@@ -261,6 +273,8 @@ export function webPage(html, title) {
   };
   const loaded = new Promise(done => frame.addEventListener('load', () => { armAll(); heldKeys(); watch(); done(); }, { once: true }));
   const box = el('div.webframe', frame, bottom, right);
+  box.place = () => { const a = area(); return a ? { left: a.scrollLeft, top: a.scrollTop } : { left: 0, top: 0 }; };
+  box.goTo = at => { const a = area(); if (a) a.scrollTo({ ...at, behavior: 'instant' }); };
   /// The page's search, once it is loaded (`domFinder` in the frame's
   /// document); null for a page the frame went away to.
   box.finder = async changed => {
@@ -840,13 +854,16 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
   const zoomOut = button(t('Smaller (⌘−, ⌘ and the wheel)'), 'zoomout', () => zoomBy(1 / ZOOM_STEP));
   const zoomIn = button(t('Bigger (⌘+, ⌘ and the wheel)'), 'zoomin', () => zoomBy(ZOOM_STEP));
   const percent = el('button.percent.hidden', { title: t('The size now; click for the file\'s own size'), onclick: () => setZoom('scale', 1) }, '100%');
-  // Where a PDF was before each link into it was followed.
-  let history = [];
-  const backButton = button(t('Back to where the link was (⌘←)'), 'arrowleft', () => goBack());
+  // Where a PDF or a web page was when each link into it was followed,
+  // and `web`, the web page shown (`webPage`), whose place is its own.
+  const trail = createTrail();
+  let web = null;
+  const backButton = button(t('Back to where the link was (⌘←)'), 'arrowleft', () => go(-1));
+  const forwardButton = button(t('Forward again (⌘→)'), 'arrowright', () => go(1));
   const findButton = button(t('Find in the file (⌘F)'), 'search', () => openFind());
   // A right click on the path copies it, as the tab's menu does.
   const pathMenu = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [{ title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(path).catch(() => {}) }]); };
-  const head = el('div.top', icon('doc'), el('span.path.selectable', { title: path, oncontextmenu: pathMenu }, path), el('div.spacer'), status, backButton, findButton, wrapButton, colourButton, sourceButton,
+  const head = el('div.top', icon('doc'), el('span.path.selectable', { title: path, oncontextmenu: pathMenu }, path), el('div.spacer'), status, backButton, forwardButton, findButton, wrapButton, colourButton, sourceButton,
     fitWidth, fitHeight, twoPages, zoomOut, percent, zoomIn,
     el('button', { title: t('Read it again'), onclick: () => load() }, icon('refresh')),
     onDownload ? el('button', { title: t('Download to a folder on this machine…'), onclick: () => onDownload() }, icon('download')) : null);
@@ -856,11 +873,27 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
   let release = null;    // what the content holds: a PDF document, a blob URL
   let got = null;        // the bytes on screen, what they are, whether they were cut
 
-  const letGo = () => { setFinder(null); if (release) release(); release = null; relayout = null; history = []; backButton.classList.add('hidden'); };
-  function goBack() {
-    const at = history.pop();
-    if (at) body.scrollTo(at);
-    backButton.classList.toggle('hidden', !history.length);
+  const letGo = () => { setFinder(null); if (release) release(); release = null; relayout = null; web = null; trail.clear(); showTrail(); };
+  function showTrail() {
+    backButton.classList.toggle('hidden', !trail.can(-1));
+    forwardButton.classList.toggle('hidden', !trail.can(1));
+  }
+  const placeNow = () => web ? web.place() : { top: body.scrollTop, left: body.scrollLeft };
+  /// A link into the content is followed from `from`.
+  function followed(from) {
+    if (trail.can(-1) || trail.can(1)) trail.here(from); else { trail.clear(); trail.visit(from); }
+    trail.visit({});   // where the link led: read when it is left
+    showTrail();
+  }
+  /// Back (-1) to where a link was followed, or forward (1) again; false
+  /// with nowhere to go.
+  function go(step) {
+    if (!trail.can(step)) return false;
+    trail.here(placeNow());
+    const at = trail.go(step);
+    if (web) web.goTo(at); else body.scrollTo(at);
+    showTrail();
+    return true;
   }
   const message = (text, isError) => { clear(body).append(el('div.message', icon(isError ? 'warning' : 'info', isError ? 'orange' : ''), el('span.selectable', text))); };
   const tooBig = limit => message(t('{name} is {size}, more than the {limit} a preview can show.', { name, size: fmtBytes(size), limit: fmtBytes(limit) }), true);
@@ -911,7 +944,8 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
 
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape' && strip && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); closeFind(); return; }
-    if (e.key === 'ArrowLeft' && (e.metaKey || e.altKey) && !e.shiftKey && !e.ctrlKey && history.length) { e.preventDefault(); goBack(); return; }
+    if (e.key === 'ArrowLeft' && (e.metaKey || e.altKey) && !e.shiftKey && !e.ctrlKey && go(-1)) { e.preventDefault(); return; }
+    if (e.key === 'ArrowRight' && (e.metaKey || e.altKey) && !e.shiftKey && !e.ctrlKey && go(1)) { e.preventDefault(); return; }
     if (!(e.metaKey || e.ctrlKey) || percent.classList.contains('hidden')) return;
     if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomBy(ZOOM_STEP); }
     else if (e.key === '-') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); }
@@ -1198,7 +1232,8 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
           // In a frame that runs nothing of the file (`webPage`); a
           // link to a place in the page goes there (`framedPage`).
           sourceButton.classList.remove('hidden');
-          const page = webPage(asText(bytes), name);
+          const page = webPage(asText(bytes), name, from => { if (web === page) followed(from); });
+          web = page;
           append(body, [cut, page]);
           page.finder(() => search(false)).then(f => {
             // Another content may be on screen by the time it is loaded.
@@ -1525,7 +1560,7 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
       try { found = await p.page.getAnnotations({ intent: 'display' }); } catch { return; }
       const made = await Promise.all(found.filter(a => a.subtype === 'Link').map(async a => {
         if (a.url && linkOk(a.url)) return { a, title: a.url, go: () => invoke('open_url', { url: a.url }).catch(() => {}) };
-        if (a.action === 'GoBack') return { a, title: backButton.title, go: goBack };
+        if (a.action === 'GoBack') return { a, title: backButton.title, go: () => go(-1) };
         const at = a.dest ? await target(a.dest) : named(a.action, p);
         if (!at) return null;
         const label = await labelOf(at.p.index);
@@ -1582,8 +1617,7 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
       const [vx, vy] = vp.convertToViewportPoint(x ?? vp.viewBox[0], y ?? vp.viewBox[3]);
       const scale = widthOf(p) / p.w;
       const b = body.getBoundingClientRect(), r = p.box.getBoundingClientRect();
-      history.push({ top: body.scrollTop, left: body.scrollLeft });
-      backButton.classList.remove('hidden');
+      followed(placeNow());
       body.scrollTo({
         top: body.scrollTop + r.top - b.top + (y == null ? 0 : vy * scale) - 12,
         left: x == null ? body.scrollLeft : body.scrollLeft + r.left - b.left + vx * scale - 12,
@@ -1848,6 +1882,7 @@ export function createPreview(root, { source, path, name, size, onDownload = nul
     focus: () => { if (strip) strip.input.focus(); else body.focus({ preventScroll: true }); },
     reload: () => load(),
     find: () => openFind(),
+    go,
     dispose: () => { disposed = true; clearTimeout(followTimer); token++; closeFind(true); land(); letGo(); },
   };
 }

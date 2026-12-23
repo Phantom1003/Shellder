@@ -372,7 +372,8 @@ the choice is kept on this machine. The right side bar:
   between its halves coming after it; a list's items, a table's rows and
   a program's lines stay lines), its links
   followed: one into the document scrolls to the place it names and
-  the arrow on the header (⌘←) goes back, one to the web opens in the
+  the arrows on the header (⌘←, ⌘→) go back and forward again, as
+  they do for a web page's links into itself, one to the web opens in the
   browser (the link under the pointer is marked and says where it
   goes; the header names the page at the top); an image; a video or a
   recording in the system's player, in the formats it can decode. A
@@ -923,6 +924,7 @@ every Console window. What follows are the defaults on macOS.
 | ⌃⌥⇧←, ⌃⌥⇧→ | the window to the screen before or after this one (the screens in order from left to right, side by side from top to bottom, round at the ends), where it is now: the same half or quarter, or its size and its distance from the corner, held within the screen |
 | ⌘1 … ⌘8, ⌘9 | that tab of the group, its last |
 | ⌘⇧], ⌘⇧[, ⌃Tab, ⌃⇧Tab | the next, the previous tab of the group |
+| ⌃⌘[, ⌃⌘] | back to the tab looked at before, in any group or task, and forward again; a file or diff whose tab is closed is opened again, a closed terminal is passed over. A mouse's back and forward buttons do the same, within a PDF or a web page first while the pointer is on one with a link to go back from |
 | ⌘D, ⌘⇧D | a second group to the right, below, showing what the tab shows |
 | ⌘], ⌘[ | the keyboard to the next, the previous group (left to right, top to bottom) |
 | ⌘⌥↑ ↓ ← → | the keyboard to the group that way |

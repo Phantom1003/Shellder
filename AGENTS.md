@@ -407,6 +407,13 @@ at the next start every one is under *Detached*.
   (`togglePalette`, a `popup()` in the window's middle); an action of
   the terminal's own runs through `terminalAction`, which a key in a
   terminal goes through too, any other through `runAction`;
+  `trail.js` is places gone back and forward among, with no DOM either
+  (`Tests/trail.sh`): the tabs looked at (console.js's `note`, `goTrail`,
+  ⌃⌘[ and ⌃⌘] and a mouse's back and forward buttons, which wry would
+  give to the page's own history: a file or a diff is a place whichever
+  tab shows it, opened again when its tab is closed, a terminal is its
+  tab) and, in preview.js, where a link into a PDF or a web page was
+  followed (⌘←, ⌘→);
   `diffparse.js` reads a unified diff, git's, into files, hunks and
   lines (with no DOM: `Tests/diff.sh`), and `diffview.js` draws one in
   a Console's diff tab (`createDiffView`, the same `preview` face as
@@ -799,6 +806,7 @@ hears nothing, so `webPage` takes the keyboard back to the preview's box
 within a tenth of a second (`takeBack`; not from a field or a control
 of the page, nor on a phone) and does there what the frame did with it
 (`heldKeys`: the scrolling keys, ⌘A, a copy of the page's selection),
+a link into the page is gone back from and forward to again,
 and a `framepress` event on the box gives the Console's group the
 keyboard as a mousedown does elsewhere. The script puts the clipboard
 back as it was; CI does not run it.
@@ -866,6 +874,11 @@ script.
 one inside it and that before letters in their order, every word typed
 to be found, the title before the further words, other scripts found
 as typed, and what was used last first. CI does not run the script.
+
+`Tests/trail.sh` runs `Tests/trail/test.mjs` in node the same way:
+`ui/trail.js` on places made there: back and forward, what a visit after
+going back forgets, a place that is gone passed over. CI does not run the
+script.
 
 `Tests/diff.sh` runs `Tests/diff/test.mjs` in node the same way:
 `ui/diffparse.js` on diffs as git writes them: a file of two hunks, one

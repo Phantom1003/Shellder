@@ -10,7 +10,7 @@
 <style>html, body { margin: 0; height: 100%; } #box { position: absolute; inset: 0; }</style>
 <script>
   const file = '<!doctype html><html><body style="margin:0;font:20px sans-serif"><p id="words" style="position:absolute;left:20px;top:20px;margin:0">needle <b>bold</b></p>'
-    + '<input id="field" style="position:absolute;left:20px;top:80px;width:200px;height:30px"><div id="stop" tabindex="-1" style="position:absolute;left:20px;top:140px;width:200px;height:30px">a place</div><div style="height:6000px"></div></body></html>';
+    + '<input id="field" style="position:absolute;left:20px;top:80px;width:200px;height:30px"><div id="stop" tabindex="-1" style="position:absolute;left:20px;top:140px;width:200px;height:30px">a place</div><a href="#far" style="position:absolute;left:20px;top:200px;width:200px;height:30px">far</a><p id="far" style="position:absolute;top:3000px">far</p><div style="height:6000px"></div></body></html>';
   window.__TAURI__ = { core: { invoke: async cmd => cmd === 'files_read' ? new TextEncoder().encode(file).buffer : cmd === 'files_stamp' ? { stamp: '1', size: file.length } : null },
     event: { listen: async () => () => {} } };
   window.__state = '';
@@ -35,7 +35,7 @@ try {
   await new Promise(done => setTimeout(done, 400));
   const r = frame.getBoundingClientRect();
   window.__look = () => JSON.stringify({ ...window.__saw, top: Math.round(frame.contentWindow.scrollY), find: !!box.querySelector('.search input') && document.activeElement === box.querySelector('.search input'),
-    field: doc.getElementById('field').value, chosen: String(doc.getSelection()), inFrame: document.activeElement === frame });
+    field: doc.getElementById('field').value, chosen: String(doc.getSelection()), back: !box.querySelector('[title^="Back to where"]').classList.contains('hidden'), forward: !box.querySelector('[title^="Forward again"]').classList.contains('hidden'), inFrame: document.activeElement === frame });
   window.__reset = () => { frame.contentWindow.scrollTo(0, 0); window.__saw.keys = []; window.__saw.presses = 0; };
   window.__state = JSON.stringify({ x: r.left, y: r.top });
 } catch (e) { window.__state = JSON.stringify({ error: String(e && e.stack || e) }); }

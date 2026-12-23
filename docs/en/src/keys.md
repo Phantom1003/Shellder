@@ -14,6 +14,7 @@ The tables below are the defaults on macOS. On Linux the defaults are the Ctrl+S
 | ⌘⇧T, ⌘Z | the terminal tab closed last comes back, its command run again |
 | ⌘1 … ⌘8, ⌘9 | that tab of the group; ⌘9 its last |
 | ⌘⇧], ⌘⇧[, ⌃Tab, ⌃⇧Tab | the next, the previous tab of the group |
+| ⌃⌘[, ⌃⌘] | back to the tab looked at before, in any group or task, and forward again; a file or diff whose tab is closed is opened again, a closed terminal is passed over. A mouse's back and forward buttons do the same, within a PDF or a web page first while the pointer is on one with a link to go back from |
 
 ## Groups
 

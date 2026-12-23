@@ -72,6 +72,7 @@ A click on a tab shows it, and a click on a task in the Tasks panel, or on a tab
 | ⌘9 | Shows the group's last tab. |
 | ⌘⇧], ⌃Tab | Shows the next tab of the group. |
 | ⌘⇧[, ⌃⇧Tab | Shows the previous tab of the group. |
+| ⌃⌘[, ⌃⌘] | Goes back to the tab looked at before, in any group or task, and forward again. |
 
 The [command palette](console.md#the-command-palette) (⌘⇧P) finds a tab of any task, and a task, by name.
 

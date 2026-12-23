@@ -103,6 +103,22 @@ check("⌘↓ goes to the end", top > 5000, top)
 key("\u{F700}", 126, arrow.union(.command))
 check("⌘↑ goes to the start", look()["top"] as? Int == 0, look())
 
+func place(_ what: String, _ at: Int, back: Bool, forward: Bool) {
+    let saw = look(), top = saw["top"] as? Int ?? -1
+    check(what, abs(top - at) < 60 && saw["back"] as? Bool == back && saw["forward"] as? Bool == forward, saw)
+}
+_ = ask("window.__reset(); ''")
+click(x + 60, y + 215)
+place("a link into the page is followed", 3000, back: true, forward: false)
+key("\u{F702}", 123, arrow.union(.command))
+place("⌘← goes back to where it was", 0, back: false, forward: true)
+key("\u{F703}", 124, arrow.union(.command))
+place("⌘→ goes forward again", 3000, back: true, forward: false)
+key("\u{F702}", 123, arrow.union(.command))
+click(x + 60, y + 215)
+place("the same link is followed again", 3000, back: true, forward: false)
+key("\u{F702}", 123, arrow.union(.command))
+
 drag(x + 20, y + 32, to: x + 300)
 check("text is selected with the mouse", (look()["chosen"] as? String ?? "").contains("needle bold"), look())
 board.clearContents()

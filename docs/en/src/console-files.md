@@ -97,7 +97,7 @@ A file that is already open in the group is brought up instead of opened again. 
 | Video, audio | The system's player, in the formats it can decode. |
 | Anything else | A file that is not text has no preview, and the tab says so. |
 
-In a PDF, a link into the document scrolls to the place it names, and the arrow on the preview header (⌘←) goes back; a link to the web opens in the browser. The link under the pointer is marked and says where it goes. The preview header names the page at the top of the tab.
+In a PDF or a web page, a link into the document scrolls to the place it names, and the arrows on the preview header go back (⌘←) and forward again (⌘→); a link to the web opens in the browser. The link under the pointer is marked and says where it goes. The preview header names the page at the top of the tab.
 
 ### The preview header
 
@@ -105,7 +105,8 @@ The preview header holds the file's path, then its size (with the page for a PDF
 
 | Button | Shown for | What it does |
 |---|---|---|
-| *Back to where the link was (⌘←)* | a PDF, after a link into it | Returns to where the link was followed. |
+| *Back to where the link was (⌘←)* | a PDF or a web page, after a link into it | Returns to where the link was followed. |
+| *Forward again (⌘→)* | the same, after going back | Returns to where the link led. |
 | *Find in the file (⌘F)* | text, Markdown, web page, PDF | Opens the [find strip](#the-find-strip). |
 | *Wrap long lines* | text | Wraps lines longer than the tab is wide. |
 | *Colour the syntax* | text whose language is known | Turns the syntax colours off and on. The choice is kept. |

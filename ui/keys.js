@@ -26,6 +26,8 @@ const ACTIONS = [
   { id: 'reopen', title: () => t('Bring the tab closed last back'), mac: ['Meta+Shift+T', 'Meta+Z'], other: ['Ctrl+Shift+Z'] },
   { id: 'next-tab', title: () => t('The next tab'), mac: ['Meta+Shift+]', 'Ctrl+Tab'], other: ['Ctrl+Tab', 'Ctrl+PageDown'] },
   { id: 'prev-tab', title: () => t('The previous tab'), mac: ['Meta+Shift+[', 'Ctrl+Shift+Tab'], other: ['Ctrl+Shift+Tab', 'Ctrl+PageUp'] },
+  { id: 'go-back', title: () => t('Back to the tab shown before'), mac: ['Ctrl+Meta+['], other: ['Ctrl+Alt+['] },
+  { id: 'go-forward', title: () => t('Forward to the tab gone back from'), mac: ['Ctrl+Meta+]'], other: ['Ctrl+Alt+]'] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ id: `tab-${n}`, title: () => t('Tab {n}', { n }), mac: [`Meta+${n}`], other: [`Alt+${n}`] })),
   { id: 'tab-last', title: () => t('The last tab'), mac: ['Meta+9'], other: ['Alt+9'] },
   { section: () => t('Groups') },

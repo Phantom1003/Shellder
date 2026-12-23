@@ -32,6 +32,7 @@ import { keepImeInput } from './imeinput.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
 import { createFilesView, folderPicker, openedDirs, saveOpenedDirs, rememberDir, OPENED, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
+import { createTrail } from './trail.js';
 import { createPorts } from './ports.js';
 import { createDiffView } from './diffview.js';
 import { ranked, used } from './palette.js';
@@ -2971,6 +2972,7 @@ function placeAdd(g) {
 
 function setFocused(g) {
   task.focused = g;
+  noteSoon();
   bellSeen(g.active);
   if (task.zoomed && task.zoomed !== g) setZoom(null);
   for (const h of groups()) h.el.classList.toggle('focused', h === g);
@@ -3289,6 +3291,11 @@ const NOT_READ = { focus() {}, find() {}, reload() {}, dispose() {} };
 /// says it is.
 function previewsRenamed(source, from, to) {
   const where = JSON.stringify(source);
+  trail.each(p => {
+    if (p.kind !== 'preview' || JSON.stringify(sourceOf(p.host)) !== where || (p.name !== from && !p.name.startsWith(from + '/'))) return;
+    p.name = to + p.name.slice(from.length);
+    p.title = p.name.split('/').pop();
+  });
   let any = false;
   for (const x of terms) {
     if (x.kind !== 'preview' || JSON.stringify(sourceOf(x.host)) !== where) continue;
@@ -5310,6 +5317,7 @@ function select(x, focus = true) {
   wake(x);
   if (task.zoomed && task.zoomed !== g) setZoom(null);
   showActive(g);
+  note();
   renderTerms();
   // The keyboard a frame later, unless the command palette has opened
   // meanwhile: its field keeps it, and gives it back when it closes.
@@ -5318,6 +5326,69 @@ function select(x, focus = true) {
   renderSide();
   // The process tree follows the active tab.
   if (procTree && showing('status') && shows('processes')) poll();
+}
+
+// MARK: back and forward
+
+/// The tabs in the order they were looked at (⌃⌘[ and ⌃⌘], a mouse's
+/// back and forward buttons). A file or a diff is a place of its own,
+/// whichever tab shows it: the temporary tab goes back to the diff it
+/// had, and one whose tab is closed is opened again. A terminal is its
+/// tab, and is passed over once that is closed.
+const placeOf = x => ({ uid: x.uid, kind: x.kind, host: x.host, name: x.name, title: x.title, size: x.size, root: x.root, spec: x.spec, group: x.group, temporary: x.temporary });
+const paper = p => p.kind === 'preview' || p.kind === 'diff';
+const showsPlace = (x, p) => x.kind === p.kind && x.host === p.host && x.name === p.name && x.root === p.root;
+const trail = createTrail({
+  same: (a, b) => a.uid === b.uid && (!paper(a) || showsPlace(a, b)),
+  alive: p => paper(p) || terms.some(x => x.uid === p.uid),
+});
+let noteTimer = null, going = false;
+/// The tab with the keyboard is where the reader is.
+function note() {
+  clearTimeout(noteTimer);
+  noteTimer = null;
+  const x = activeTab();
+  if (x && !going) trail.visit(placeOf(x));
+}
+/// A press gives a group the keyboard before its click picks a tab of
+/// it: the tab it had meanwhile was not gone to.
+function noteSoon() { clearTimeout(noteTimer); noteTimer = setTimeout(note, 300); }
+
+function goTrail(step) {
+  if (noteTimer) note();
+  const p = trail.go(step);
+  if (!p) return;
+  going = true;
+  try {
+    let x = terms.find(y => y.uid === p.uid && (!paper(p) || showsPlace(y, p)))
+      || terms.find(y => y.group === p.group && showsPlace(y, p)) || terms.find(y => showsPlace(y, p));
+    if (!x) {
+      // In the group it was in, or in a task of its own once that went.
+      const g = everyGroup().includes(p.group) ? p.group : openTask().focused;
+      if (g.task !== task) showTask(g.task);
+      if (p.kind === 'preview') x = openPreviewIn(g, { path: p.name, name: p.title, size: p.size }, !p.temporary, false, p.host);
+      else { task.focused = g; openDiff(p.spec, !p.temporary); x = g.active; }
+    }
+    select(x);
+    trail.here(placeOf(x));
+  } finally { going = false; }
+}
+
+/// A mouse's back and forward buttons (wry makes these events, and goes
+/// through the page's own history unless they are taken): within the
+/// preview under the pointer while it has somewhere to go, else the tabs.
+function watchTrailButtons() {
+  const take = e => {
+    if (e.button !== 3 && e.button !== 4) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type !== 'mouseup' || asking()) return;
+    const step = e.button === 3 ? -1 : 1;
+    const x = terms.find(y => y.box.contains(e.target));
+    if (!(x && x.preview && x.preview.go && x.preview.go(step))) goTrail(step);
+  };
+  window.addEventListener('mousedown', take, true);
+  window.addEventListener('mouseup', take, true);
 }
 
 /// Close the tab: hang up (a tmux client detaches, the session lives on);
@@ -5698,6 +5769,8 @@ function runAction(a, e) {
     case 'new-window': invoke('open_window', { which: 'console', host, fresh: true }); break;
     case 'next-tab': selectNeighbour(1); break;
     case 'prev-tab': selectNeighbour(-1); break;
+    case 'go-back': goTrail(-1); break;
+    case 'go-forward': goTrail(1); break;
     case 'tab-last': if (tab(task.focused.tabs.length - 1)) select(tab(task.focused.tabs.length - 1)); break;
     case 'split-right': splitFocused('row'); break;
     case 'split-down': splitFocused('col'); break;
@@ -5809,6 +5882,7 @@ async function init() {
   nativeTabDrops();
   watchWheelChord();
   watchWheelPress();
+  watchTrailButtons();
   // The keyboard in the column: its keys, and its leaving noticed (a
   // tab opened from it takes the keyboard to its terminal).
   sideBody.tabIndex = -1;
