@@ -20,6 +20,7 @@ README's and the front page's: the page drawn as on macOS, its top clear
 of the traffic lights, and put by frame.swift into a window's shape with
 its lights, on a backdrop; it names no parts and has no figure.
 """
+import json
 import time
 
 ESC = "\x1b"
@@ -111,6 +112,10 @@ def dress(doc):
         f["panes"][pane]["title"] = "gpu-box"
         f["panes"][pane]["shortcuts"] = [{"title": "alice", "path": "/home/alice"}, {"title": "/", "path": "/"}]
         f["panes"][pane]["home"] = "/home/alice"
+    # A card's tree is a directory opened there, not the home the test shows.
+    tab, top = f["panes"]["tab"], "/home/alice/project"
+    tab["root"] = top
+    tab["rows"] = [dict(r, depth=r["depth"] - 1) for r in tab["rows"] if r["path"].startswith(top + "/")]
     right = f["panes"]["right"]
     right["root"] = "/Users/alice/Documents"
     right["rows"] = [
@@ -135,9 +140,48 @@ def own(en, en_line, zh, zh_line):
     return {"en": (en, en_line), "zh": (zh, zh_line)}
 
 
-CONSOLE_PAGE = {"page": "console.html", "query": "host=gpu-box", "label": "console-gpu-box"}
+
+def shell(host, cwd, **more):
+    return {"host": host, "kind": "shell", "name": "", "cwd": cwd, "temporary": False, **more}
+
+
+def file(path, size=640):
+    return {"host": "gpu-box", "kind": "preview", "path": path, "name": path.split("/")[-1], "size": size, "temporary": False}
+
+
+def group(*tabs, active=0):
+    return {"tabs": list(tabs), "active": active}
+
+
+# What a Console finds in its storage as it starts: the window's tasks as
+# it was closed with them, the first one shown, and the directories
+# opened in the card of its host.
+TASKS = [
+    {"layout": group(shell("gpu-box", "/home/alice/project")), "focused": 0},
+    {"name": "Release 2.4", "layout": group(shell("web-1", "/home/alice/api"), shell("bastion", "/home/alice")), "focused": 0},
+    {"layout": group(shell("web-1", "/etc/nginx")), "focused": 0},
+]
+OPENED = ["/home/alice/project", "/srv/datasets", "/var/log/slurm"]
+
+
+def stored(tasks=TASKS, left="targets", **more):
+    keep = {
+        "console-layout-gpu-box": {"tasks": tasks, "current": 0},
+        "opened-dirs:gpu-box": OPENED,
+        **more,
+    }
+    return "".join(f"localStorage.setItem({json.dumps(k)}, {json.dumps(json.dumps(v))});\n" for k, v in keep.items()) + f"localStorage.setItem('console-left', '{left}');\n"
+
+
+CONSOLE_PAGE = {"page": "console.html", "query": "host=gpu-box", "label": "console-gpu-box", "before": stored()}
 SIDE = "$('.side')"
 LEFT = "$('#left')"
+# The first directory of the open card shown: its files under it.
+OPEN_DIR = """
+    await sleep(700);
+    click($('#left-body .wdir'));
+    await sleep(900);
+"""
 # A panel button of the right side bar, by the panel's name.
 PANEL = "$('#tabs .tab[data-key={}]')"
 SPLIT = """
@@ -215,13 +259,14 @@ CONSOLE = {
     "name": "console",
     **CONSOLE_PAGE,
     "size": (1240, 760),
-    "alt": ("A host's Console window", "一台主机的控制台窗口"),
-    "setup": "await sleep(600);" + SPLIT,
+    "alt": ("A Console window", "控制台窗口"),
+    "setup": OPEN_DIR + SPLIT,
     "parts": [
         ("left side bar", "$('#left')", "bl"),
         ("panel switcher", "$('#ltabs')", "mr"),
         ("Targets panel", "$('#left-body')", "br"),
         ("settings button", "$$('#ltabs .tab').pop()", "tr"),
+        ("host card", "$('#left-body .tcard.open')", "ml"),
         ("right side bar", "$('.side')", "bl"),
         ("panel button", "$$('#tabs .tab')[1]", "bc"),
         ("Status panel", "$('#side-body')", "br"),
@@ -231,6 +276,26 @@ CONSOLE = {
         ("tab bar", "$$('.termtabs')[1]", "bc"),
         ("tab", "$('.ttab')", "bc"),
         ("divider", "$('.divider')", "mc"),
+    ],
+}
+
+TARGETS = {
+    "name": "console-targets",
+    **CONSOLE_PAGE,
+    "size": (1240, 620),
+    "crop": LEFT,
+    "alt": ("The Targets panel, a host's card open", "目标面板，一台主机的卡片打开着"),
+    "setup": "await sleep(1200);",
+    "parts": [
+        ("panel button", "$('#ltabs .tab.active')", "mr"),
+        ("Host Settings button", "$('#left-body .lhead .rowbtn')", "bl", own("Host Settings button", "Opens the Host Settings window.", "主机设置按钮", "打开主机设置窗口。")),
+        ("host card", "$('#left-body .tcard.open')", "ml"),
+        ("status dot", "$('#left-body .tcard.open .trow .dot')", "tl"),
+        ("lock", "$('#left-body .tcard.open .trow .lock')", "bc"),
+        ("new task", "$('#left-body .tcard.open .trow .add')", "tr", own("+", "Begins a task on the host, with a shell at home.", "+", "在这台主机上新建任务，里面是主目录下的一个 shell。")),
+        ("host summary", "$('#left-body .tstat')", "tr"),
+        ("recent directories", "$$('#left-body .tcard.open .wdir')", "bl"),
+        ("files window button", "$('#left-body .thead .rowbtn')", "mr", own("Files window button", "Opens the Files window of the host, for everywhere else on it.", "文件窗口按钮", "打开这台主机的文件窗口，用来到别的目录去。")),
     ],
 }
 
@@ -264,31 +329,43 @@ def tab_of(window, tab, state, title, host, place, message=None, ago=0, progress
             "since": int((NOW - ago) * 1000) if ago else 0, "progress": progress, "watched": watched}
 
 
-# The Activity panel: this window's one tab and the tabs of two windows
-# that are not there. What a row says under its title is the program's
-# own word, in whatever language the program speaks.
+# The Tasks panel: this window's three tasks, a tab of the one shown at
+# work and one waiting (their terminals say so, the shell integration's
+# marks around a command), the task of a window that is not there, and a
+# kept shell no tab shows.
 ACTIVITY = {
     "name": "console-activity",
     **CONSOLE_PAGE,
-    "size": (1240, 560),
+    "size": (1240, 620),
     "crop": LEFT,
-    "alt": ("The Activity panel", "活动面板"),
+    "alt": ("The Tasks panel", "任务面板"),
+    "before": stored(
+        [{"layout": {"dir": "row", "sizes": [1, 1], "children": [
+            group(shell("gpu-box", "/home/alice/project"), file("/home/alice/project/README.md")),
+            group(shell("web-1", "/home/alice", bell=True)),
+        ]}, "focused": 0}] + TASKS[1:],
+        left="activity",
+        **{"kept-detached": [{"host": "bastion", "name": "k-1a2b3c4d", "title": "rsync -a /srv/backup", "at": int((NOW - 5400) * 1000)}]},
+    ),
     "activity": [
-        tab_of("console-web-1", 1, "waiting", "sudo apt upgrade", "web-1", "~", "[sudo] password for alice:", ago=300),
-        tab_of("console-web-1", 2, "failed", "make test", "web-1", "~/api", "2 tests failed", ago=70),
-        tab_of("console-web-1", 3, "idle", "vim nginx.conf", "web-1", "/etc/nginx"),
-        tab_of("console-db-staging", 2, "lost", "alice@db-staging: ~", "db-staging", None, ago=1500),
-        tab_of("console-db-staging", 1, "working", "pg_restore -d shop shop.dump", "db-staging", "/srv/backup", ago=760, progress=62),
-        tab_of("console-gpu-box-2", 1, "working", "python train.py --epochs 40", "gpu-box", "~/project", ago=5400, progress=31, watched=True),
-        tab_of("console-gpu-box", 1, "idle", "alice@gpu-box: ~/project", "gpu-box", "~/project"),
+        dict(tab_of("console-db-staging", 1, "working", "pg_restore -d shop shop.dump", "db-staging", "/srv/backup", ago=760, progress=62), task=1, within="backup"),
+        dict(tab_of("console-db-staging", 2, "failed", "make test", "web-1", "~/api", "2 tests failed", ago=70), task=1, within="backup"),
     ],
-    "setup": "await sleep(500); press($$('#ltabs .tab')[0]); await sleep(700);",
+    "setup": """
+        await sleep(900);
+        const E = '\\x1b', run = (id, cmd, out) => emit('term-data', { id, data: bytes(`${E}]133;A${E}\\\\$ ${E}]133;B${E}\\\\${cmd}\\r\\n${E}]133;C${E}\\\\${out}`) });
+        run(1, 'python train.py --epochs 40', `epoch 12/40${E}]9;4;1;31${E}\\\\`);
+        run(2, 'sudo apt upgrade', '[sudo] password for alice: ');
+        await sleep(9000);
+    """,
     "parts": [
         ("panel button", "$('#ltabs .tab.active')", "mr"),
-        ("Activity panel", "$('#left-body')", "br"),
-        ("section", "$('.apanel .asect')", "tr", own("section", "The tabs you watch first, then the tabs in one state each: waiting, running, ended, idle.", "分区", "先是关注的标签页，然后每种状态一个分区：等待中、运行中、已结束、空闲。")),
-        ("activity row", "$('.apanel .arow')", "bl", own("activity row", "One tab: what runs in it, where, what it waits for or how it ended, and for how long.", "活动行", "一个标签页：里面在运行什么、在哪里、在等什么或怎么结束的、已经多久。")),
-        ("this tab", "$('.apanel .arow.at')", "bl", own("the tab shown", "The row of the tab that is up in this window is highlighted.", "当前标签页", "这个窗口里正显示的那个标签页，它的活动行高亮。")),
+        ("new task", "$('#left-body .lhead .rowbtn')", "bl", own("+", "Begins a task, with a shell at home.", "+", "新建任务，里面是主目录下的一个 shell。")),
+        ("task", "$('.apanel .ktask.current')", "tr"),
+        ("task row", "$('.apanel .ktask.current .krow')", "bl"),
+        ("activity row", "$$('.apanel .ktask.current .arow')", "bl"),
+        ("other windows", "$$('.apanel .asect')[0]", "tr", own("Other windows", "The tasks of the other Console windows.", "其他窗口", "其他控制台窗口里的任务。")),
+        ("detached", "$$('.apanel .asect')[1]", "tr", own("Detached", "The kept shells that no tab shows.", "已分离", "没有标签页显示的、保持的 shell。")),
     ],
 }
 
@@ -305,7 +382,7 @@ SESSIONS = {
         ("new", "$('#side-body .sect button')", "bl", own("new session", "The + of a section: a new tmux or screen session.", "新建会话", "分区标题上的 +：新建一个 tmux 或 screen 会话。")),
         ("session row", "$('#side-body .session')", "tl"),
         ("window chip", "$('#side-body .windows .win')", "bl"),
-        ("row buttons", "$$('#side-body .session')[0].querySelectorAll('button.act')", "bl", own("row buttons", "Show the session's directory in the Files panel, open a shell there, rename the session, end it.", "行按钮", "在文件面板里显示会话的目录、在那里开一个 shell、重命名会话、结束会话。")),
+        ("row buttons", "$$('#side-body .session')[0].querySelectorAll('button.act')", "bl", own("row buttons", "Show the session's directory in the host's card, open a shell there, rename the session, end it.", "行按钮", "在主机卡片里显示会话的目录、在那里开一个 shell、重命名会话、结束会话。")),
     ],
 }
 
@@ -315,7 +392,7 @@ PORTS = {
     "size": (1240, 620),
     "crop": SIDE,
     "alt": ("The Ports panel", "端口面板"),
-    "before": """
+    "before": stored() + """
         localStorage.setItem('console-forwards-gpu-box', JSON.stringify([{ direction: 'local', local: 8888, remote: 8888 }, { direction: 'remote', local: 3000, remote: 9000 }]));
         localStorage.setItem('console-direct-gpu-box', JSON.stringify([8080]));
     """,
@@ -332,24 +409,19 @@ FILES_PANEL = {
     "name": "console-files",
     **CONSOLE_PAGE,
     "size": (1240, 700),
-    "alt": ("The Files panel, and a file in a preview tab", "文件面板，以及预览标签页里的一个文件"),    "setup": """
-        await sleep(500);
-        press(""" + PANEL.format("files") + """);
-        await sleep(900);
-        click($('.filesbox tr[data-path$="README.md"]'));
-        await sleep(1500);
-    """,
+    "alt": ("A directory's file tree in a host card, and a file beside the terminal", "主机卡片里一个目录的文件树，以及终端旁边的一个文件"),
+    "before": stored([{"layout": {"dir": "row", "sizes": [1, 1], "children": [
+        group(shell("gpu-box", "/home/alice/project")), group(file("/home/alice/project/README.md")),
+    ]}, "focused": 0}] + TASKS[1:]),
+    "setup": OPEN_DIR + "await sleep(800);",
     "parts": [
-        ("Files panel", "$('#side-body')", "tr"),
-        ("file toolbar", "$('.filesbox .top')", "bl"),
-        ("path bar", "$('.filesbox .pathbar')", "mc"),
-        ("column headings", "$('.filesbox thead')", "tr"),
-        ("file row", "$('.filesbox tr[data-path$=\"train.py\"]')", "ml"),
+        ("host card", "$('#left-body .tcard.open')", "tr"),
+        ("recent directories", "$$('#left-body .tcard.open .wdir')[0]", "tr"),
+        ("file tree", "$('.filesbox .tree')", "br"),
+        ("file row", "$('.filesbox tr[data-path$=\"train.py\"]')", "mc"),
         ("disclosure arrow", "$('.filesbox .disclosure')", "ml"),
-        ("copies strip", "$('.filesbox .strip')", "tl"),
-        ("copies list", "$('.filesbox .history')", "tr"),
-        ("preview tab", "$('.ttab.temporary') || $$('.ttab').pop()", "bl"),
-        ("temporary tab", "$('.ttab.temporary .label')", "br"),
+        ("copies strip", "$('#left-body .strip')", "tl"),
+        ("preview tab", "$$('.ttab').pop()", "bl"),
         ("preview header", "$('.termbox.preview .top')", "bc"),
     ],
 }
@@ -360,12 +432,14 @@ PREVIEW = {
     "size": (1240, 620),
     "crop": "$$('.group')[0]",
     "alt": ("A Markdown file in a preview tab", "预览标签页里的一个 Markdown 文件"),
-    "setup": FILES_PANEL["setup"] + """
+    "before": stored([{"layout": group(file("/home/alice/project/README.md"), shell("gpu-box", "/home/alice/project")), "focused": 0}] + TASKS[1:]),
+    "setup": """
+        await sleep(1500);
         press($('.termbox.preview .top button[title*="⌘F"]'));
         await sleep(500);
     """,
     "parts": [
-        ("preview tab", "$('.ttab.temporary') || $$('.ttab').pop()", "bl"),
+        ("preview tab", "$('.ttab')", "bl"),
         ("preview header", "$('.termbox.preview .top')", "bl"),
         ("path", "$('.termbox.preview .top .path')", "bc", own("path", "The file's path, and beside it its size or page.", "路径", "文件的路径，旁边是大小或页码。")),
         ("buttons", "$$('.termbox.preview .top button')", "bc", own("preview buttons", "Find, the source view, the size, read again, download; which ones depends on the kind of file.", "预览按钮", "查找、原文视图、缩放、重新读取、下载；具体有哪些取决于文件类型。")),
@@ -511,8 +585,8 @@ FRONT_CONSOLE = {
     **CONSOLE_PAGE,
     "size": (1040, 720),
     "window": True,
-    "setup": "await sleep(900);",
+    "setup": OPEN_DIR,
     "parts": [],
 }
 
-SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, STATUS, ACTIVITY, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]
+SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, TARGETS, STATUS, ACTIVITY, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]

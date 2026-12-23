@@ -20,10 +20,10 @@
 
 - [The Console](console.md)
   - [The Status panel](console-status.md)
-  - [The Files panel and previews](console-files.md)
+  - [The file tree and previews](console-files.md)
   - [Sessions, jobs and containers](console-sessions.md)
   - [The Ports panel](console-ports.md)
-- [Tabs and groups](console-tabs.md)
+- [Tasks, tabs and groups](console-tabs.md)
 - [The terminals](console-terminals.md)
 - [The host wheel, immersive mode and the quick terminal](console-window.md)
 - [Terminal settings](console-settings.md)

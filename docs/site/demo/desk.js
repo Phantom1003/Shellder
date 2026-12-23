@@ -132,16 +132,24 @@
   // "Show me": a step a visitor may not find, done in the Console the
   // way a hand would do it, by its buttons and keys.
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  // A panel shown: its button is pressed unless the panel is up already,
-  // since a press on the panel that is up folds the side bar away.
-  const panel = async (d, i) => {
-    const tabs = [...d.querySelectorAll('#tabs .tab')], tab = tabs[i < 0 ? tabs.length + i : i];
-    if (!tab.classList.contains('active') || d.querySelector('.side.collapsed')) { tab.click(); await sleep(700); }
+  // A panel shown: its button is pressed unless the panel is
+  // up already, since a press on the one that is up folds the side bar
+  // away.
+  const panel = async (d, tab) => {
+    if (!tab.classList.contains('active')) { tab.click(); await sleep(700); }
   };
   const clickOn = (d, e) => { for (const kind of ['mousedown', 'mouseup', 'click']) e.dispatchEvent(new d.defaultView.MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, detail: 1 })); };
   const steps = {
-    files: async d => { await panel(d, 2); const row = d.querySelector('.filesbox tr[data-path$="README.md"]'); if (row) clickOn(d, row); },
-    sessions: async d => { await panel(d, 3); const s = d.querySelector('#side-body .session'); if (s) s.click(); },
+    // The host's card, the directory in it, and a file of that opened.
+    files: async d => {
+      await panel(d, d.querySelectorAll('#ltabs .tab')[1]);
+      const card = () => [...d.querySelectorAll('#left-body .tcard')].find(c => c.textContent.includes('gpu-box'));
+      if (!card().classList.contains('open')) { clickOn(d, card().querySelector('.trow')); await sleep(500); }
+      const row = () => card().querySelector('.filesbox tr[data-path$="README.md"]');
+      if (!row()) { clickOn(d, card().querySelector('.wdir')); await sleep(900); }
+      if (row()) row().dispatchEvent(new d.defaultView.MouseEvent('dblclick', { bubbles: true, cancelable: true, button: 0, detail: 2 }));
+    },
+    sessions: async d => { await panel(d, d.querySelector('#tabs .tab[data-key=sessions]')); const s = d.querySelector('#side-body .session'); if (s) s.click(); },
     split: async d => { d.querySelector('.splitbtn').click(); await sleep(250); const item = d.querySelector('.menu .item'); if (item) item.click(); },
     wheel: async d => { d.defaultView.dispatchEvent(new d.defaultView.KeyboardEvent('keydown', { key: 'Meta', metaKey: true, shiftKey: true, bubbles: true })); },
   };

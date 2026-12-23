@@ -43,7 +43,7 @@ How the terminals behave.
 | *Notifications* | Whether what happens in a tab nobody is watching is told as a notification | on |
 | *Sound* (under *Notifications*) | The sound a notification comes with, picked the same way | *None* |
 | *A command waits for input*, *A command failed*, *A command finished*, *The bell rings*, *A program sends its own* (under *Notifications*) | How each kind of event is told: *Notify*, *Notify without the sound* or *Do not notify* | *Notify* |
-| *A command is long after* (under *Notifications*) | How many seconds a command has run for its end to be told, and to be listed as ended in the Activity panel when it ended in a tab nobody was looking at | 10 |
+| *A command is long after* (under *Notifications*) | How many seconds a command has run for its end to be told, and to be shown as ended in the Tasks panel when it ended in a tab nobody was looking at | 10 |
 | *Shell integration* | Whether a shell started from the Console gets the shell integration | on |
 | *Keep shells in tmux* | Whether a new shell tab is a [kept shell](console-terminals.md#kept-shells) | on |
 | *Draw with WebGL* | The terminals drawn with WebGL instead of the DOM renderer | off |

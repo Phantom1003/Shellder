@@ -2,7 +2,7 @@
 
 The Host Settings window is where you see every host of your ssh config and how its connection is doing. The host list is on the left, the host page of the selected host on the right, and the log panel can be opened underneath. Connecting, locking, the credentials and the forwards of a host are all set here; the host's shell, files and readings are in its [Console](console.md).
 
-The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's [Targets panel](console.md#the-targets-panel) (the button at its top right, or *Host Settings* in a host row's context menu, which opens it on that host's page), with ⌘⇧, and from *Host Settings* in a host submenu of the menu bar menu. The lock of every host is in the Targets panel too; the Connect switches are here alone.
+The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's [Targets panel](console.md#the-targets-panel) (the button at its top right, or *Host Settings* in a host row's context menu, which opens it on that host's page), with ⌘⇧, and from *Host Settings* in a host submenu of the menu bar menu. Where the platform's ssh has ControlMaster, the lock of every host is in the Targets panel too; the Connect switches are here alone.
 
 {{#include figures/host-settings.html}}
 
@@ -137,7 +137,7 @@ With *Run in background* and *Show in menu bar* switched on in [Settings](settin
 
 - A click, or a right click, shows the [menu bar menu](#the-menu-bar-menu).
 - The icon is faded while no master is up and plain as soon as one is. Errors and questions do not change it.
-- While tabs of the Consoles wait for you (see [The Activity panel](console-tabs.md#the-activity-panel)) it says so in the style chosen with *Menu bar style* in Settings: *Dot*, a dot at the picture's corner; *Count*, their number beside it, which is the default; *Count and host*, the number and the host of the tab that has waited longest. The Dock icon carries the number as a badge.
+- While tabs of the Consoles wait for you (see [The Tasks panel](console-tabs.md#the-tasks-panel)) it says so in the style chosen with *Menu bar style* in Settings: *Dot*, a dot at the picture's corner; *Count*, their number beside it, which is the default; *Count and host*, the number and the host of the tab that has waited longest. The Dock icon carries the number as a badge.
 - The pointer resting on it says how many masters are up.
 
 On Linux the panel shows the picture as drawn, dark; *Invert menu bar icon* in Settings turns it light for a dark panel. The icon needs a StatusNotifier host there (KDE has one, GNOME needs the AppIndicator extension).
@@ -146,7 +146,7 @@ On Linux the panel shows the picture as drawn, dark; *Invert menu bar icon* in S
 
 | Item | What it does |
 |---|---|
-| *Waiting*, *Running*, *Ended*, *Lost* | The tabs of every Console window that have something to say, as the [Activity panel](console-tabs.md#the-activity-panel) lists them, a line each: what runs in it, its host, and the progress of a program that reports it. Eight a section at most. An item brings its tab up, its window with it |
+| *Waiting*, *Running*, *Ended*, *Lost* | The tabs of every Console window that have something to say, as the [Tasks panel](console-tabs.md#the-tasks-panel) shows them, a line each: what runs in it, its host, and the progress of a program that reports it. Eight a section at most. An item brings its tab up, its window with it |
 | one host submenu per host | See below. ● marks a host whose master is up, ◐ a master that is not Shellder's, ○ any other |
 | *Other hosts (n)* | The rest of the hosts, when there are more than fit: hosts that are on or connected come first, six hosts are listed, and the others are folded in here |
 | *Open Shellder* | Brings up the Console that had the keyboard focus last, or opens one |

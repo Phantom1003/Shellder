@@ -2,7 +2,7 @@
 
 > **这是提案，还没有定稿。** 文档里对应用各个部分的叫法以此为准。界面文字、中文翻译和手册目前还在用最后一列的旧叫法，术语表定下来之后再统一修改。
 
-一样东西只有一个名字，一个名字只指一样东西。原来一词两用的地方，其中一种用法换了词：“标签页”现在只指控制台右侧的东西，左侧显示的叫“面板”。
+一样东西只有一个名字，一个名字只指一样东西。原来一词两用的地方，其中一种用法换了词：“标签页”现在只指控制台标签区里的东西，侧栏里显示的叫“面板”。
 
 
 ## 通用
@@ -72,44 +72,49 @@
 
 ## 文件窗口与文件树
 
-文件树出现在两处：文件窗口的每个窗格里，以及控制台的文件面板里。
+文件树出现在两处：文件窗口的每个窗格里，四周的工具一应俱全；以及控制台目标面板的主机卡片里，只有名称。
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
 | **文件窗口** | Files window | 每台主机一个，两个窗格并排，拖动即复制。 | Files, the Files window |
 | **窗格** | pane | 文件窗口的一半，显示一台主机的文件树。 | pane, tree; 栏 |
 | **主机选择器** | host picker | 窗格左上角的按钮，选择这个窗格显示哪台主机或本机。 | (no name), “another machine”; `source` |
-| **文件工具栏** | file toolbar | 文件树上方的按钮：收藏夹、新建文件夹、新建文件、删除、隐藏文件、返回、上一级、刷新。 | the toolbar, the bar above |
-| **文件树** | file tree | 一个文件夹里各项的列表，文件夹可以就地展开。 | tree, the pane, the list |
-| **列标题** | column headings | 文件树上方的“名称”“修改日期”“大小”；点击按该列排序，“排序箭头”表示方向。 | header (in the code) |
+| **文件工具栏** | file toolbar | 窗格里文件树上方的按钮：收藏夹、新建文件夹、新建文件、删除、隐藏文件、返回、上一级、刷新。 | the toolbar, the bar above |
+| **文件树** | file tree | 一个文件夹里各项的列表，文件夹可以就地展开。 | tree, the pane, the list; the Files panel, the Files tab (in the Console); 文件面板 |
+| **列标题** | column headings | 窗格里文件树上方的“名称”“修改日期”“大小”；点击按该列排序，“排序箭头”表示方向。 | header (in the code) |
 | **文件行** | file row | 文件树里的一项。 | row |
 | **展开箭头** | disclosure arrow | 文件夹左边的箭头，在树里展开或收起它。 | the chevron |
 | **路径栏** | path bar | 文件工具栏下方的当前路径，每一段都是按钮；点击旁边的空白处就变成输入框，可以输入路径。 | the address bar, breadcrumbs |
 | **收藏夹** | favourites | 文件工具栏的星形按钮下保存的文件夹，每台主机一份，本机一份，各自可以另起名字；它的面板里还有“最近访问”（最近显示过的文件夹）和“常用位置”：终端所在目录、主目录和几个固定的文件夹。 | bookmarks, pinned folders, a folder menu |
 | **文件夹选择器** | folder picker | 新建会话的文件夹按钮打开的小型文件夹树。 | a tree of the host's folders |
-| **复制状态条** | copies strip | 文件树下方的一行：正在进行的复制及其进度、等待的个数、“清空”。 | Transfers; the strip (in the code) |
+| **复制状态条** | copies strip | 文件窗口两个窗格下方的一行，有复制时也出现在主机卡片底部：正在进行的复制及其进度、等待的个数、“清空”。 | Transfers; the strip (in the code) |
 | **复制列表** | copies list | 这台主机的所有复制，从复制状态条展开。 | the list underneath, history |
 | **重名提问** | name question | 复制落到已有同名项时问的对话框：“替换”“跳过”“应用于全部”。 | their questions |
 | **继续** | continue | 从已写入的部分接着做一次中断的复制（▷）。 | continue, go on, resume; 从断点继续 |
 
 ## 控制台窗口
 
-左侧栏（活动、目标、设置按钮），中间是标签区，右侧栏的面板属于有键盘焦点的标签页所在的主机。“标签页”这个词只用于标签区。
+左侧栏（任务、目标、设置按钮），中间是当前任务，右侧栏的面板属于有键盘焦点的标签页所在的主机，或之后打开的主机卡片的主机。“标签页”这个词只用于标签区，“会话”只指主机上运行的东西（tmux、screen）；装标签页的叫“任务”。
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
 | **控制台** | Console | 一台主机的窗口：各项读数和终端。 | Console; 监控台, Console |
-| **命令面板** | command palette | 在控制台里按 ⌘⇧P 打开的搜索框和它下面的列表：这个窗口的标签页、面板、主机和所有动作，输入几个字就能找到。 |  |
-| **活动面板** | Activity panel | 左侧栏的一个面板，不属于任何主机：所有控制台窗口里的每一个终端标签页，先是关注的（开着就绪提醒的），然后是等你处理的、运行中的、结束后还没看过的和空闲的，每个一条“活动行”，点它就转到那个标签页。 |  |
-| **活动列表** | Activity list | 活动面板里除空闲以外的活动行，放在一个菜单里；快捷终端没有侧栏，在那里按 ⌘. 打开它。 |  |
-| **左侧栏** | left side bar | 窗口左侧的区域：红绿灯下方的面板切换条和一个面板（活动面板或目标面板）；可以折叠（⌘B），切换条留着。 | the side bar, the column; 左栏, 侧栏 |
-| **目标面板** | Targets panel | 左侧栏里列出本机和各台主机的面板，每台一行，带状态点、锁和 +（在那里新建会话，点这一行也一样）；右键菜单可以重新连接、断开、打开主机页。右上角的按钮打开主机设置窗口。 | the host menu; 主机菜单 |
+| **命令面板** | command palette | 在控制台里按 ⌘⇧P 打开的搜索框和它下面的列表：这个窗口的标签页和任务、面板、主机和所有动作，输入几个字就能找到。 |  |
+| **任务** | task | 控制台窗口里装标签页的容器，一次显示一个：任何种类、任何主机上的标签页，归在并排的分组里。任务有名称，最后一个标签页关闭时随之消失。 | session (left for tmux and screen); 会话 |
+| **任务面板** | Tasks panel | 左侧栏的一个面板，不属于任何主机：这个窗口的各个任务，每个任务下面是它的标签页和它们在做什么；然后是其他窗口的任务，最后是已分离的 shell。 | Activity panel; 活动面板 |
+| **任务行** | task row | 任务面板里的一个任务：名称和所在的主机。点击就显示这个任务，把标签页拖到上面就移进去。 |  |
+| **活动行** | activity row | 任务面板或活动列表里的一个标签页：里面在运行什么、在等什么或怎么结束的、已经多久。点击就转到那个标签页。 |  |
+| **活动列表** | Activity list | 所有控制台窗口里不是空闲的标签页，放在一个菜单里；快捷终端没有侧栏，在那里按 ⌘. 打开它。 |  |
+| **左侧栏** | left side bar | 窗口左侧的区域：红绿灯下方的面板切换条和一个面板（任务面板或目标面板）；可以折叠（⌘B），切换条留着。 | the side bar, the column; 左栏, 侧栏 |
+| **目标面板** | Targets panel | 左侧栏里关于本机和各台主机的面板，每台一张主机卡片。从这里打开的都是新任务。右上角的按钮打开主机设置窗口。 |  |
+| **主机卡片** | host card | 目标面板里的一台主机：一行，带状态点、名字、锁（ssh 支持 ControlMaster 时）和 +（在那里新建任务）。点击这一行就打开卡片，一次一张，下面是主机概要和最近访问的目录。行的右键菜单可以重新连接、断开、打开主机页。 | target row |
+| **主机概要** | host summary | 打开的主机卡片顶部的两行：地址、核数和内存总量；下面是 CPU、内存、GPU 和磁盘各一个小条。 | the compact Status; `tstat` in the code |
+| **最近访问的目录** | recent directories | 打开的主机卡片里“最近访问”下面列出的目录：在文件窗口里用路径打开过的，或用“在这里打开”打开过的。点击其中一个，就在它下面展开文件树。 | opened directories; `opened-dirs` in the code |
 | **设置按钮** | settings button | 左侧栏面板切换条底部的齿轮，打开设置窗口。 | the gear in the top bar; `keysbtn` |
-| **右侧栏** | right side bar | 窗口右侧的区域：有键盘焦点的标签页所在的主机、面板按钮和那台主机的一个面板；可以折叠（⌘⇧S），按钮留着。 | the column, the side bar |
+| **右侧栏** | right side bar | 窗口右侧的区域：有键盘焦点的标签页所在的主机（或之后打开的主机卡片的主机）、面板按钮和那台主机的一个面板：状态、会话，主机有的话还有作业和容器，然后是端口、差异；可以折叠（⌘⇧S），按钮留着。 | the column, the side bar |
 | **面板切换条** | panel switcher | 左侧栏的一竖条图标，以及右侧栏里主机名旁边的一行图标。 | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠所在的侧栏。 | tab; `.tabstrip .tab` |
 | **状态面板** | Status panel | 主机的各项读数，分成卡片。 | the Status tab; 状态页, “状态”标签页 |
-| **文件面板** | Files panel | 主机的文件树，带复制状态条。 | the Files tab; “文件”标签页 |
 | **会话面板** | Sessions panel | 主机上的 tmux 和 screen 会话。 | the Sessions tab |
 | **作业面板** | Jobs panel | 你的 Slurm 和 PBS 作业（主机上有调度器时）。 | the Jobs tab |
 | **容器面板** | Containers panel | Docker 或 Podman 容器。 | the Containers tab |
@@ -147,25 +152,25 @@
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
-| **标签区** | tab area | 控制台右侧区域：一个分组，或分栏出来的几个。 | the terminals, terminals in tabs |
+| **标签区** | tab area | 控制台中间的区域，显示当前任务：一个分组，或分栏出来的几个。 | the terminals, terminals in tabs |
 | **分组** | group | 一组标签页，有自己的标签栏，显示其中一个。 | group; 分组, 组 |
 | **标签栏** | tab bar | 分组顶部那一行：各个标签页，右端是分组按钮。 | tab row; 标签行 |
-| **标签页** | tab | 分组里打开的一项：终端或预览。 | tab; 标签, 标签页 |
-| **新建按钮** | new-tab button | 最后一个标签页后面的 +：在主机上新开一个 shell。 | the + |
+| **标签页** | tab | 分组里打开的一项：终端、预览或差异。 | tab; 标签, 标签页 |
+| **新建按钮** | new-tab button | 最后一个标签页后面的 +：在当前任务里新开一个 shell，主机和目录与有键盘焦点的标签页相同。 | the + |
 | **分组按钮** | group buttons | 标签栏右端的按钮：分组的就绪提醒、背景按钮和分栏按钮。 | the ends |
 | **背景按钮** | background button | 让分组的终端（或预览）用深色或浅色背景。 | the sun and moon, the light/dark button, the group's button |
 | **分栏** | split | 在一个分组旁边或下面再开一个分组，以及这个动作；“分栏按钮”提供两个方向。 | split |
 | **分隔线** | divider | 两个分组之间可以拖动的线。 | divider |
 | **放置区** | drop zone | 拖动标签页时显示的落点：标签栏、分组的边缘（分栏）或中间。 |  |
 | **单独显示** | solo | 一个分组单独占满标签区（⌘⇧↩），再按恢复。 | the group alone, shown alone; `zoom` in the code |
-| **布局** | layout | 各个分组、分栏和标签页的排布，按主机保存，窗口重开时恢复。 | the layout |
+| **布局** | layout | 各个任务和它们的分组、分栏、标签页的排布，按主机保存，窗口重开时恢复。 | the layout |
 
 ## 标签页
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
 | **终端标签页** | terminal tab | 内容是终端的标签页。按运行的东西分：shell 标签页、会话标签页、作业标签页、容器标签页。 | terminal tab, shell tab |
-| **预览标签页** | preview tab | 显示文件面板里某个文件的标签页。 | a preview tab, the previews |
+| **预览标签页** | preview tab | 显示一个文件的标签页。 | a preview tab, the previews |
 | **差异标签页** | diff tab | 显示差异面板里某个文件或某次提交的改动的标签页。 |  |
 | **临时标签页** | temporary tab | 单击打开的标签页，名字是斜体：下一次单击会顶替它。 | temporary tab |
 | **固定标签页** | kept tab | 留下来的标签页：双击打开，或双击临时标签页。 | keeps the tab; 保留, 固定 |
@@ -185,7 +190,7 @@
 | **粘贴确认** | paste question | 粘贴多行到会直接执行它们的 shell 之前，先询问的那一条。 | a strip |
 | **查找条** | find strip | 带计数和上下箭头的搜索框，终端（⌘F）和预览里都是它。 | a strip, the search strip |
 | **终端菜单** | terminal menu | 终端的右键菜单。 |  |
-| **路径链接** | path link | 终端文字里的路径：⌘ 点击在文件面板里显示该文件，⌥⌘ 点击在预览标签页里打开。 | Paths are links too |
+| **路径链接** | path link | 终端文字里的路径：⌘ 点击在主机卡片的文件树里显示该文件，⌥⌘ 点击在预览标签页里打开。 | Paths are links too |
 | **Shell 集成** | shell integration | 控制台启动的 shell 得到的几行脚本，用来标记提示符并报告当前目录。 | shell integration |
 | **保持的 shell** | kept shell | 在主机上 Shellder 自己的 tmux 会话里运行的 shell 标签页的 shell，不随标签页的连接结束，标签页回来时带着原来的内容；没有标签页显示的叫“已分离”。 | persistent shell, session shell; 持久 shell |
 | **提示符标记** | prompt mark | Shell 集成报告的提示符、命令或输出的起点；⌘↑ 和 ⌘↓ 在它们之间跳转。 | the marks |

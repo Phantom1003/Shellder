@@ -20,10 +20,10 @@
 
 - [控制台](console.md)
   - [状态面板](console-status.md)
-  - [文件面板与预览](console-files.md)
+  - [文件树与预览](console-files.md)
   - [会话、作业与容器](console-sessions.md)
   - [端口面板](console-ports.md)
-- [标签页与分组](console-tabs.md)
+- [任务、标签页与分组](console-tabs.md)
 - [终端](console-terminals.md)
 - [主机轮盘、沉浸模式与快捷终端](console-window.md)
 - [终端设置](console-settings.md)

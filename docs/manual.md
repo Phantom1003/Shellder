@@ -125,42 +125,73 @@ configuration. The button in the page's top left corner
 folds the host list away and brings it back (⌘⇧S); the choice is kept
 on this machine.
 
-The Console is a left side bar, terminals in tabs in the middle and a
-right side bar. The left side bar has a strip of icons under the
-traffic lights (the strip and the right side bar's head drag the
-window): Activity (below), Targets, and the gear of Settings at its
-foot. Targets is this machine and the hosts, a row each as the Host
-Settings window's list has them: the host's dot, under its name what
-is wrong with it (a failed attempt's reason in red), *Retry now* while
-it waits to be tried again, *Take over* when someone else's master is
-up, the lock (while the pointer is on the row, or it is on) and a +
-that opens a new session there, in the group with the keyboard, as a
-click on the row does; no Connect switch, a session logging in by
-itself. The row's menu reconnects, disconnects and opens the Host
-Settings window on the host's page, and the
-button at the panel's top right is the Host Settings window (⌘⇧,,
-where the ssh config is read again or opened in the editor). A red or
-yellow dot on the Targets button says that a host is in trouble, red
-for a failed attempt, yellow for a locked host that dropped and is
-being brought back, until the panel has been shown; an orange one on
-Activity's that a tab waits. The right side bar is the host of the tab
-with the keyboard: its dot and name at the top, its tabs beside them,
-and a click on a tab of another host, or a tab opened there, moves it
-to that host; a tab on another host than the one the window opened on
-names its host. With a tab on *Local*, the right side bar is this
-machine's: the Status tab reads it the way it reads a host, the Files
-tab is its own tree (nothing to upload or download, a drag still
-copies to a host's Console or Files window), Sessions lists the tmux
-and screen sessions running here, Ports its listening ports, opened at
-127.0.0.1 with no forward, and a new tab is your login shell, started
-as a terminal application starts it, with no ssh in between; a command
-of the Status tab that wants a password (a signal to another account's
-process) asks in the prompt window, as on a host. A click on the open
-tab of either side bar folds it away, as an editor's side bar does, its
-icons staying, and the terminals take the room (so does ⌘B for the
-left one and ⌘⇧S for the right one, or dragging the edge well under
-its minimum width); a click on an icon brings it back, and the choice
-is kept on this machine. The right side bar:
+The Console is a left side bar, the task shown in the middle and a right
+side bar. A task is what you are working on with everything opened for
+it: tabs of any kind (terminals, a file's preview, a diff) on any hosts,
+in groups side by side. A window holds several and shows one, the
+programs in the others going on. (A *session* is only what runs on a
+host under tmux or screen; a tab can be attached to one.) A task has the
+name of its oldest tab's directory, file or session, the host's while
+that shell is at home, or one given with *Rename…*; it goes with its
+last tab, the window's last one staying, empty. ⌘⇧N, or the + at the
+head of the Tasks panel, begins one with a shell at home on the host of
+the tab with the keyboard; *Move to a new task* in a tab's menu makes
+one of that tab, and a tab dragged onto a task's row in the panel moves
+there.
+
+The left side bar has a strip of icons under the traffic lights (the
+strip and the right side bar's head drag the window): Tasks (below),
+Targets, and the gear of Settings at its foot. Targets is this machine
+and the hosts, a card each. A card's row is the host's dot, its name
+with what is wrong with it underneath (a failed attempt's reason in
+red), *Retry now* while it waits to be tried again, *Take over* when
+someone else's master is up, the lock (only where ssh has ControlMaster,
+macOS and Linux; dimmed while unlocked) and a + that begins a task there
+with a shell at home; no Connect switch, a shell logging in by itself. A
+click on the row opens the card under it, one at a time, whatever tab is
+brought up meanwhile, and shows that host in the right side bar until
+another tab is brought up; a second click shuts it. An open card has the
+host in short, two lines on every host: its address, cores and memory
+(the system, the uptime and every address in the tooltip), then a meter
+each for the CPU, the memory, the GPUs where there are any and the disk,
+their details in the tooltips; it is read every ten seconds while the
+panel is on screen, through the host's master, a host that is not up not
+at all. Under that, *Recent* is the directories opened by their path in
+the Files window's path bar or with *Open here*, eight at most, never
+the home directory and never gathered from where the shells have been;
+they are kept on this machine for each host, the same in every window. A
+click on one opens its file tree under it (below); its menu has *Open
+here* (a new task, with a shell there), *Add to this task* (a shell
+there in the task shown), *Open in the Files window*, *Copy path* and
+*Remove from list*. The *Files window* button beside *Recent* is for
+everywhere else on the host. The row's menu begins a task, reconnects,
+disconnects and opens the Host Settings window on the host's page, and
+the button at the panel's top right is the Host Settings window (⌘⇧,,
+where the ssh config is read again or opened in the editor). With the
+keyboard in the panel, ↩ on a host's row is its + and ⇧↩ opens its card.
+A red or yellow dot on the Targets button says that a host is in
+trouble, red for a failed attempt, yellow for a locked host that dropped
+and is being brought back, until the panel has been shown; an orange one
+on that of Tasks that a tab waits.
+
+The right side bar is the host of the tab with the keyboard: its dot and
+name at the top, its tabs beside them, and a click on a tab of another
+host, or a tab opened there, moves it to that host (opening a card in
+Targets, to that card's host until a tab is brought up); a tab on
+another host than the one the window opened on names its host. With a
+tab on *Local*, the right side bar is this machine's: the Status tab
+reads it the way it reads a host, Sessions lists the tmux and screen
+sessions running here, Ports its listening ports, opened at 127.0.0.1
+with no forward, and a new tab is your login shell, started as a
+terminal application starts it, with no ssh in between (the file tree in
+its card has nothing to upload or download; a drag still copies to a
+host's); a command of the Status tab that wants a password (a signal to
+another account's process) asks in the prompt window, as on a host. A
+click on the open tab of either side bar folds it away, as an editor's
+side bar does, its icons staying, and the terminals take the room (so
+does ⌘B for the left one and ⌘⇧S for the right one, or dragging the edge
+well under its minimum width); a click on an icon brings it back, and
+the choice is kept on this machine. The right side bar:
 
 * *Status*: uptime and load, CPU, memory and swap, the GPUs (`nvidia-smi`,
   where there is one), the disks, the network, the busiest processes and
@@ -185,7 +216,7 @@ is kept on this machine. The right side bar:
   `sudo` without a password where the account has it, otherwise `sudo`
   asks for one, and the question comes to the prompt window like ssh's
   own (see below). A double click on a
-  disk shows it in the *Files* tab. A volume on a removable
+  disk shows it in the host's card. A volume on a removable
   drive (USB, a card, a disc; `lsblk` says which, `diskutil` on macOS)
   has two buttons: unmount it, and eject the drive, which unmounts every
   volume on it and powers it off so that it can be pulled. The drive's
@@ -247,42 +278,80 @@ is kept on this machine. The right side bar:
   selected and is read with every reading in place of the busiest; a
   click on a row offers the same signals, and the button brings the
   busiest back (the choice is kept on this machine).
-* *Files*: the host's directory tree, the same view as the Files window's
-  panes (the favourites under the toolbar's star, the path bar under
-  the toolbar, which a click beside its folders makes a field to type a
-  path into, new folders and files, delete, the copies and their
-  progress underneath). A path typed there may begin with `~` for the
-  home directory or be one under the folder shown; the folders that
-  begin as the name being typed does are listed under the field, Tab
-  takes the marked one, ↩ shows it or what was typed, Esc leaves the
-  folder shown. The star's panel lists the favourites, the folders
-  shown last (*Recent*, a pin keeps one) and the places: the directory
-  of the shell with the keyboard, the home directory and a few fixed
-  ones. What is typed into its field filters the rows, ↑ and ↓ move the
-  mark, ↩ shows the folder marked, ⌘D keeps the folder shown or takes
-  it out, as the row at the foot does. A favourite is dragged by its
-  handle to another place, the pencil gives it a name of its own and
-  the ✕ takes it out; *Add to Favourites* in a folder's context menu
-  and a drag of folders onto the star keep one too. The favourites and
-  the recent folders are kept on this machine, a list for each host
-  and one for this machine, the same in every window. The tree is the tab's own: the folder it
-  shows, the folders open in it, what is selected and how it is ordered
-  are not the Files window's, and nothing done in one moves the other.
-  What they share is the host's: the copies, listed under both, with
-  their questions, and a folder that changed (a new file, a rename, a
-  copy that landed), read again wherever it shows. A folder opens and closes in the tree by
-  the chevron at its left, a double click enters it. Every directory shown keeps the
-  shape of its tree while the pane shows another: entered again, by a
-  double click, *Back* or *Up*, its folders are open as they were left,
-  the pane scrolled as it was, and after *Back* or *Up* the folder
-  just left is selected. The button at the
-  right of a folder's row, under the pointer, shuts every folder inside
-  it. A click on a file shows it in a
-  tab beside the terminals, in the group of tabs that has the keyboard,
-  the way an editor does: one temporary tab per group,
-  in italics, which the next file clicked takes over; a double click
-  (Return, *Preview* in its menu, or a double click on the tab itself)
-  keeps the tab. What the tab shows: text as
+* The file tree, which is no tab of the right side bar but part of a
+  host's card in Targets, under the directory opened there (whatever
+  shows a folder or a file in it brings the left side bar out on Targets
+  and opens the card): names only, the date and the size in a row's
+  tooltip. A folder opens and closes in the tree by the chevron at its
+  left or a double click; the button at the right of its row, under the
+  pointer, shuts every folder inside it. A click on a file selects it; a
+  double click (or Return, or *Open* in its menu) opens it as a task of
+  its own, in a preview tab, or goes to the task that is this file
+  alone.
+  On rows the right-click menu has: *Open* (a file), *Open here* (a
+  folder: a new task with a shell in it), *Add to this task* (a folder
+  as a shell in the group with the keyboard, a file beside the terminal,
+  in the group that shows one already or a new one to the right), on a
+  folder *Upload here…* (files picked on this machine) and *Add to
+  Favourites*, *Download…* (a folder on this machine for what is
+  selected), *New folder…* and *New file…* (in the folder, or beside the
+  file), *Copy path* (the paths of what is selected to the clipboard, as
+  the machine they are on has them, a line each), on one row alone
+  *Rename…* (another name where it is, a file's selected up to its
+  extension; a name that is taken is refused, nothing is written over; a
+  folder stays open as it was and a preview tab of the file, or of one
+  in the folder, follows it), *Delete…* and *Refresh*. On the blank, for
+  the directory shown: *Upload here…*, *Open here*, the new folder and
+  file, the favourite, *Copy path*, the hidden files shown or not,
+  *Refresh* and *Open in the Files window*. Files dragged in from the
+  desktop are copied into the folder they are dropped on. Rows dragged
+  onto a terminal tab are typed into it as their paths, quoted where
+  needed, a space after each. The host's copies are a line at the foot
+  of its card while there are any.
+  The Files window is two trees side by side, this host, this machine or
+  another host in either one, where a drag copies, with what the card's
+  tree leaves out: the dates and sizes under headings that sort, a
+  toolbar (the favourites under its star, new folder, new file, delete,
+  hidden files, back, up, refresh, the copy across) and the path bar.
+  The card's *Files window* button opens it, its pane on this host going
+  to the directory open in the card (*Back* there returns to where it
+  was; a window whose panes both show other machines is left as it is).
+  A double click enters a folder there. A click beside the path bar's
+  folders makes it a field to type a path into, which may begin with `~`
+  for the home directory or be one under the folder shown; the folders
+  that begin as the name being typed does are listed under the field,
+  Tab takes the marked one, ↩ shows it or what was typed, Esc leaves the
+  folder shown. A directory whose path was typed there is then under
+  *Recent* in the host's card. The star's panel lists the favourites,
+  the folders shown last (its own *Recent*, a pin keeps one) and the
+  places: the home directory and a few fixed ones. What is typed into
+  its field filters the rows, ↑ and ↓ move the mark, ↩ shows the folder
+  marked, ⌘D keeps the folder shown or takes it out, as the row at the
+  foot does. A favourite is dragged by its handle to another place, the
+  pencil gives it a name of its own and the ✕ takes it out; *Add to
+  Favourites* in a folder's context menu and a drag of folders onto the
+  star keep one too. The favourites and the recent folders are kept on
+  this machine, a list for each host and one for this machine, the same
+  in every window. Every directory shown keeps the shape of its tree
+  while the pane shows another: entered again, by a double click, *Back*
+  or *Up*, its folders are open as they were left, the pane scrolled as
+  it was, and after *Back* or *Up* the folder just left is selected. Its
+  panes have the same menus as the card's tree, with *Copy to* the other
+  pane instead of the downloads and uploads, *Open* for a folder and for
+  a file of this machine, *Go to folder…*, *Back* and *Up one
+  directory*, and no *Open here* or *Add to this task*. The folder shown
+  in a card, the folders open in it and what is selected are not the
+  window's, and nothing done in one moves the other. What they share is
+  the host's: the copies, listed in both, with their questions, and a
+  folder that changed (a new file, a rename, a copy that landed), read
+  again wherever it shows. A download goes to the folder picked and an
+  upload into the folder it was asked on: no pane of the window is
+  pointed anywhere for either. A name already taken where a copy lands
+  is asked about first (*Replace* or *Skip*, *Apply to all* for the rest
+  of the same drop). A copy that stopped can be continued from what it
+  wrote itself (▷); one that was replacing a file starts over, as does
+  an upload of a folder or of a file that had not begun.
+  What a preview tab shows: text as
   it is, its lines numbered (the numbers are not part of a selection),
   coloured by its syntax when its name, or the first line of a
   script without a suffix, says the language (up to 512 KB; a button
@@ -331,50 +400,20 @@ is kept on this machine. The right side bar:
   button on the header of a host's file (not in the quick terminal)
   downloads it to a folder picked on this machine, the whole file
   whatever the tab could show, as *Download…* in the tree does; the copy
-  is listed under the Files tab of that host. A right click on the
+  is listed in that host's card. A right click on the
   header's path, or on the tab, has *Copy path*, and the tab's menu
-  *Open in Files* besides: the file's folder in the Files tab, the file
-  selected. A download goes to the
-  folder picked and an upload into the folder it was asked on: no pane
-  of the Files window is pointed anywhere for either. The right-click menus have what the toolbar has. On rows:
-  *Open* (a folder) or *Preview*, *Download…* (a folder on this machine
-  for what is selected), on a folder *Upload here…* (files picked on
-  this machine) and *Shell here* (a terminal tab whose shell starts in
-  that directory), *New folder…* and *New file…* (in the folder, or
-  beside the file), on one row alone *Rename…* (another name where it
-  is, a file's selected up to its extension; a name that is taken is
-  refused, nothing is written over; a folder stays open as it was and
-  a preview tab of the file, or of one in the folder, follows it),
-  *Copy path* (the paths of what is selected to the clipboard, as the
-  machine they are on has them, a line each),
-  *Delete…* and *Refresh*. On the blank, for the
-  folder shown: *Upload here…*, *Shell here*, the new folder and file,
-  *Go to folder…*, *Copy path* (the folder's), *Back*, *Up one directory*, the hidden files shown
-  or not, *Refresh* and *Open in the Files window* (the window's pane
-  on this host shows the tab's folder, *Back* there returns to where it
-  was; a window whose panes both show other machines is left as it is).
-  The Files window's
-  panes have the same menus, with *Copy to* the other pane instead of
-  the downloads and uploads, and *Open* for a file of this machine.
-  Files dragged in from the desktop are copied too. A name already taken
-  where a copy lands is asked about first (*Replace* or *Skip*, *Apply to
-  all* for the rest of the same drop). A copy that stopped can be
-  continued from what it wrote itself (▷); one that was replacing a file
-  starts over, as does an upload of a folder or of a file that had not
-  begun. Rows dragged onto a terminal tab are typed
-  into it as their paths, quoted where needed, a space after each. The last button of the toolbar opens the Files
-  window, on the folder the tab shows: two trees side by side, this host, this machine or another host
-  in either one, where a drag copies.
+  *Open in Files* besides: the file's folder in the host's card, the file
+  selected.
 * *Sessions*: the tmux sessions (with their windows) and GNU screen
   sessions. A click attaches one in a terminal tab (`tmux attach`,
-  `screen -x`), or brings up the tab it is already in. Like a file of
-  the Files tab, a single click uses the temporary tab, in italics, of
+  `screen -x`), or brings up the tab it is already in. Like a row of the
+  *Diff* tab, a single click uses the temporary tab, in italics, of
   the group that has the keyboard, which the next session clicked takes over (the client in it detaches,
   the session lives on); a double click on the row, or on the tab
   itself, keeps the tab. Each row shows the
   session's current directory (tmux: the active window's; screen: the
   shell's, read from `/proc`, so Linux only), with two buttons: the
-  folder shows that directory in the *Files* tab, the terminal opens a
+  folder shows that directory in the host's card, the terminal opens a
   shell of the host in it, in a tab named after it. The pencil gives it
   another name (`tmux rename-session`, `screen -X sessionname`) and the
   cross ends it, with everything in it (`tmux kill-session`,
@@ -387,8 +426,8 @@ is kept on this machine. The right side bar:
   folder and terminal buttons as a session.
 * *Containers*, where the host has Docker or Podman: a click opens a shell
   inside one (`docker exec -it`). A container's bind mounts are listed
-  by their host side, with the folder and terminal buttons: the Files
-  tab, or a shell on the host, there (a menu when there are several).
+  by their host side, with the folder and terminal buttons: the host's
+  card, or a shell on the host, there (a menu when there are several).
 * *Ports*: the forwards you set up, and the host's own ports. A forward
   (the + on the Forwards label) goes either way: `-L` makes a port here
   reach a port on the host, `-R` makes a port on the host reach one here.
@@ -427,14 +466,14 @@ is kept on this machine. The right side bar:
   *History* (the last 300 commits). A click shows a file's diff, or a
   commit's, in the group's temporary diff tab, a double click in one
   of its own; a file's is read again when the tree changes. Its menu
-  opens the file, shows it in the Files tab or copies its path (a
+  opens the file, shows it in the host's card or copies its path (a
   commit's hash). A diff longer than 4 MB, or of more than 20000
   lines, is cut, and says so.
 
 The window opens with a shell on the host in its first terminal tab; the
-+ beside the tabs (or ⌘T) opens another shell, in the directory of the
-shell with the keyboard when it says where it is (the shell integration,
-below). A new tmux or screen session is the + at the head of the
++ beside the tabs (or ⌘T) opens another shell in the task shown, on the
+host of the tab with the keyboard and in the directory of its shell when
+it says where it is (the shell integration, below). A new tmux or screen session is the + at the head of the
 *Sessions* tab's tmux or screen part, an interactive job (`srun --pty bash`, `qsub -I`) the +
 at the head of the *Jobs* tab, where the host has a scheduler; × closes a tab, ⌘W the one with the
 keyboard (with no tab open, ⌘W closes the window, as ⌘⇧W does at any
@@ -444,8 +483,7 @@ the directory it starts in (its home when empty; the folder button
 picks one from a tree of the host's folders, or with this machine's own
 dialog for Local) and a command to run in it instead of the shell,
 which the session ends with (`cmd; exec $SHELL` keeps a shell after
-it). The tabs are in groups,
-as an editor's are: the split button at the right of a tab row, a tab's
+it). The tabs of a task are in groups, as an editor's are: the split button at the right of a tab row, a tab's
 right-click menu, ⌘D (right) and ⌘⇧D (down) put a second group beside
 or under it, showing what the tab shows (a terminal's command run once
 more: another shell in the same directory, the session attached a second
@@ -459,7 +497,7 @@ others back. A group whose last tab closes goes, as does one closed
 with ⌘⌥W (the last one stays, empty). ⌘⇧ held for a moment draws the
 host wheel over the terminals, this machine and the hosts round a
 centre, each with its colour, the way a game offers its weapons: a
-shell on another host, as a click in Targets opens one. Nothing is marked when it
+shell on another host, in the task shown. Nothing is marked when it
 opens: the middle is a ✕, red while the mark is there, and letting ⌘ go
 then opens nothing. An
 arrow marks the host that lies its way from the middle, its state
@@ -508,9 +546,9 @@ alone, no bar, column or tab rows, and on macOS no title bar; the keys
 ⌃⌥ and an arrow put the window in a half or a quarter of the screen,
 ⌃⌥↩ over the whole of it and back again and ⌃⌥⇧← and ⌃⌥⇧→ on the
 screen before or after, since there is nothing left to drag it by).
-The window comes back as it was closed: the groups and their tabs
-are kept on this machine under the host the window opened on, the terminals
-connect again, each on its host, and run their commands (a session made
+The window comes back as it was closed: the tasks, their groups and their
+tabs are kept on this machine under the host the window opened on, and
+once a task is first shown its terminals connect again, each on its host, and run their commands (a session made
 here is attached again, or made again when it is gone), the previews
 show their files. Of a group's plain shells only one comes back, the
 one that was shown, in its directory: the groups are laid out as they
@@ -566,9 +604,10 @@ start yourself in a shell tab needs `set -as terminal-features
 ",xterm-256color:hyperlinks"` in its `tmux.conf`, or a link such as
 Claude Code's session name shows as bare text. Paths are links too, absolute ones
 and ones under the shell's directory when it says where it is (below):
-a ⌘-click shows the file in the right side bar's *Files* tab, its
-directory entered and the file selected (a path ending in a slash
-enters that directory), the side bar being the terminal's host's;
+a ⌘-click shows the file in the terminal's host's card, its directory
+opened there and the file selected (a path ending in a slash opens that
+directory; the Files window instead while the right side bar shows another
+host);
 ⌥⌘-click shows the file in a preview
 tab of the group instead. ⌘F finds in the terminal:
 a strip in the tab's top right corner, every match marked and the one
@@ -589,8 +628,8 @@ a tab's own can still be switched either way. The bells are kept with
 the layout.
 The right button over a terminal offers copy, paste, select all, the
 last command's output (Select last), find and clear, and Open in Files,
-which shows the directory the shell is in in the right side bar's Files tab
-(the one it started in when the shell integration is off), the side
+which shows the directory the shell is in in the host's card
+(the one it started in when the shell integration is off), the left side
 bar coming out for it when folded away. A tab that is not up gets a dot when
 output arrives in it, orange when its bell rang, green or red when a
 command of its ended well or badly (with the shell integration, below);
@@ -612,41 +651,41 @@ at, and no more than a dozen of the Console's are left standing. The
 notifications are a switch in Settings. macOS shows none
 for a binary outside an app bundle (a `cargo tauri dev` run): the log
 says `notification not shown`, once, and why.
-The Activity panel, the left side bar's and no host's, has every
-terminal tab of every Console window, whatever host each runs on: each
-a row that brings its tab up, its window with it, and moves nothing
-else. *Waiting*: a tab whose output rested on a question or where a password
-is asked for at the prompt, one whose bell rang or whose program sent a
-notification while nobody watched it, one whose program says it is
-blocked; the one that has waited longest first. *Running*: a command
-that has run for more than ten seconds or reports its progress (the
-row has the bar); a program typed into (a remote shell, a REPL, an
-agent) only while it still writes ten seconds after the last key, a
-full-screen program never. *Ended*: a command that
-failed, or one that ran long (ten seconds, or what *A command is long
-after* in Settings says) and ended, while nobody
-watched, and a program typed into that wrote for a while and stopped;
-the latest first. *Connection lost*: a tab whose terminal is gone
-(the connection dropped, the login failed), with *Connect again* in
-its row's menu; a watched one keeps its place and gets its bell back
-when it connects. *Detached*: a kept shell no tab shows (below), a click bringing it
-back. *Idle*: the rest, a shell at its prompt or a
-full-screen program, in places that do not change (this window's tabs
-first, in their order, then the other windows'). The row of the tab
-that is up here is highlighted. A tab whose ready bell is on is one
-you watch: those lead the panel under *Watched*, whatever they do, in
-places that do not change. A right click on a row acts on its tab in
-whichever window it is: the ready bell switched (*Ring when ready*,
-*Stop the ready bell*), an idle tab marked unread, to come back to
-(listed under *Ended* as *Unread* until it is looked at), what ended
-in a tab marked seen without going there, the tab closed (with a
-command running in it, its window comes forward and asks first). ⌘.
-shows the panel with the keyboard in it: ↑ ↓ choose a row, ↩ opens it,
-⌘. again or Esc gives the keyboard back; a column folded away, or an
-immersive window's, comes out for it and goes again with the panel it
-had. The quick terminal has no column: ⌘. opens the Activity list
-there, the same rows without the idle ones in a menu at the window's
-top right. ⌘⇧. goes to the next tab that waits without either, round
+The Tasks panel, the left side bar's and no host's, has this window's
+tasks, the newest first and the one shown highlighted: each with an
+orange dot while a tab of it waits, its hosts when its name does not say
+them, a × under the pointer (it asks first when a command runs) and
+*Rename…* and *Close* in its menu, and under it a row for each tab; a
+task whose one tab says no more than its name is a single line. Then
+come the *Other windows*, their tasks and tabs, and under *Detached* the
+kept shells no tab shows (below), a click bringing one back in a task of
+its own. A click on a row brings its tab up, its task and its window
+with it. A tab's row says what runs there and which of these it is.
+Waiting: its output rested on a question or a password is asked for at
+the prompt, its bell rang or its program sent a notification while
+nobody watched it, or its program says it is blocked. Running: a command
+that has run for more than ten seconds or reports its progress (the row
+has the bar); a program typed into (a remote shell, a REPL, an agent)
+only while it still writes ten seconds after the last key, a full-screen
+program never. Ended: a command that failed, or one that ran long (ten
+seconds, or what *A command is long after* in Settings says) and ended,
+while nobody watched, and a program typed into that wrote for a while
+and stopped. Connection lost: a tab whose terminal is gone (the
+connection dropped, the login failed), with *Connect again* in its menu.
+Idle: the rest, a shell at its prompt, a full-screen program, a preview.
+A tab whose ready bell is on has a bell on its row. A right click on a
+terminal's row acts on its tab in whichever window it is: the ready bell
+switched (*Ring when ready*, *Stop the ready bell*), a kept shell
+detached, an idle tab marked unread, to come back to (shown as ended,
+*Unread*, until it is looked at), what ended in a tab marked seen
+without going there, the tab closed (with a command running in it, its
+window comes forward and asks first). ⌘. shows the panel with the
+keyboard in it: ↑ ↓ choose a row, ↩ opens it, ⌘. again or Esc gives the
+keyboard back; a column folded away, or an immersive window's, comes out
+for it and goes again with the panel it had.
+The quick terminal has no column: ⌘. opens the Activity list there, the
+tabs of every window that are not idle, by what they are doing, in a menu
+at the window's top right. ⌘⇧. goes to the next tab that waits without either, round
 all of them. A tab looked at (up in its group, the window
 in front) loses what ended there, its bell and its notification; a
 question stays until it is answered, and the tab has an orange dot
@@ -717,12 +756,12 @@ tab is its client in control mode, so nothing of tmux shows. The shell
 outlives the connection: a tab that connects again, after a drop, a
 quit or a closed window, is the same shell with what it showed. Closing
 the tab ends the shell; *Detach* in the tab's menu leaves it on the
-host and lists it under *Detached* in the Activity panel, where it is
+host and lists it under *Detached* in the Tasks panel, where it is
 attached again or ended. tmux 3.2 or later on the host, a plain shell
 without one.
 
-The shell integration: a shell started from the Console (a new tab,
-*Shell here*, not a tmux or screen session, whose shell was started
+The shell integration: a shell started from the Console (a new tab or
+task, *Open here*, not a tmux or screen session, whose shell was started
 before) gets a few lines of ours in its startup, for bash, zsh and
 fish, which mark the prompt, the command and its end with its exit
 status (OSC 133, what iTerm2, VS Code and Ghostty speak too: a shell
@@ -869,7 +908,8 @@ every Console window. What follows are the defaults on macOS.
 
 | key | does |
 | --- | --- |
-| ⌘T | a new shell on the host, in the group with the keyboard |
+| ⌘⇧N | a new task, with a shell at home on the host of the tab with the keyboard (Ctrl+Alt+Shift+N on Linux) |
+| ⌘T | a new shell in the task shown, on the host and in the directory of the tab with the keyboard |
 | ⌘W | closes the tab with the keyboard; with no tab open, the window |
 | ⌘⌥W | closes the group, every tab of it |
 | ⌘⇧W | closes the window |
@@ -902,11 +942,11 @@ every Console window. What follows are the defaults on macOS.
 | ⌘R | the Status tab read again now |
 | ⌘B | the left side bar folded away, and back |
 | ⌘⇧S | the right side bar folded away, and back |
-| ⌘⇧L, ⌘⌥→ from the rightmost group | the keyboard to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc; ⌘⌥← from the leftmost group goes to the left side bar): a side bar folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the Files tree has its arrows and ↩, the lists of targets, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does |
-| ⌘. | the Activity panel with the keyboard in it: every terminal tab of every window; ↑ ↓ choose a row, ↩ goes to its tab, ⌘. again or Esc goes back (the Activity list in the quick terminal) |
+| ⌘⇧L, ⌘⌥→ from the rightmost group | the keyboard to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc; ⌘⌥← from the leftmost group goes to the left side bar): a side bar folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the file tree has its arrows and ↩, the lists of tasks, hosts, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does (on a host's row, ↩ is its + and ⇧↩ opens its card) |
+| ⌘. | the Tasks panel with the keyboard in it: this window's tasks and tabs, then the other windows'; ↑ ↓ choose a row, ↩ goes to it, ⌘. again or Esc goes back (the Activity list in the quick terminal) |
 | ⌘⇧. | to the next tab that waits for you, in any window, the one that has waited longest first |
 | ⌘, | Settings (the gear) |
-| ⌘⇧P | the command palette: the window's tabs, the panels, the hosts and every action, found by typing |
+| ⌘⇧P | the command palette: the window's tabs and tasks, the panels, the hosts and every action, found by typing |
 | ⌘⇧, | the Host Settings window, on the page of the host the Console shows |
 | ⌘Q | quits |
 

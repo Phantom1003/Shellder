@@ -2,6 +2,8 @@
 
 The Status panel shows what the host is doing, in cards: uptime and load, CPU, memory and swap, the GPUs, the disks, the network, the busiest processes and who is logged in. The readings are taken again every few seconds. Some cards also act on the host: add swap, mount and eject a removable drive, send a process a signal.
 
+A few of the readings, the CPU, the memory, the GPUs, the disk and the address, are also in the host summary of an open [host card](console.md#an-open-card).
+
 {{#include figures/console-status.html}}
 
 ## The summary card
@@ -48,7 +50,7 @@ Where the host has `nvidia-smi`, each GPU has its name, a *Load* gauge and a *Me
 
 ## The Disks card
 
-Each mounted disk has a gauge: its mount point, the free space, the device and how much of the total is used. A double click on a disk shows it in the [Files panel](console-files.md).
+Each mounted disk has a gauge: its mount point, the free space, the device and how much of the total is used. A double click on a disk shows it in the host card's [file tree](console-files.md).
 
 ### Removable drives
 

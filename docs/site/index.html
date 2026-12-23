@@ -41,8 +41,8 @@
 <main>
   <section class="about">
     <h1>Shellder</h1>
-    <p lang="en">Shellder is our SSH terminal for macOS and Linux. All hosts of your <code>~/.ssh/config</code> get their window in Shellder. On the right, the window holds terminals in tabs and splits. On the left, the side bar shows the load of the machine (CPU, memory, GPU, disks) and opens what the machine holds (files, tmux sessions, containers, ports). In the background, Shellder keeps the connections open and answers the login questions of ssh with the passwords and TOTP secrets that you store in your keychain.</p>
-    <p lang="zh">Shellder 是我们为 macOS 和 Linux 写的 SSH 终端。<code>~/.ssh/config</code> 里的主机在 Shellder 里各有一个窗口。窗口右边是终端，可以开多个标签页，也可以分栏。左边的侧栏显示这台机器的负载（CPU、内存、GPU、磁盘），并能打开机器上的内容（文件、tmux 会话、容器、端口）。Shellder 在后台保持连接。ssh 登录时要密码或验证码，Shellder 就用你存在钥匙串里的那一份来回答。</p>
+    <p lang="en">Shellder is our SSH terminal for macOS and Linux. All hosts of your <code>~/.ssh/config</code> get their window in Shellder. In the middle, the window holds terminals in tabs and splits, and each task has its own set of them. The left side bar lists the tasks and the hosts. The right side bar shows the load of the machine (CPU, memory, GPU, disks) and what the machine holds (tmux sessions, containers, ports, Git changes). In the background, Shellder keeps the connections open and answers the login questions of ssh with the passwords and TOTP secrets that you store in your keychain.</p>
+    <p lang="zh">Shellder 是我们为 macOS 和 Linux 写的 SSH 终端。<code>~/.ssh/config</code> 里的主机在 Shellder 里各有一个窗口。窗口中间是终端，可以开多个标签页，也可以分栏，每个任务各有自己的一组。左侧栏列出任务和主机。右侧栏显示这台机器的负载（CPU、内存、GPU、磁盘）和机器上的内容（tmux 会话、容器、端口、Git 改动）。Shellder 在后台保持连接。ssh 登录时要密码或验证码，Shellder 就用你存在钥匙串里的那一份来回答。</p>
     <p class="links">
       <a class="button primary" lang="en" href="https://github.com/Phantom1003/Shellder/releases">Download</a>
       <a class="button primary" lang="zh" href="https://github.com/Phantom1003/Shellder/releases">下载</a>
@@ -78,13 +78,13 @@
         <span lang="zh">输入 <code>sudo systemctl restart nginx</code>。sudo 要密码时，Shellder 在终端右上角给出这台主机存好的密码，点“输入”就把密码填进去。</span>
       </li>
       <li>
-        <span lang="en">The second icon on the left opens the Files panel. Click files to open them in tabs next to the terminal.</span>
-        <span lang="zh">左边第二个图标打开文件面板。点文件，文件就在终端旁边的标签页里打开。</span>
+        <span lang="en">The second icon on the left lists the hosts. Click <code>gpu-box</code> to open its card, then a directory under <em>Recent</em> to see its files. Double-click a file to open it as a task of its own.</span>
+        <span lang="zh">左边第二个图标列出主机。点 <code>gpu-box</code> 打开它的卡片，再点“最近访问”里的目录，就看到里面的文件。双击文件，文件就作为一个新任务打开。</span>
         <button type="button" class="show" data-do="files"><span lang="en">Show me</span><span lang="zh">演示</span></button>
       </li>
       <li>
-        <span lang="en">The third icon lists the tmux and screen sessions of the host. Click sessions to attach them in tabs.</span>
-        <span lang="zh">第三个图标列出主机上的 tmux 和 screen 会话。点会话，就在标签页里连进去。</span>
+        <span lang="en">The second icon at the top right lists the tmux and screen sessions of the host. Click sessions to attach them in tabs.</span>
+        <span lang="zh">右上角第二个图标列出主机上的 tmux 和 screen 会话。点会话，就在标签页里连进去。</span>
         <button type="button" class="show" data-do="sessions"><span lang="en">Show me</span><span lang="zh">演示</span></button>
       </li>
       <li>
@@ -98,16 +98,16 @@
         <button type="button" class="show" data-do="wheel"><span lang="en">Show me</span><span lang="zh">演示</span></button>
       </li>
       <li>
-        <span lang="en">The gear at the top right of the Console opens Settings. On the <em>Terminal</em> page, turn <em>Opacity</em> down and the desk shows through the window; <em>Background blur</em> under it blurs what shows.</span>
-        <span lang="zh">控制台右上角的齿轮打开设置窗口。在“终端”页把“不透明度”调低，窗口后面的桌面就透出来；下面的“背景模糊”把透出来的东西模糊掉。</span>
+        <span lang="en">The gear at the bottom left of the Console opens Settings. On the <em>Terminal</em> page, turn <em>Opacity</em> down and the desk shows through the window; <em>Background blur</em> under it blurs what shows.</span>
+        <span lang="zh">控制台左下角的齿轮打开设置窗口。在“终端”页把“不透明度”调低，窗口后面的桌面就透出来；下面的“背景模糊”把透出来的东西模糊掉。</span>
       </li>
       <li>
         <span lang="en">Click <em>Host Settings</em> above and flip the switches of the hosts. We set up <code>db-staging</code> to fail because this shows how Shellder keeps retrying locked hosts.</span>
         <span lang="zh">点上面的“主机设置”，拨动主机的开关。我们把 <code>db-staging</code> 设成总是连接失败，因为这样能看到 Shellder 怎样反复重连上了锁的主机。</span>
       </li>
       <li>
-        <span lang="en">The shell of the demo knows several commands, which <code>help</code> lists. Shellder refreshes the readings on the left at 5-second intervals.</span>
-        <span lang="zh">演示里的 shell 认得若干条命令，<code>help</code> 会列出它们。左边的读数每 5 秒刷新一次。</span>
+        <span lang="en">The shell of the demo knows several commands, which <code>help</code> lists. Shellder refreshes the readings on the right at 5-second intervals.</span>
+        <span lang="zh">演示里的 shell 认得若干条命令，<code>help</code> 会列出它们。右边的读数每 5 秒刷新一次。</span>
       </li>
     </ul>
   </section>

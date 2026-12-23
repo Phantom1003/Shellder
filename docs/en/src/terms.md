@@ -2,7 +2,7 @@
 
 > **A proposal, not yet settled.** These are the names the documentation is to use for every part of the app. The interface, its Chinese translation and the manual still use the older names in the last column; they are to follow once the list is agreed.
 
-One thing has one name, and one name means one thing. Where a word had two uses, one of them got another word: *tab* is now only what the Console's right side holds, and what the left side shows is a *panel*.
+One thing has one name, and one name means one thing. Where a word had two uses, one of them got another word: *tab* is now only what the Console's tab area holds, and what a side bar shows is a *panel*.
 
 
 ## Everywhere
@@ -72,44 +72,49 @@ The host list on the left, the selected host's page on the right, the log panel 
 
 ## The Files window and the file tree
 
-The file tree is drawn in two places: in each pane of the Files window and in the Console's Files panel.
+The file tree is drawn in two places: in each pane of the Files window, with everything around it, and in a host card of the Console's Targets panel, the names alone.
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
 | **Files window** | 文件窗口 | A window per host with two panes side by side, where a drag copies. | Files, the Files window |
 | **pane** | 窗格 | One half of the Files window, showing one host's file tree. | pane, tree; 栏 |
 | **host picker** | 主机选择器 | The button at a pane's top left that chooses which host, or this machine, the pane shows. | (no name), “another machine”; `source` |
-| **file toolbar** | 文件工具栏 | The buttons above a file tree: favourites, new folder, new file, delete, hidden files, back, up, refresh. | the toolbar, the bar above |
-| **file tree** | 文件树 | The list of a folder's entries, in which a folder opens in place. | tree, the pane, the list |
-| **column headings** | 列标题 | Name, Date Modified and Size above the file tree; a click sorts by one, the *sort arrow* (排序箭头) says which way. | header (in the code) |
+| **file toolbar** | 文件工具栏 | The buttons above a pane's file tree: favourites, new folder, new file, delete, hidden files, back, up, refresh. | the toolbar, the bar above |
+| **file tree** | 文件树 | The list of a folder's entries, in which a folder opens in place. | tree, the pane, the list; the Files panel, the Files tab (in the Console); 文件面板 |
+| **column headings** | 列标题 | Name, Date Modified and Size above a pane's file tree; a click sorts by one, the *sort arrow* (排序箭头) says which way. | header (in the code) |
 | **file row** | 文件行 | An entry of the file tree. | row |
 | **disclosure arrow** | 展开箭头 | The arrow at a folder's left that opens and closes it in the tree. | the chevron |
 | **path bar** | 路径栏 | The folder's path under the file toolbar, each part a button; a click beside them makes it a field to type a path into. | the address bar, breadcrumbs |
 | **favourites** | 收藏夹 | The folders kept under the file toolbar's star, a list for each host and one for this machine, each with a name of its own if given one; its panel also has the *recent* folders (最近访问), shown last, and the *places* (常用位置): the terminal's directory, the home directory and a few fixed folders. | bookmarks, pinned folders, a folder menu |
 | **folder picker** | 文件夹选择器 | The small tree of folders that a new session's folder button opens. | a tree of the host's folders |
-| **copies strip** | 复制状态条 | The one line under the file tree: the copy under way with its progress, how many wait, *Clear*. | Transfers; the strip (in the code) |
+| **copies strip** | 复制状态条 | The one line under the Files window's panes, and at the foot of a host card while there are copies: the copy under way with its progress, how many wait, *Clear*. | Transfers; the strip (in the code) |
 | **copies list** | 复制列表 | Every copy of this host, opened from the copies strip. | the list underneath, history |
 | **name question** | 重名提问 | The dialog asked when a copy lands on a name that is taken: *Replace*, *Skip*, *Apply to all*. | their questions |
 | **continue** | 继续 | Go on with a copy that stopped, from what it wrote (▷). | continue, go on, resume; 从断点继续 |
 
 ## The Console window
 
-The left side bar (Activity, Targets, the Settings button), the tab area in the middle, and the right side bar, whose panels are the host of the tab with the keyboard. *Tab* is a word for the tab area only.
+The left side bar (Tasks, Targets, the settings button), the task shown in the middle, and the right side bar, whose panels are the host of the tab with the keyboard, or of the host card opened since. *Tab* is a word for the tab area only, and *session* one for what runs on a host (tmux, screen); what holds the tabs is a *task*.
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
 | **Console** | 控制台 | A host's window of readings and terminals. | Console; 监控台, Console |
-| **command palette** | 命令面板 | The search field with a list under it that ⌘⇧P opens in a Console: the window's tabs, the panels, the hosts and every action, found by typing. |  |
-| **Activity panel** | 活动面板 | A panel of the left side bar, which belongs to no host: every terminal tab of every Console window, the watched ones (their ready bell on) first, then the ones that wait for you, are running, ended while not looked at or are idle, each an *activity row* (活动行) that brings its tab up. |  |
-| **Activity list** | 活动列表 | The activity rows of the Activity panel without the idle ones, in a menu that ⌘. opens in the quick terminal, which has no side bars. |  |
-| **left side bar** | 左侧栏 | The region at the window's left: its panel switcher under the traffic lights and one panel, the Activity panel or the Targets panel; it folds away (⌘B), the switcher staying. | the side bar, the column; 左栏, 侧栏 |
-| **Targets panel** | 目标面板 | The left side bar's list of this machine and the hosts, a row each with its status dot, lock and + (a new session there, as a click on the row); its context menu reconnects, disconnects and opens the host's page. The button at its top right opens the Host Settings window. | the host menu; 主机菜单 |
+| **command palette** | 命令面板 | The search field with a list under it that ⌘⇧P opens in a Console: the window's tabs and tasks, the panels, the hosts and every action, found by typing. |  |
+| **task** | 任务 | What a Console window holds and shows one of at a time: tabs of any kind, on any hosts, in groups side by side. It has a name and goes with its last tab. | session (left for tmux and screen); 会话 |
+| **Tasks panel** | 任务面板 | A panel of the left side bar, which belongs to no host: this window's tasks, each with its tabs and what they are doing, then the tasks of the other windows, then the detached shells. | Activity panel; 活动面板 |
+| **task row** | 任务行 | A task in the Tasks panel: its name and its hosts. A click shows the task, a tab dragged onto it moves there. |  |
+| **activity row** | 活动行 | A tab in the Tasks panel or in the Activity list: what runs in it, what it waits for or how it ended, and for how long. A click brings the tab up. |  |
+| **Activity list** | 活动列表 | The tabs of every Console window that are not idle, in a menu that ⌘. opens in the quick terminal, which has no side bars. |  |
+| **left side bar** | 左侧栏 | The region at the window's left: its panel switcher under the traffic lights and one panel, the Tasks panel or the Targets panel; it folds away (⌘B), the switcher staying. | the side bar, the column; 左栏, 侧栏 |
+| **Targets panel** | 目标面板 | The left side bar's panel of this machine and the hosts, a host card each. What is opened from it is a new task. The button at its top right opens the Host Settings window. |  |
+| **host card** | 主机卡片 | A host in the Targets panel: a row with its status dot, its name, its lock (where ssh has ControlMaster) and + (a new task there). A click on the row opens the card, one at a time, with the host summary and the recent directories under it. The row's context menu reconnects, disconnects and opens the host page. | target row |
+| **host summary** | 主机概要 | The two lines at the top of an open host card: the address, the cores and the memory; then a meter each for the CPU, the memory, the GPUs and the disk. | the compact Status; `tstat` in the code |
+| **recent directories** | 最近访问的目录 | The directories listed in an open host card under *Recent*: the ones opened by their path in the Files window or with *Open here*. A click on one opens its file tree under it. | opened directories; `opened-dirs` in the code |
 | **settings button** | 设置按钮 | The gear at the foot of the left side bar's panel switcher, which opens the Settings window. | the gear in the top bar; `keysbtn` |
-| **right side bar** | 右侧栏 | The region at the window's right: the host of the tab with the keyboard, its panel buttons, and one panel of that host; it folds away (⌘⇧S), the buttons staying. | the column, the side bar |
+| **right side bar** | 右侧栏 | The region at the window's right: the host of the tab with the keyboard (or of the host card opened since), its panel buttons, and one panel of that host: Status, Sessions, Jobs and Containers where the host has them, Ports, Diff; it folds away (⌘⇧S), the buttons staying. | the column, the side bar |
 | **panel switcher** | 面板切换条 | The left side bar's strip of icons, and the right side bar's row of them beside the host's name. | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **panel button** | 面板按钮 | An icon of a panel switcher: it shows its panel, and the shown panel's button folds its side bar. | tab; `.tabstrip .tab` |
 | **Status panel** | 状态面板 | The host's readings, in cards. | the Status tab; 状态页, “状态”标签页 |
-| **Files panel** | 文件面板 | The host's file tree, with its copies strip. | the Files tab; “文件”标签页 |
 | **Sessions panel** | 会话面板 | The host's tmux and screen sessions. | the Sessions tab |
 | **Jobs panel** | 作业面板 | Your Slurm and PBS jobs, on a host that has a scheduler. | the Jobs tab |
 | **Containers panel** | 容器面板 | The Docker or Podman containers. | the Containers tab |
@@ -147,25 +152,25 @@ The left side bar (Activity, Targets, the Settings button), the tab area in the 
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
-| **tab area** | 标签区 | The right region of the Console: one group, or several split apart. | the terminals, terminals in tabs |
+| **tab area** | 标签区 | The middle region of the Console, where the task shown is: one group, or several split apart. | the terminals, terminals in tabs |
 | **group** | 分组 | A set of tabs with its own tab bar, showing one of them. | group; 分组, 组 |
 | **tab bar** | 标签栏 | The row of a group's tabs with the group buttons at its right. | tab row; 标签行 |
 | **tab** | 标签页 | One thing open in a group: a terminal, a preview or a diff. | tab; 标签, 标签页 |
-| **new-tab button** | 新建按钮 | The + after the last tab: a new shell on the host. | the + |
+| **new-tab button** | 新建按钮 | The + after the last tab: a new shell in the task shown, on the host and in the directory of the tab with the keyboard. | the + |
 | **group buttons** | 分组按钮 | The buttons at a tab bar's right: the group's ready bell, the background button and the split button. | the ends |
 | **background button** | 背景按钮 | Gives the group's terminals, or its previews, a dark or a light background. | the sun and moon, the light/dark button, the group's button |
 | **split** | 分栏 | A second group beside or under one, and the act of making it; the *split button* (分栏按钮) offers both ways. | split |
 | **divider** | 分隔线 | The line between two groups, which drags. | divider |
 | **drop zone** | 放置区 | Where a dragged tab would land, shown while it is dragged: a tab bar, a group's edge (a split) or its middle. |  |
 | **solo** | 单独显示 | One group shown alone, as large as the tab area (⌘⇧↩), and back. | the group alone, shown alone; `zoom` in the code |
-| **layout** | 布局 | The groups, their splits and their tabs, kept per host and brought back with the window. | the layout |
+| **layout** | 布局 | The tasks, their groups, splits and tabs, kept per host and brought back with the window. | the layout |
 
 ## Tabs
 
 | Term | Chinese | What it is | Called before |
 |---|---|---|---|
 | **terminal tab** | 终端标签页 | A tab that is a terminal. By what runs in it: a *shell tab* (shell 标签页), a *session tab* (会话标签页), a *job tab* (作业标签页), a *container tab* (容器标签页). | terminal tab, shell tab |
-| **preview tab** | 预览标签页 | A tab that shows a file of the Files panel. | a preview tab, the previews |
+| **preview tab** | 预览标签页 | A tab that shows a file. | a preview tab, the previews |
 | **diff tab** | 差异标签页 | A tab that shows a file's changes, or a commit's, from the Diff panel. |  |
 | **temporary tab** | 临时标签页 | A tab opened by a single click, its name in italics: the next single click takes it over. | temporary tab |
 | **kept tab** | 固定标签页 | A tab that stays: opened by a double click, or a temporary tab double-clicked. To *keep* a tab is 固定. | keeps the tab; 保留, 固定 |
@@ -185,7 +190,7 @@ The left side bar (Activity, Targets, the Settings button), the tab area in the 
 | **paste question** | 粘贴确认 | The strip that asks before several lines are pasted into a shell that would run them. | a strip |
 | **find strip** | 查找条 | The search field with its count and arrows, in a terminal (⌘F) and in a preview alike. | a strip, the search strip |
 | **terminal menu** | 终端菜单 | The context menu of a terminal. |  |
-| **path link** | 路径链接 | A path in a terminal's text: ⌘-click shows the file in the Files panel, ⌥⌘-click in a preview tab. | Paths are links too |
+| **path link** | 路径链接 | A path in a terminal's text: ⌘-click shows the file in the host card's file tree, ⌥⌘-click in a preview tab. | Paths are links too |
 | **shell integration** | Shell 集成 | The lines a shell started by the Console is given, which mark its prompts and report its directory. | shell integration |
 | **kept shell** | 保持的 shell | A shell tab's shell run in a tmux session of Shellder's own on its host, so that it outlives the tab's connection and the tab comes back with what it showed; one that no tab shows is *detached* (已分离). | persistent shell, session shell; 持久 shell |
 | **prompt mark** | 提示符标记 | Where the shell integration says a prompt, a command or its output begins; what ⌘↑ and ⌘↓ jump between. | the marks |

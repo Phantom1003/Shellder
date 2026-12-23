@@ -14,7 +14,7 @@ it cannot answer, such as an unknown host key.
 
 <img src="docs/images/en/front-main.png" width="720" alt="The Host Settings window: the host list with a status dot and a Connect switch per host, and the selected host's page with its connection, tools, stored credentials and effective ssh configuration">
 
-<img src="docs/images/en/front-console.png" width="720" alt="A host's Console window: the Status panel with the host's load, CPU, memory, GPUs and disks beside a shell on the host in a tab">
+<img src="docs/images/en/front-console.png" width="720" alt="A Console window: the hosts on the left with one host's card open on its recent directories, a shell on the host in the middle, and the Status panel with its load, CPU, memory, GPUs and disks on the right">
 
 ## Why
 
@@ -37,12 +37,14 @@ per host in the menu bar.
   off clears the lock.
 - A per-host keep-alive mode for servers that reject session-less
   connections.
-- A console per host. One click opens a window on what the host is
-  doing: load, CPU, memory, GPUs, disks, network, the busiest processes, and its tmux
-  sessions, any of which opens in the window's own terminal, through the
-  master when it is up and on a login of its own otherwise, with the prompts
-  answered for you either way. A plain shell goes to your terminal
-  application.
+- A Console for the work. A task holds what it takes, on any hosts:
+  shells, tmux sessions and file previews, in tabs and splits, all back
+  after a restart. The hosts are listed on the left, each with a card
+  of its load and its recent directories; on the right is what the host is
+  doing: load, CPU, memory, GPUs, disks, network, the busiest processes, its
+  tmux sessions, containers and ports. A terminal goes through the master
+  when it is up and on a login of its own otherwise, with the prompts
+  answered for you either way.
 - A file browser per host. The host's directory tree next to your own:
   drag a file from one side to the other and it is copied, with the
   progress underneath; a copy that stopped halfway goes on from where it
@@ -81,9 +83,9 @@ Prebuilt bundles for every commit are attached to the
 and tagged versions are published under
 [Releases](https://github.com/Phantom1003/Shellder/releases).
 
-Then flip the switch next to a host. The first time, Shellder asks for the
-password and offers to save it in the keychain. Lock the host and it
-reconnects on its own from then on.
+Then click the + next to a host for a shell on it. The first time, Shellder
+asks for the password and offers to save it in the keychain. Lock the host
+and it reconnects on its own from then on.
 
 ```bash
 shellder hosts               # Host entries and their ControlPath

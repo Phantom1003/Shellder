@@ -6,7 +6,7 @@ Three features of the Console window are about the window as a whole and not abo
 
 ## The host wheel
 
-The host wheel is a ring of hosts drawn over the tab area: this machine (*Local*) at the top, then the hosts of the host list round a centre, each with its colour from the list, the way a game offers its weapons. It opens a shell on the chosen host, as a click in the [Targets panel](console.md#the-targets-panel) does. In the centre is a ✕. When the wheel opens, no host is chosen and the ✕ is red: letting go then opens nothing. A chosen host has its state under its name.
+The host wheel is a ring of hosts drawn over the tab area: this machine (*Local*) at the top, then the hosts of the host list round a centre, each with its colour from the list, the way a game offers its weapons. It opens a shell on the chosen host in the task shown, where the + of a host in the [Targets panel](console.md#the-targets-panel) begins a new task. In the centre is a ✕. When the wheel opens, no host is chosen and the ✕ is red: letting go then opens nothing. A chosen host has its state under its name.
 
 ### Opening it
 
@@ -24,7 +24,7 @@ The wheel does not open while a dialog is up in the window.
 
 ### Letting go
 
-Letting ⌘ go opens a shell on the chosen host, in the group with the keyboard focus. The window keeps showing its host, so the tab carries a [host label](console-tabs.md) when the chosen host is another one. The shell is one for the moment:
+Letting ⌘ go opens a shell on the chosen host, in the group with the keyboard focus. The tab carries a [host label](console-tabs.md) when the chosen host is not the one the window opened on. The shell is one for the moment:
 
 - The window does not bring it back when it is opened again.
 - Choosing the same host again goes to the shell the wheel opened there, as long as that shell runs. So going back and forth opens no more than one shell per host.

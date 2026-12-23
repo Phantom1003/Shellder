@@ -46,9 +46,9 @@ tmux passes a program's links on only to a terminal it knows takes them.
 
 Paths are links too: absolute ones, and ones under the shell's directory when the shell says where it is (see [Shell integration](#shell-integration)).
 
-- A ⌘-click shows the file in the [Files panel](console-files.md): its directory is entered and the file selected. A path ending in a slash enters that directory.
+- A ⌘-click shows the file in the host card's [file tree](console-files.md): its directory is opened there and the file selected. A path ending in a slash opens that directory.
 - A ⌥⌘-click shows the file in a preview tab of the group instead.
-- The Files panel is the terminal's host's: the right side bar follows the tab with the keyboard focus.
+- The card is the one of the terminal's host. While the right side bar shows another host, a ⌘-click opens the directory in the [Files window](files-window.md) of the terminal's host instead.
 
 ## The find strip
 
@@ -73,7 +73,7 @@ The right button over a terminal opens the terminal menu:
 | *Select last* | selects the last command's output (needs the shell integration) |
 | *Find…* | opens the find strip |
 | *Clear* | clears the terminal |
-| *Open in Files* | shows the directory the shell is in in the Files panel; the directory it started in when the shell integration is off. A folded side bar comes out for it |
+| *Open in Files* | shows the directory the shell is in in the host card's file tree; the directory it started in when the shell integration is off. A folded left side bar comes out for it |
 
 In the quick terminal, which has no side bar, the last item is the one that switches the background instead (see [the quick terminal](console-window.md)).
 
@@ -129,7 +129,7 @@ What happens in a tab nobody is watching (the tab is not shown, or its window is
 | --- | --- |
 | A command failed | needs the shell integration |
 | A command ran long | told when it ends; needs the shell integration. Long is ten seconds, or what *A command is long after* in the Settings window says |
-| A command waits on a question | its output rested a few seconds on a line such as `[y/N]`, `Password:` or one ending in `?`; or the program says so itself (OSC 7501, see [The Activity panel](console-tabs.md#the-activity-panel)), as it can say that it is done or failed |
+| A command waits on a question | its output rested a few seconds on a line such as `[y/N]`, `Password:` or one ending in `?`; or the program says so itself (OSC 7501, see [The Tasks panel](console-tabs.md#the-tasks-panel)), as it can say that it is done or failed |
 | The terminal bell | told as a notification when the window is not in front |
 | A program's own notification | OSC 9 (iTerm2's), OSC 777 (Ghostty's and rxvt's), OSC 99 (kitty's) |
 
@@ -140,7 +140,7 @@ OSC 1337 `RequestAttention=yes` (iTerm2's) has the Dock ask for attention until 
 How notifications behave:
 
 - They are the *Notifications* switch in the Settings window. The ready bell's notification comes even with the switch off.
-- Under the switch each kind of event has a row of its own: *Notify*, *Notify without the sound* or *Do not notify*. A kind switched off is still marked on its tab and listed in the Activity panel.
+- Under the switch each kind of event has a row of its own: *Notify*, *Notify without the sound* or *Do not notify*. A kind switched off is still marked on its tab and shown in the Tasks panel.
 - A notification shows as a banner also while Shellder is in front (its tab is out of sight then).
 - A click on a notification brings its window up and the tab in it.
 - The notifications of a tab leave the notification centre once the tab has been looked at.
@@ -209,9 +209,9 @@ Credentials are stored on the host page of the [Host Settings window](host-setti
 
 Where the host has tmux, a new shell tab is a kept shell (*Keep shells in tmux* in the Settings window, on by default): its shell runs in a tmux session on the host, and the tab shows that session. The shell then outlives the tab's connection.
 
-- The connection drops, Shellder quits or the window is closed: the shell goes on running on the host. The tab that connects again (Return in it, *Connect again* in the Activity panel, the window opened again) is the same shell, drawn what it showed, the lines scrolled away included.
+- The connection drops, Shellder quits or the window is closed: the shell goes on running on the host. The tab that connects again (Return in it, *Connect again* in the Tasks panel, the window opened again) is the same shell, drawn what it showed, the lines scrolled away included.
 - The tab is closed: the shell ends with it, as any shell tab's does.
-- *Detach* in the tab's menu closes the tab and leaves the shell on the host. It is then listed under *Detached* in the [Activity panel](console-tabs.md#the-activity-panel), where a click brings it back in a tab and *End* in its row's menu ends it. A kept shell whose tab is closed while its connection is lost is listed there too, since it could not be told to end.
+- *Detach* in the tab's menu closes the tab and leaves the shell on the host. It is then listed under *Detached* in the [Tasks panel](console-tabs.md#the-tasks-panel), where a click brings it back in a task of its own and *End* in its row's menu ends it. A kept shell whose tab is closed while its connection is lost is listed there too, since it could not be told to end.
 
 The sessions are on a tmux server of Shellder's own (`tmux -L shellder`, started without your `.tmux.conf`): your own tmux sessions are not touched, and the kept shells are not among them in `tmux ls` or in the Sessions panel. You see nothing of tmux in the tab: no status line, no prefix key. The tab is the session's client in tmux's control mode, which hands over what the shell wrote as it wrote it, so links, the shell integration's marks and a program's notifications arrive without the passthrough a tmux session needs.
 
@@ -225,7 +225,7 @@ What to know:
 
 ## Shell integration
 
-A shell started from the Console (a new tab, *Shell here*) gets a few lines of Shellder's in its startup, for bash, zsh and fish. A tmux or screen session is not covered: its shell was started before. Any other shell starts as it is. The shell integration is the *Shell integration* switch in the Settings window.
+A shell started from the Console (a new tab, a new task, *Open here*) gets a few lines of Shellder's in its startup, for bash, zsh and fish. A tmux or screen session is not covered: its shell was started before. Any other shell starts as it is. The shell integration is the *Shell integration* switch in the Settings window.
 
 ### What it marks
 

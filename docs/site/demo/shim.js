@@ -23,6 +23,10 @@
   try { theirs = parent !== window && parent.__shellderBackend || null; } catch { /* in a frame of another site */ }
   if (!theirs) document.write(`<script src="${here}data.js"></script><script src="${here}backend.js"></script>`);
 
+  // A visitor's first look at the host's card finds a directory in it, as
+  // if it had been opened by its path before.
+  try { if (localStorage.getItem('opened-dirs:gpu-box') === null) localStorage.setItem('opened-dirs:gpu-box', '["/home/alice/project"]'); } catch { /* no storage */ }
+
   const copy = v => v === undefined || v === null ? null : JSON.parse(JSON.stringify(v));
   const listeners = {};
   const emit = (name, payload) => { for (const f of listeners[name] || []) f({ payload: copy(payload) }); };
