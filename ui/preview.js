@@ -198,6 +198,9 @@ export function webPage(html, title, jumped = () => {}) {
     const to = holder();
     if (!to) return;
     to.focus({ preventScroll: true });
+    // What was selected in this page before stays selected through a
+    // click in the frame, and a copy would be of that.
+    document.getSelection().removeAllRanges();
     to.dispatchEvent(new CustomEvent('framepress', { bubbles: true }));
   };
   const heldKeys = () => {
@@ -232,15 +235,33 @@ export function webPage(html, title, jumped = () => {}) {
       e.stopPropagation();
     });
     // The system's Copy, the menu's and the key's: what is selected in
-    // the page, with its elements.
+    // the page, with its elements, the ones around it that say what it is
+    // (a program's `pre`, a list) included, and each link with the
+    // address it had. A field's copy, the search's, is its own.
     to.addEventListener('copy', e => {
-      if (!frame.isConnected || !document.getSelection().isCollapsed) return;
+      if (!frame.isConnected || document.activeElement !== to || !document.getSelection().isCollapsed) return;
       try {
         const doc = frame.contentDocument, sel = doc.getSelection();
         if (!sel || sel.isCollapsed) return;
         const part = document.implementation.createHTMLDocument('').createElement('div');
-        for (let i = 0; i < sel.rangeCount; i++) part.append(sel.getRangeAt(i).cloneContents());
+        for (let i = 0; i < sel.rangeCount; i++) {
+          const range = sel.getRangeAt(i);
+          let piece = range.cloneContents(), n = range.commonAncestorContainer;
+          if (n.nodeType !== Node.ELEMENT_NODE) n = n.parentElement;
+          const rows = n && n.closest('table') && /^(table|thead|tbody|tfoot|tr)$/.test(n.localName);
+          for (let first = true; n && n !== doc.body && n !== doc.documentElement; n = n.parentElement, first = false) {
+            if (!n.matches('pre, code, a, b, strong, i, em, u, s, sub, sup, h1, h2, h3, h4, h5, h6') && !(first && n.matches('ul, ol, dl')) && !(rows && n.matches('table, thead, tbody, tfoot, tr'))) continue;
+            const around = n.cloneNode(false);
+            around.append(piece);
+            piece = around;
+          }
+          part.append(piece);
+        }
         for (const x of part.querySelectorAll('script, style')) x.remove();
+        for (const a of part.querySelectorAll('a[href], area[href]')) {
+          const link = links.get(a.getAttribute('href').split('#')[1]);
+          if (link) a.setAttribute('href', link.url);
+        }
         e.clipboardData.setData('text/plain', sel.toString());
         e.clipboardData.setData('text/html', part.innerHTML);
         e.preventDefault();

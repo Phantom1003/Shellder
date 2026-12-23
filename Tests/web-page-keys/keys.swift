@@ -75,6 +75,15 @@ let kept = (board.pasteboardItems ?? []).map { item -> NSPasteboardItem in
     return copy
 }
 
+func putBack() { board.clearContents(); if !kept.isEmpty { board.writeObjects(kept) } }
+// Whatever hangs, the clipboard is put back.
+Thread.detachNewThread {
+    Thread.sleep(forTimeInterval: 90)
+    print("FAILED  not done after 90 seconds"); fflush(stdout)
+    putBack()
+    exit(1)
+}
+
 click(x + 400, y + 300)
 var saw = look()
 check("a click in the page is told to the window's page", (saw["presses"] as? Int ?? 0) >= 1, saw)
@@ -126,6 +135,31 @@ NSApp.sendAction(#selector(NSText.copy(_:)), to: view, from: nil); wait(0.5)
 let text = board.string(forType: .string) ?? "", html = board.string(forType: .html) ?? ""
 check("a copy has the page's selection", text.contains("needle bold"), text)
 check("and its formatting", html.contains("bold</b>"), html)
+
+func copied() -> (text: String, html: String) {
+    board.clearContents()
+    NSApp.sendAction(#selector(NSText.copy(_:)), to: view, from: nil); wait(0.5)
+    return (board.string(forType: .string) ?? "", board.string(forType: .html) ?? "")
+}
+// Not from the words still selected: that would drag them, which waits
+// for the real mouse to be let go.
+click(x + 400, y + 300)
+_ = ask("window.__beside(); ''")
+drag(x + 20, y + 32, to: x + 300)
+var got = copied()
+check("a copy is the page's, not what was selected beside it before", got.text.contains("needle bold") && !got.text.contains("beside"), got)
+click(x + 400, y + 300)
+_ = ask("document.getSelection().removeAllRanges(); window.__choose('web'); ''")
+got = copied()
+check("a link is copied with its own address", got.html.contains("https://example.com/x") && !got.html.contains("srcdoc"), got)
+_ = ask("window.__choose('code', 0, 7); ''")
+got = copied()
+check("a part of a program keeps its lines", got.text == "one\ntwo" && got.html.contains("<pre"), got)
+key("f", 3, .command)
+_ = ask("const i = document.querySelector('#box .search input'); i.value = 'sought'; i.select(); ''")
+got = copied()
+check("a copy in the search field is the field's", got.text == "sought", got)
+key("\u{1b}", 53)
 click(x + 400, y + 300)
 key("a", 0, .command)
 check("⌘A selects the page", (look()["chosen"] as? String ?? "").contains("a place"), look())
@@ -134,6 +168,5 @@ click(x + 60, y + 95)
 key("h", 4); key("i", 34)
 check("a field of the page is typed in", look()["field"] as? String == "hi", look())
 
-board.clearContents()
-if !kept.isEmpty { board.writeObjects(kept) }
+putBack()
 exit(failed ? 1 : 0)

@@ -805,7 +805,9 @@ no screen: of a key pressed while the frame has the keyboard this page
 hears nothing, so `webPage` takes the keyboard back to the preview's box
 within a tenth of a second (`takeBack`; not from a field or a control
 of the page, nor on a phone) and does there what the frame did with it
-(`heldKeys`: the scrolling keys, ⌘A, a copy of the page's selection),
+(`heldKeys`: the scrolling keys, ⌘A, a copy of the page's selection,
+with its links' own addresses and a program's `pre`; what was selected
+in this page before is let go, or the copy would be of that),
 a link into the page is gone back from and forward to again,
 and a `framepress` event on the box gives the Console's group the
 keyboard as a mousedown does elsewhere. The script puts the clipboard
