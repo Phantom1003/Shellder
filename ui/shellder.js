@@ -108,6 +108,20 @@ function thumbBox(area, axis) {
   return { r, from, size, travel: track - size, room, at: from + (track - size) * Math.min(1, Math.max(0, (x ? area.scrollLeft : area.scrollTop) / room)) };
 }
 
+/// The layer (z-index) the thumb of `area` is drawn in: the page's, under
+/// what comes over the page (a popup, a dialog), or that of the popup or
+/// dialog the area is in, where the thumb, put on the page after it, is
+/// over it.
+const THUMB_LAYER = 39;
+function layerOf(area) {
+  let layer = 0;
+  for (let n = frameOf(area) || area; n && n !== document.body; n = n.parentElement) {
+    const style = getComputedStyle(n);
+    if (style.position !== 'static' && style.zIndex !== 'auto') layer = Number(style.zIndex);
+  }
+  return Math.max(THUMB_LAYER, layer);
+}
+
 /// The thumb of `area` along `axis` shown where it is now, faded out a
 /// moment later unless the pointer holds it. An area with a styled bar
 /// for sideways (the tab row) has that bar's thumb take --thumb-alpha
@@ -123,6 +137,7 @@ function showThumb(area, axis = 'y') {
       // web page's grey): the thumb is no child of the area.
       const from = getComputedStyle(frameOf(area) || area);
       for (const name of ['--thumb-rgb', '--thumb-a']) { const v = from.getPropertyValue(name); if (v) t.el.style.setProperty(name, v); }
+      t.el.style.zIndex = layerOf(area);
       document.body.append(t.el);
     }
     const b = thumbBox(area, axis);

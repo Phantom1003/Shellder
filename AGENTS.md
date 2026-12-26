@@ -1216,7 +1216,10 @@ Gotchas:
   the strip that moves the window (`.titlebar`, the main and the
   settings windows on macOS) has its track begin under the strip
   (`stripOver`): a press on the strip is the strip's, and a short thumb
-  at the top lay under it whole. A thumb takes its colour from its
+  at the top lay under it whole. A thumb is drawn in its area's layer (`layerOf`):
+  over the page and under a popup or a dialog, unless the area is in
+  one; over everything, as it was, the column's lay across a popup
+  opened beside it. A thumb takes its colour from its
   area (`--thumb-rgb`, `--thumb-a`, copied to it when it is made, since
   it is a child of the body): a preview's own light or dark, not the
   window's. The web page preview has the same thumbs over its frame
