@@ -52,6 +52,8 @@ What is opened from this panel, a shell, a directory or a file, is a [task](cons
 
 The row's context menu has *New task*, *Add to the side bar* (a [part](#the-hosts-of-a-panel) for this host in the panel open in the right side bar), *Reconnect* and *Disconnect* while the host is on, and *Host Settings*, which opens the [Host Settings window](host-settings.md) on the host's page (its connection, credentials, reconnect rule and configuration). There is no *Connect* here: a shell logs in by itself, through the master when one is up. The connect button is on the host page.
 
+*Tasks* in that menu lists the tasks of the Shellder that runs on that host, when one does: every Shellder writes its own Console windows' tasks to `~/.cache/shellder/tasks` on its machine (under `$XDG_CACHE_HOME` where that is set), and this one reads them there through the host's connection. A task chosen opens here as it is laid out there, with its tabs on other hosts too: a tab on that machine itself is a tab on the host, and a tab on another host is found by that host's address, whatever either machine's ssh config calls it; a tab on a host this machine has no entry for is left out. A kept shell is the same shell on both machines, so closing its tab here ends it there. What is opened is a task of this window from then on, and nothing is written back. On any host but the one read from, no command is taken from the file: a shell opens in its directory and a tmux or screen session is attached to by name.
+
 The three buttons at the panel's top right read `~/.ssh/config` again, open it in your editor, and open the Host Settings window (⌘⇧,) on the page of the host of the tab with the keyboard focus, or of the card opened since.
 
 #### An open card

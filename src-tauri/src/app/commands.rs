@@ -735,6 +735,25 @@ pub async fn paste_image(app: AppHandle, host: String) -> Result<Option<String>,
     .map_err(|e| e.to_string())?
 }
 
+/// A Console window's tasks, written for another Shellder that logs in
+/// on this machine to read (`core::taskcache`); `window` is the host the
+/// window opened on.
+#[tauri::command]
+pub async fn tasks_publish(window: String, tasks: serde_json::Value) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::core::taskcache::publish(&window, &tasks))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The tasks of the Shellder that runs on `host`, in this machine's
+/// names for their hosts.
+#[tauri::command]
+pub async fn tasks_cached(host: String) -> Result<Vec<serde_json::Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::core::taskcache::read(&host))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// A notification from a Console page: a long command done, a bell, a
 /// program's own (OSC 9, OSC 777, OSC 99) in a window that is not in
 /// front. `tab` is the page's own number for the tab, which a click on the

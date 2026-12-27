@@ -720,6 +720,15 @@
     console_cancel_forward: ({ host, forward }) => { forwards[host] = (forwards[host] || []).filter(f => !sameForward(f, forward)); },
     // The demo has no clipboard of the visitor's to read a picture from.
     paste_image: () => null,
+    // The Shellder on a host has one task to show: a shell there, and
+    // one on the next host beside it.
+    tasks_publish: () => {},
+    tasks_cached: ({ host }) => {
+      const other = host === 'gpu-box' ? 'web-1' : 'gpu-box';
+      const shell = (h, name) => ({ tabs: [{ host: h, kind: 'shell', name }], active: 0 });
+      return [{ window: 'this machine', at: Date.now(), tasks: [{ id: `tdemo-${host}`, name: '', title: 'deploy', hosts: [host, other], missing: [],
+        layout: { dir: 'row', sizes: [1, 1], children: [shell(host, '/srv/deploy'), shell(other, '~')] } }] }];
+    },
     notify: ({ title, body }) => { if (api.desk) api.desk.notify(title, body); },
     // The tabs of every window in one list (the app's `activity`): what a
     // page says of its own tabs is sent back to all of them.

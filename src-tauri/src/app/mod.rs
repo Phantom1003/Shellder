@@ -86,6 +86,8 @@ pub fn run(background: bool, login_item: bool) {
             commands::keys_list,
             commands::kept_list,
             commands::kept_save,
+            commands::tasks_publish,
+            commands::tasks_cached,
             commands::key_generate,
             commands::key_import,
             commands::key_remove,

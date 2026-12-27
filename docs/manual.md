@@ -175,6 +175,17 @@ disconnects and opens the Host Settings window on the host's page, and
 the buttons at the panel's top right read the ssh config again, open it
 in the editor and open the Host Settings window (⌘⇧,). With the
 keyboard in the panel, ↩ on a host's row is its + and ⇧↩ opens its card.
+The menu's *Tasks* lists the tasks of the Shellder that runs on that
+host: every Shellder writes its Console windows' tasks to
+`~/.cache/shellder/tasks` on its own machine, and another reads them
+there through the host's connection. One chosen opens here laid out as
+there, its tabs on other hosts included (a host is found by its
+address, whatever each ssh config calls it; a tab on a host not in
+this machine's config is left out), as a task of this window; nothing
+is written back. A kept shell is the same shell on both machines, and
+its tab closed here ends it. Away from the host read from, no command
+is taken from the file: a shell opens in its directory, a tmux or
+screen session is attached to by name.
 A red or yellow dot on the Targets button says that a host is in
 trouble, red for a failed attempt, yellow for a locked host that dropped
 and is being brought back, until the panel has been shown; an orange one

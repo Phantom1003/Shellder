@@ -1361,6 +1361,7 @@ function targetRow(s, alias) {
     e.preventDefault();
     menuAt(e.clientX, e.clientY, [
       { title: t('New task'), icon: 'plus', run: open },
+      { title: t('Tasks'), icon: 'layers', run: () => cachedTasks(alias, e.clientX, e.clientY) },
       { title: t('Add to the side bar'), icon: 'pin', run: () => showPart(openSide(), alias) },
       { sep: true },
       running ? { title: t('Reconnect'), icon: 'refresh', run: () => invoke('host_action', { host: alias, action: 'reconnect' }) } : null,
@@ -3142,9 +3143,14 @@ const everyGroup = () => tasks.flatMap(k => groupsOf(k.root));
 const tabsOf = k => groupsOf(k.root).flatMap(g => g.tabs);
 
 /// A task with one empty group, in neither the list nor the page yet.
+/// A task's name for itself, kept with its layout: what tells a task
+/// read from another machine (`cachedTasks`) from one already here.
+const TASK_KEY = /^[A-Za-z0-9_-]{1,40}$/;
+const taskKey = () => 't' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('');
+
 function newTask(name = null, theme = null, previews = null) {
   const g = newGroup(theme, previews);
-  const k = { id: nextTask++, name, root: g, focused: g, zoomed: null, el: el('div.taskbox'), at: 0 };
+  const k = { id: nextTask++, key: taskKey(), name, root: g, focused: g, zoomed: null, el: el('div.taskbox'), at: 0 };
   g.task = k;
   return k;
 }
@@ -6000,8 +6006,54 @@ function saveLayout() {
   if (restoring || !task || quick) return;
   const stays = g => g.tabs.some(x => x.restore);
   const kept = tasks.filter(k => groupsOf(k.root).some(stays));
-  const out = kept.map(k => ({ name: k.name || undefined, layout: serialize(k.root), focused: groupsOf(k.root).filter(stays).indexOf(k.focused) }));
+  const out = kept.map(k => ({ id: k.key, name: k.name || undefined, layout: serialize(k.root), focused: groupsOf(k.root).filter(stays).indexOf(k.focused) }));
   try { localStorage.setItem(layoutKey(), JSON.stringify({ tasks: out, current: kept.indexOf(task) })); } catch {}
+  publishTasks(out.map((o, i) => ({ ...o, title: clip(taskName(kept[i]), 120) })));
+}
+
+/// The tasks written on this machine for a Shellder on another that logs
+/// in here (`core::taskcache`), a moment after they last changed.
+let publishing = null;
+function publishTasks(list) {
+  clearTimeout(publishing);
+  publishing = setTimeout(() => invoke('tasks_publish', { window: homeHost, tasks: list }).catch(() => {}), 1500);
+}
+
+/// The tasks of the Shellder that runs on host `h`, as a menu at the
+/// pointer: one opens here, its tabs on the hosts this machine knows.
+async function cachedTasks(h, x, y) {
+  let windows;
+  try { windows = await invoke('tasks_cached', { host: h }); } catch (e) { toast(String(e), true); return; }
+  const items = [];
+  for (const w of windows) {
+    if (items.length) items.push({ sep: true });
+    for (const c of w.tasks) {
+      const others = c.hosts.filter(o => o !== h);
+      items.push({ title: [c.title || c.name || hostName(h), ...others].join(' · '), icon: 'layers', run: () => openCached(c) });
+    }
+  }
+  if (!items.length) { toast(t('No tasks')); return; }
+  menuAt(x, y, items);
+}
+
+/// A task read from another machine, in front; the one already here when
+/// it was opened before.
+function openCached(c) {
+  const have = tasks.find(k => k.key === c.id);
+  if (have) { goTask(have); return; }
+  const was = task;
+  restoring = true;
+  let k = null;
+  try { k = restoreTask({ id: c.id, name: c.name, layout: c.layout, focused: 0 }); } catch {}
+  if (!k) { restoring = false; raise(was); return; }
+  tasks.splice(tasks.indexOf(k), 1);
+  tasks.unshift(k);
+  task = null;
+  showTask(k);
+  restoring = false;
+  goTask(k);
+  if (!tabsOf(was).length) removeTask(was);
+  saveLayout();
 }
 
 /// A group's saved tabs with its plain shells (a shell tab running no
@@ -6079,7 +6131,7 @@ function restoreTask(saved) {
   try { tree = build(saved.layout); } catch { return null; }
   if (!tree) return null;
   const all = groupsOf(tree);
-  const k = { id: nextTask++, name: typeof saved.name === 'string' && saved.name ? saved.name : null, root: tree, focused: all[saved.focused] || all[0], zoomed: null, el: el('div.taskbox'), at: 0 };
+  const k = { id: nextTask++, key: TASK_KEY.test(saved.id || '') ? saved.id : taskKey(), name: typeof saved.name === 'string' && saved.name ? saved.name : null, root: tree, focused: all[saved.focused] || all[0], zoomed: null, el: el('div.taskbox'), at: 0 };
   for (const g of all) g.task = k;
   tasks.push(k);
   // In the window while its tabs are made: a terminal opened out of

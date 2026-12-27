@@ -152,6 +152,23 @@ at the next start every one is under *Detached*.
   taken out for the phone's host form, the file replaced whole through a
   temporary one), `keygen` (the keys in `~/.ssh` the phone lists, makes
   and imports),
+  `taskcache` (a Console window's tasks written on this machine for a
+  Shellder on another that logs in here: a file a window, named after
+  the host the window opened on, in `${XDG_CACHE_HOME:-~/.cache}/shellder/tasks`,
+  `<state>/cache/tasks` for a copy with a state directory of its own,
+  the tasks whole with what each host named in them resolves to;
+  console.js's `publishTasks` sends them after every `saveLayout`,
+  `tasks_publish`; only the machine whose tasks they are writes them.
+  `tasks_cached` reads a host's, one command, and gives them in this
+  machine's aliases, `localize`: "this machine" is the host read from,
+  another host is found by HostName, User and Port, a tab on one not
+  found left out, and on any host but the one read from no command is
+  taken from the file, a tmux or screen session attached to by name
+  and any other command's tab left out, since the file is that
+  account's word and the command would run with this machine's logins;
+  the Targets row's menu's *Tasks* lists them, `cachedTasks`, and
+  `openCached` opens one as a task of this window, a task's `key`, kept
+  in the layout as `id`, telling one already open),
   `paste` (a picture on the clipboard pasted into a terminal as a
   file's path: the PNG written to the state directory's `paste`, or
   copied by `transfer` into `${TMPDIR:-/tmp}/shellder-paste-UID` on the

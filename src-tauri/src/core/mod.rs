@@ -22,6 +22,7 @@ pub mod session;
 pub mod shellint;
 pub mod ssh;
 pub mod sshconfig;
+pub mod taskcache;
 pub mod term;
 pub mod tmuxcc;
 pub mod totp;
