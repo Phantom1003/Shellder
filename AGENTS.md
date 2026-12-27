@@ -154,9 +154,9 @@ at the next start every one is under *Detached*.
   and imports),
   `paste` (a picture on the clipboard pasted into a terminal as a
   file's path: the PNG written to the state directory's `paste`, or
-  copied by `transfer` into `${XDG_CACHE_HOME:-~/.cache}/shellder/paste`
-  on the terminal's host, pictures older than a week pruned there with
-  the next one; `commands::paste_image` reads the clipboard through the
+  copied by `transfer` into `${TMPDIR:-/tmp}/shellder-paste-UID` on the
+  terminal's host, a directory of that name that is not the user's own
+  refused, pictures older than a week pruned there with the next one; `commands::paste_image` reads the clipboard through the
   clipboard plugin, and console.js asks it whenever a paste comes with
   no text),
   `tmuxcc` (tmux's control mode, `tmux -C`, as far as a terminal that

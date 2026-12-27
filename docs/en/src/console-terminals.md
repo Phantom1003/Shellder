@@ -176,7 +176,7 @@ A program in a tmux pane is heard only through tmux.
 
 A terminal takes text, so a picture on the clipboard (a screenshot, an image copied in another application) is pasted as a file's path. ⌘V, or *Paste* in the terminal's menu, with a picture and no text on the clipboard:
 
-1. Shellder writes the picture to a PNG file where the terminal's programs can read it. For a terminal on a host that is `~/.cache/shellder/paste` on the host (`$XDG_CACHE_HOME/shellder/paste` where that is set), and the file is copied there through the host's connection, or by a copy that logs in on its own when no master is up. For a terminal on this machine it is the `paste` folder of Shellder's state directory.
+1. Shellder writes the picture to a PNG file where the terminal's programs can read it. For a terminal on a host that is `/tmp/shellder-paste-UID` on the host, UID being your user's number there (under `$TMPDIR` where that is set), and the file is copied there through the host's connection, or by a copy that logs in on its own when no master is up. For a terminal on this machine it is the `paste` folder of Shellder's state directory.
 2. The file's path is pasted into the terminal, a space after it.
 
 A program that takes pictures by their path, a coding agent for one, reads the picture from there. The folder is readable by you alone, and the pictures older than a week are deleted from it when the next one is pasted. A copy that takes a moment says so in a toast; one that fails says why and pastes nothing.

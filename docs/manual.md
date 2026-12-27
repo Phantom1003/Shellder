@@ -740,8 +740,8 @@ its server when it is off (an `all` of yours is left as it is); one you
 start yourself in a shell tab needs `set -g allow-passthrough on` in its
 `tmux.conf`. A picture on the clipboard (a screenshot, say) is pasted as
 a file's path: the picture is written to a PNG file where the
-terminal's programs can read it, `~/.cache/shellder/paste` on the
-terminal's host (under `$XDG_CACHE_HOME` where that is set), copied
+terminal's programs can read it, `/tmp/shellder-paste-UID` on the
+terminal's host (under `$TMPDIR` where that is set), copied
 there as any file is, or the state directory's `paste` on this machine,
 and the path is pasted with a space after it, for a program that takes
 pictures by their path (an agent); the folder is the user's alone and

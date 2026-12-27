@@ -70,10 +70,8 @@ fn a_session_logs_in_once_and_copies_log_in_on_their_own() {
         return;
     };
     // No ControlPath: nothing could go through a master even if one were up.
-    // The host's cache is the test's own directory, not this user's
-    // (the sshd runs as them): a pasted picture goes there.
     let d = sshd.dir.clone();
-    sshd.configure(HOST, &format!("    SetEnv XDG_CACHE_HOME={d}/cache\n"));
+    sshd.configure(HOST, "");
     let handler = Arc::new(Answers {
         seen: Mutex::new(vec![]),
     });
@@ -392,16 +390,19 @@ fn a_session_logs_in_once_and_copies_log_in_on_their_own() {
     assert_eq!(asked().len(), before + 3, "one login more");
 
     // A picture pasted into a terminal of the host: the file is in the
-    // host's cache, whole, and its path is what comes back; this
+    // host's temporary files, whole, and its path is what comes back; this
     // machine's copy is gone once the host has it. On this machine it
     // stays where it was written.
     let picture = paste::png(&common::noise(64 * 48 * 4, 9), 64, 48).unwrap();
     let path = paste::place(HOST, &picture).expect("the picture on the host");
     assert!(
-        path.starts_with(&format!("{d}/cache/shellder/paste/paste-")) && path.ends_with(".png"),
+        path.starts_with('/') && path.contains("/shellder-paste-") && path.ends_with(".png"),
         "{path}"
     );
     assert_eq!(std::fs::read(&path).unwrap(), picture);
+    // (The host is this machine, whose sshd gives a session the
+    // temporary files it likes: the picture is taken away again.)
+    std::fs::remove_file(&path).unwrap();
     assert_eq!(std::fs::read_dir(format!("{d}/paste")).unwrap().count(), 0);
     let here = paste::place(shellder::core::ssh::LOCAL, &picture).expect("the picture here");
     assert!(here.starts_with(&format!("{d}/paste/paste-")), "{here}");

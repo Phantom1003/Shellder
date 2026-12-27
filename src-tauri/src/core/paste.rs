@@ -3,11 +3,13 @@
 //! programs can read it, and its path is what gets pasted (a program
 //! that takes pictures by their path, an agent above all, reads it from
 //! there). On this machine the file is in the state directory's
-//! `paste`; on a host it is copied into
-//! `${XDG_CACHE_HOME:-~/.cache}/shellder/paste`, by an sftp that goes
-//! through the master or logs in on its own, as every copy does
-//! (`transfer`). Either directory is the user's alone, and the pictures
-//! older than a week leave it with the next one pasted.
+//! `paste`; on a host it is copied into the host's temporary files,
+//! `${TMPDIR:-/tmp}/shellder-paste-UID`, by an sftp that goes through
+//! the master or logs in on its own, as every copy does (`transfer`).
+//! Either directory is the user's alone (one of that name that is
+//! somebody else's, or a link, is refused: `/tmp` is everybody's), and
+//! the pictures older than a week leave it with the next one pasted,
+//! when the host has not cleared them before.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -74,11 +76,12 @@ pub fn prune(dir: &Path, now: SystemTime) {
 
 /// The command that readies a host's directory for the pictures (made
 /// for the user alone, the pictures older than a week deleted) and
-/// prints its path.
+/// prints its path. It fails where a directory of that name is not the
+/// user's own.
 pub fn remote_dir_command() -> String {
     let days = KEPT.as_secs() / 86400;
     format!(
-        "d=\"${{XDG_CACHE_HOME:-$HOME/.cache}}/shellder/paste\" && mkdir -p \"$d\" && chmod 700 \"$d\" && {{ find \"$d\" -type f -name 'paste-*.png' -mtime +{days} -exec rm -f {{}} \\; 2>/dev/null; printf '%s\\n' \"$d\"; }}"
+        "t=\"${{TMPDIR:-/tmp}}\"; d=\"${{t%/}}/shellder-paste-$(id -u)\"; mkdir -m 700 \"$d\" 2>/dev/null; [ -d \"$d\" ] && [ ! -L \"$d\" ] && [ -O \"$d\" ] && chmod 700 \"$d\" && {{ find \"$d\" -type f -name 'paste-*.png' -mtime +{days} -exec rm -f {{}} \\; 2>/dev/null; printf '%s\\n' \"$d\"; }}"
     )
 }
 
@@ -203,25 +206,47 @@ mod tests {
     }
 
     #[test]
-    fn the_host_directory_is_the_users_cache() {
+    fn the_host_directory_is_the_users_own_among_the_temporary_files() {
         let c = remote_dir_command();
-        assert!(c.contains("${XDG_CACHE_HOME:-$HOME/.cache}/shellder/paste"));
+        assert!(c.contains("${TMPDIR:-/tmp}"));
         assert!(c.contains("-mtime +7"));
         // It runs in a sh of this machine as it would on a host.
-        let home = std::env::temp_dir().join(format!("shellder-paste-home-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
-        let out = std::process::Command::new("sh")
-            .arg("-c")
-            .arg(&c)
-            .env("HOME", &home)
-            .env_remove("XDG_CACHE_HOME")
-            .output()
-            .unwrap();
+        let tmp = std::env::temp_dir().join(format!("shellder-paste-tmp-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let run = || {
+            std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&c)
+                .env("TMPDIR", format!("{}/", tmp.display()))
+                .output()
+                .unwrap()
+        };
+        let out = run();
         assert!(out.status.success());
         let said = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let made = home.join(".cache/shellder/paste");
-        assert_eq!(said, made.to_string_lossy());
-        assert!(made.is_dir());
-        std::fs::remove_dir_all(&home).unwrap();
+        let made = std::path::PathBuf::from(&said);
+        assert!(made.starts_with(&tmp) && made.is_dir(), "{said}");
+        assert!(
+            said.contains("/shellder-paste-") && !said.contains("//"),
+            "{said}"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(made.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        // Again: the same directory. A link of that name is not taken.
+        assert_eq!(String::from_utf8_lossy(&run().stdout).trim(), said);
+        std::fs::remove_dir(&made).unwrap();
+        #[cfg(unix)]
+        {
+            let elsewhere = tmp.join("elsewhere");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &made).unwrap();
+            let out = run();
+            assert!(!out.status.success());
+            assert!(out.stdout.is_empty());
+        }
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }
