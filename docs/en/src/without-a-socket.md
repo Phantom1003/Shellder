@@ -1,6 +1,6 @@
 # Without a socket
 
-A master normally owns a socket (its `ControlPath`), which every other ssh command reuses. A host can be without one for two reasons: its config has no `ControlPath`, or the platform's ssh has no ControlMaster at all. Such a host is still switched on, locked, reconnected and shown like any other; what changes is what can go through its connection.
+A master normally owns a socket (its `ControlPath`), which every other ssh command reuses. A host can be without one for two reasons: its config has no `ControlPath`, or the platform's ssh has no ControlMaster at all. Such a host is still connected, locked, reconnected and shown like any other; what changes is what can go through its connection.
 
 ## What the master still does
 

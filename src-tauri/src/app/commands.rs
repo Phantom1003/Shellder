@@ -309,6 +309,22 @@ pub fn host_to_show() -> Option<String> {
     windows::take_host_to_show()
 }
 
+/// *Open here* in the Files window: a task in a Console, with a shell in
+/// this directory of `host`.
+#[tauri::command]
+pub async fn open_dir(app: AppHandle, host: String, path: String) -> Result<(), String> {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || windows::open_dir(&a, &host, &path));
+    Ok(())
+}
+
+/// The directories this Console was told to open (`open_dir`), each once:
+/// asked by its page when it hears `open-dir` and when it has started.
+#[tauri::command]
+pub fn dirs_to_open(window: tauri::Window) -> Vec<windows::Dir> {
+    windows::take_dirs(window.label())
+}
+
 /// The page the Settings window was opened for, asked by its page when
 /// it starts: none when it was opened for no page in particular.
 #[tauri::command]
@@ -1216,9 +1232,9 @@ pub async fn abbreviate_home(path: String) -> Result<String, String> {
 
 // MARK: Files windows
 
-/// A Files window or a Console's Files tab (`tab`) opens, each with panes
-/// of its own in the host's model: given the host list now, as the list
-/// is handed on only when it changes.
+/// A Files window or a Console's Files panel (`tab`) opens, each with
+/// panes of its own in the host's model: given the host list now, as the
+/// list is handed on only when it changes.
 #[tauri::command]
 pub async fn files_open(
     app: AppHandle,
@@ -1269,6 +1285,21 @@ pub async fn files_subdirectories(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The folders and the files in `path`, as `files_subdirectories` gives
+/// the folders: what a Targets card's picker lists.
+#[tauri::command]
+pub async fn files_entries(
+    host: String,
+    pane: String,
+    path: String,
+    source: Option<FileSource>,
+) -> Result<Vec<crate::core::remotefs::FileItem>, String> {
+    let p = self::pane(&pane)?;
+    tauri::async_runtime::spawn_blocking(move || files::for_host(&host).entries(p, source, &path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// The home directory of a side, where a folder picker for it starts.

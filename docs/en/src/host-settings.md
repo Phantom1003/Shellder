@@ -2,7 +2,7 @@
 
 The Host Settings window is where you see every host of your ssh config and how its connection is doing. The host list is on the left, the host page of the selected host on the right, and the log panel can be opened underneath. Connecting, locking, the credentials and the forwards of a host are all set here; the host's shell, files and readings are in its [Console](console.md).
 
-The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's [Targets panel](console.md#the-targets-panel) (the button at its top right, or *Host Settings* in a host row's context menu, which opens it on that host's page), with ⌘⇧, and from *Host Settings* in a host submenu of the menu bar menu. Where the platform's ssh has ControlMaster, the lock of every host is in the Targets panel too; the Connect switches are here alone.
+The app opens with a [Console](console.md), not with this window. The Host Settings window is opened from a Console's [Targets panel](console.md#the-targets-panel) (the button at its top right, or *Host Settings* in a host row's context menu, which opens it on that host's page), with ⌘⇧, and from *Host Settings* in a host submenu of the menu bar menu. Where the platform's ssh has ControlMaster, the lock of every host is in the Targets panel too; the connect button is on the host page alone.
 
 {{#include figures/host-settings.html}}
 
@@ -13,11 +13,9 @@ The host list has one host row for every `Host` entry of `~/.ssh/config`, files 
 A host row has, from left to right:
 
 - the **status dot**, which says how the connection is (see the table below); the pointer resting on it names the state;
-- the host's name, and under it the address ssh resolves it to (`user@hostname`). While `ssh -G` has not answered yet this line says *resolving…*, and *config error: …* when it failed;
-- the **Console button**, there only while the pointer is on the row. It opens the host's [Console](console.md) without selecting the host;
-- the **Connect switch**. Switching it on is one attempt to connect, switching it off closes the master. Using it also selects the host, so the host page shows what the attempt does. See [The switch and the lock](switch-and-lock.md).
+- the host's name, and under it the address ssh resolves it to (`user@hostname`). While `ssh -G` has not answered yet this line says *resolving…*, and *config error: …* when it failed.
 
-The status dot and the Connect switch wear the same colour:
+The colours of the status dot:
 
 | Colour | Meaning |
 |---|---|
@@ -26,9 +24,7 @@ The status dot and the Connect switch wear the same colour:
 | green | the master is up |
 | blue | the master is up and the host is locked |
 | cyan | a master is up that is not Shellder's own (one left by an interactive `ssh` with `ControlMaster auto`). The lock does not keep that one; *Take over* replaces it |
-| red | the last attempt failed. The dot stays red until the switch goes on again |
-
-The switch itself is plain grey whenever it is off, whatever the last attempt did.
+| red | the last attempt failed. The dot stays red until the next attempt |
 
 When the ssh config has no `Host` entry, the host page says *No Host entries in ~/.ssh/config*.
 
@@ -40,7 +36,6 @@ The list toolbar is the row of buttons under the host list.
 |---|---|---|
 | reload | ⌘R | Reads `~/.ssh/config` again |
 | edit | ⌘E | Opens `~/.ssh/config` in your editor. Shellder never writes to that file |
-| Settings | ⌘, | Opens the [Settings window](settings.md) |
 | update | | Shown only when a newer version is available; opens the Settings window, where it is installed |
 | log | ⌘L | Opens and closes the log panel |
 
@@ -60,13 +55,13 @@ The connection card is about the connection itself.
 
 | Button | Shown when | What it does |
 |---|---|---|
-| *Lock* / *Unlock* | always | Sets and clears the lock. Locking switches the host on if it is off |
-| *Connect* | the host is off | The same as the Connect switch: one attempt |
-| *Disconnect* | the master is up or connecting | The same as switching off: closes the master, clears the lock, and switches off the hosts that jump through this one |
-| *Reconnect* | the master is up or connecting | Closes the master and connects again (⌘K). The switch and the lock stay as they are |
+| *Lock* / *Unlock* | always | Sets and clears the lock. Locking connects the host if it is off |
+| *Connect* | the host is off | One attempt to connect. See [Connecting and locking](switch-and-lock.md) |
+| *Disconnect* | the master is up or connecting, or the host waits for its next try | Closes the master or stops trying, clears the lock, and disconnects the hosts that jump through this one |
+| *Reconnect* | the master is up or connecting | Closes the master and connects again (⌘K). The lock stays as it is |
 | *Retry now* | the host is on and waiting for its next try | Tries at once instead of waiting |
-| *Take over* | the master up is not Shellder's | Closes that master and starts one Shellder owns. Switches the host on |
-| *Close socket* | a master is up | Runs `ssh -O exit`, which shuts the master down and removes its socket; this also works on a master started by an interactive `ssh`. The switch goes off and the lock with it, and the hosts that jump through this one go down as well |
+| *Take over* | the master up is not Shellder's | Closes that master and starts one Shellder owns |
+| *Close socket* | a master is up | Runs `ssh -O exit`, which shuts the master down and removes its socket; this also works on a master started by an interactive `ssh`. The lock is cleared, and the hosts that jump through this one go down as well |
 
 - **The keep-alive mode** (the *Keep-alive* row): what the master runs on the host so that the server keeps the connection. The choices are *no session (-N)*, *idle shell (pty)* and *cat on stdin*, remembered per host. See [keep-alive modes](switch-and-lock.md#keep-alive-modes).
 - **The reconnect rule** (the *Custom reconnect rule* row): a switch. Off, the host follows the default rule from Settings, which the row spells out beside the switch (*5s → 10 min, doubling*). On, the host gets a copy of the default rule as a rule of its own, and its fields appear underneath. See [the reconnect rule](switch-and-lock.md#the-reconnect-rule).

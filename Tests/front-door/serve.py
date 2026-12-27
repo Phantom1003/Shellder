@@ -6,7 +6,9 @@ the main window only once the Console asked for it. Ends when a page
 says DONE (0), when one says FAIL or the main window came unasked (1),
 or after SECONDS (1).
 
-    serve.py PORT SECONDS
+    serve.py PORT SECONDS DIR
+
+DIR has the folders the Files window's part of the probe opens.
 """
 import http.server
 import json
@@ -20,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def main():
     port, seconds = int(sys.argv[1]), float(sys.argv[2])
-    door = {"origin": f"http://127.0.0.1:{port}"}
+    door = {"origin": f"http://127.0.0.1:{port}", "dir": sys.argv[3]}
     over = threading.Event()
     said = []
     failed = []

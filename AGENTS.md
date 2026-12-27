@@ -215,7 +215,7 @@ at the next start every one is under *Detached*.
   `PromptHandler` that answers ssh; `TerminalView` spells out the
   terminals' settings with their defaults), `files` (the Files model, one
   per host: the Files window's two panes, `left` and `right`, and a
-  third, `tab`, that is a Console's Targets panel's own, so the folder shown,
+  third, `tab`, that is a Console's Files panel's own, so the folder shown,
   the folders open, the selection and the order of one are not the
   other's; a view opening starts its own panes only (`files_open` with
   `tab`); what is the host's is shared: the copies and their questions,
@@ -354,9 +354,8 @@ at the next start every one is under *Detached*.
   attribute whose value is `false`, and WebKit's `autocorrect`
   property is a boolean that `'off'` turns on);
   `filesview.js` is the file trees and copies strip that the Files window
-  (two panes) and the Console's Targets panel (`single`: one pane, the
-  model's `tab`, its tree alone, a name a row, on the directory the
-  panel opened) both draw (the window's path bar is under the toolbar, and a click beside
+  (two panes) and the Console's Files panel (`single`: one pane, the
+  model's `tab`, its tree alone, a name a row) both draw (the window's path bar is under the toolbar, and a click beside
   its folders makes it a field, `editPath`: what is typed is read by
   `typedPath`, `~` and a path under the folder shown included, and the
   folders it may go on with are asked through `files_subdirectories`,
@@ -370,8 +369,10 @@ at the next start every one is under *Detached*.
   is drawn again under a press in the panel, since `popup()` takes a
   press whose target has left it for one outside; a folder dragged
   onto the star is kept through `targetAt`, as a drop on a pane lands;
-  `folderPicker`, the popup with a tree of folders, is now only the
-  Console's new session dialog's; a row's
+  `folderPicker`, the popup with a tree of folders, is only the
+  Console's: its new session dialog's, a Targets card's (`pickTask`)
+  and the Files panel's, under the folder's name in its head
+  (`panelHead`; a dialog with a field there was refused); a row's
   *Rename…* is the model's `rename`: never over a name that is taken,
   the panes going on under the new path, and `files-renamed` sent to
   every window, which a Console's preview tabs follow);
@@ -381,7 +382,8 @@ at the next start every one is under *Detached*.
   the facts console.js gathers of a tab (a question on its last line,
   the bell or a notification unseen, the command running and since
   when, the last key typed into it and the last output, the alternate
-  screen, what ended unseen), and it reads OSC 7501, a program's own
+  screen, what ended unseen), and it reads the command as the shell says
+  it (`commandSaid`) or as the screen has it (`afterPrompt`) and OSC 7501, a program's own
   word on its state (`parseReport`, `applyReport`: a record per `id`,
   replaced whole, the live ones dropped at the prompt, the ended ones
   when looked at); `grouped` is the order the rows are shown in, the
@@ -518,7 +520,7 @@ at the next start every one is under *Detached*.
   page: the app's own pages, not pictures of them. The build copies
   `ui/` to `app/` and puts `docs/site/demo/shim.js` in front of every
   page there, a `window.__TAURI__` whose calls go to
-  `docs/site/demo/backend.js`: hosts whose switch connects after a
+  `docs/site/demo/backend.js`: hosts that connect after a
   moment (`db-staging` never does, and is tried again while locked),
   readings that move, a file tree with copies that fill a bar, the log,
   and a shell of a handful of commands that sends the shell
@@ -676,7 +678,7 @@ and the integration tests in `src-tauri/tests/`:
   both directions and for a directory, and the Files model's "continue"
   does not ask whether the name is taken. Goes through this machine's own
   sshd (Remote Login on, your key in `authorized_keys`), skipped otherwise.
-* `files_window.rs`: eight tests against trees on this machine, which
+* `files_window.rs`: nine tests against trees on this machine, which
   `cargo test` runs (a folder shut whole, Back bringing the folders
   back as they were open, a refresh keeping the folders open deeper
   down, listings that overlap, waiting copies taken off the queue, a
@@ -690,7 +692,7 @@ and the integration tests in `src-tauri/tests/`:
   again, and the Console's tab with a tree of its own beside the
   window's: neither moved by what the other does, a tab opened starting
   no pane of the window's, an upload and a download queued between the
-  places they name); the
+  places they name, and what a Targets card's picker lists); the
   other ignored unless
   `Tests/files-window.sh` runs it. The
   script brings two sshd's up in Docker (BusyBox `ls` on one, GNU on the
@@ -850,10 +852,18 @@ user's own tmux server), and
 machine's Console and no Host Settings window may come by itself, the Console's
 Targets panel has to have this machine and both hosts with their locks
 and their + and no switch, this machine's card open right under its row
-with its summary and the Files window's button, and no Files panel on
-the right, and *Host Settings* in a host
-row's menu has
-to bring the Host Settings window up on that host's page. `serve.py` there holds the pages to that order. It leaves
+with its summary, *Recent* saying it is empty, and its folder button,
+which has to begin a task with a preview for a file and with a shell for
+a folder, the Files panel's button in the right side bar, whose one part is this machine's and which
+takes a host added as a pinned part with the same buttons and lets it go
+again, and has a folded part right under a short one; *Open here* in the Files window has
+to begin one task in the Console, whose Tasks panel has to list a command
+run there by all of its words, and, that Console closed, to open
+another for it, whose own tabs come back too; and *Host Settings* in a
+host row's menu has to bring the Host Settings window up on that host's
+page. `serve.py` there holds the pages to that order. Its shells start
+with an empty `ZDOTDIR`: the user's own startup files may stop to ask
+something (oh-my-zsh, whether to update) before the first prompt. It leaves
 its work directory in `/tmp`; CI does not run it.
 
 `Tests/kept-shell.sh` does a kept shell in the app itself, started as
@@ -873,7 +883,8 @@ typed into at work only while it writes and listed once it stops, a
 full-screen program never, a question before all else, the list's order
 with the tabs at rest last and in their places, and OSC 7501 read as its
 specification has it (what is left out, what refuses a report whole, the
-records kept and dropped). Gathering the facts from a terminal and
+records kept and dropped), and the command as the shell or the screen
+says it. Gathering the facts from a terminal and
 drawing the list are console.js's and are not run; CI does not run the
 script.
 
@@ -1277,15 +1288,20 @@ Gotchas:
   (`home_host` in the prefs; this machine when it is unset or gone from
   the ssh config). The Host Settings window (the window with the host
   list and the hosts' pages, once the main window and what the app
-  opened with; its label is still `main`, its page `index.html`) is no
+  opened with; its label is still `main`, its page `index.html`; its list
+  only chooses a host, the maintainer having had the Connect switches and
+  the Console button taken off the rows, and what connects one is on its
+  page, `masterControls`) is no
   longer opened by any of them:
-  the Console's Targets panel opens it (its button, or a row's menu:
+  the Console's Targets panel opens it (the last button of its head,
+  after the ones that read the ssh config again and open it in the
+  editor, or a row's menu:
   `open_window` with `main` and a host is `show_host`: the window's
   page may not exist yet to hear `select-host`, so the host is also
   kept for it to ask for, `host_to_show`), and that panel (`targetsPanel`
   in console.js) begins tasks: whatever is opened from it is a task of
-  its own (`shellTask`, `fileTask`), unless *Add to this task* is asked
-  for (`addDir`, `addFile`: a file goes beside the shell). A
+  its own (`shellTask`), unless *Add to this task* is asked
+  for (`addDir`). A
   row is the dot, the name, the state in words when it is in trouble,
   retry or take over when it needs them, the
   lock where ssh has ControlMaster (`platform.controlMaster` and not
@@ -1296,26 +1312,32 @@ Gotchas:
   same commands (`set_locked`, `host_action`). A click on a row opens
   its card right under it (`cardOpen`, one at a time, which no change of
   tab shuts or moves) and selects the host (`follow`). A card
-  (`cardBody`, made once a host and kept across the redraws, with where
-  its tree is scrolled; only the rows are drawn
-  anew) has the summary (`compactStatus`: a line with the
+  (`cardBody`) has the summary (`compactStatus`: a line with the
   address, the cores and the memory and a row of meters, the CPU, the
   memory, the GPUs and the root disk, as high on every host whatever it
   has, a line for each having been refused as wordy; the rest in the
   tooltips) and, under a heading with
-  the Files window's button (`dirsHead`), the recent directories
-  (`dirsPanel`, `dirsShown`). A count of the tmux sessions on the row, a
+  a folder button (`dirsHead`), the recent directories (`dirRow`), or
+  *None*. The button picks what a task there begins with (`pickTask`,
+  filesview.js's `folderPicker` with `files`, listed by `files_entries`):
+  a folder is a shell in it, a file its preview (`fileTask`). It opened
+  the Files window once, which the maintainer refused: that window is
+  for copies. A count of the tmux sessions on the row, a
   field for a path in the card and a + for it were tried and refused:
-  the sessions are the right side bar's, a path is typed in the Files
-  window. The directories listed are only the ones opened by their path
-  there or that a task was begun in with *Open here*
+  the sessions are the right side bar's, a path is typed in the picker or
+  the Files window. The directories listed are only the ones opened by their path
+  there or that a shell was opened in with *Open here*, in the card, its picker, in
+  the Files panel or in the Files window
   (filesview.js's `rememberDir`; localStorage's `opened-dirs:` and the
   host, which every window shares, eight at most), home never: gathering them from where
   the shells had been was tried and refused by the maintainer. A click
-  on one opens it (`openDir`, `openDirs`: one a host, whatever shows a
-  directory there too, `showInFiles`), its tree under its row, the box
-  put there once and kept; the host's copies are a line at the card's
-  foot while there are any. The host whose card is open, when it is not
+  on one begins a task there. The card shows no files: a directory's
+  tree under its row was there once, and the maintainer had it taken
+  out, a directory that is not listed being picked with the button;
+  *Open here* in the Files window begins a task too (`open_dir`: `show_home`'s
+  Console, told by `open-dir` and asked for by its page once it has
+  started, `dirs_to_open`, since the window may only be built then; the
+  machine is the pane's, not the window's host). The host whose card is open, when it is not
   the one selected, is read every ten seconds while the panel is on
   screen (`readCard`, `rowReads`: `COMPACT_PARTS`); the one selected is
   the panel's own reading, `poll`'s. A dot on the
@@ -1325,17 +1347,65 @@ Gotchas:
 * **The Console is three columns**: the left side bar (`#left`: the
   strip under the traffic lights, its buttons, `#ltabs`, for Tasks,
   Targets and Settings, and the panel, `#left-body`; ⌘B folds it,
-  `toggle-left`), the task shown, and the right side bar (`.side`:
-  its head, `#tabs`, the host's dot and name and a button per panel,
-  `data-key` the panel's key, and the panel, `#side-body`; ⌘⇧S). The
-  right side bar is the host selected: `host` in console.js, which
-  follows the tab with the keyboard when that tab changes (`follow`,
-  from `renderTerms`, `followedTab`; `select` lets it follow again)
-  and a Targets card's opening otherwise, the readings, the
-  ports and the Diff panel going with it; its panels are Status,
-  Sessions, Jobs and Containers where the host has them, Ports and
-  Diff; while `homeHost`, the host the window opened
-  on, keys the saved layout and is the host a tab's label is told
+  `toggle-left`), the task shown, and the right side bar (`.side`), its
+  mirror: the panel (`.sidecol`: its head, `#side-head`, in line with the
+  tab bars, and `#side-body`) and the strip of its buttons down the
+  window's edge (`#tabs`, `data-key` the panel's key), which stays put
+  when ⌘⇧S folds it. The host selected, `host` in console.js, follows the
+  tab with the keyboard when that tab changes (`follow`, from
+  `renderTerms`, `followedTab`; `select` lets it follow again) and a
+  Targets card's opening otherwise. The side bar's rules are the same in
+  every panel, on purpose: it grew by exceptions once (the host named at
+  the top and again in the part and in the summary card, a + on the first
+  part only, a Diff panel with one part, a folder shown in the left side
+  bar by a button of the right one) and the maintainer called it ad hoc.
+  What is of the whole panel is in its head (`drawSideHead`: the name,
+  the interval, a reading now, *+ Host*), what is of a host in its part's
+  (`partHead`: the host, the pin, and with several parts the fold and the
+  cross), and the host is named there and nowhere else. A panel is a list
+  of parts, `slots[key]`, each `{host, pin, shut, size}` (localStorage's
+  `console-side-hosts`, without the host of the part that is not pinned):
+  one part at most is not pinned and follows the host selected
+  (`settle`), a host is in a panel once, and when the host selected has a
+  part already the one that follows keeps its host, so that no change of
+  tab changes the number of parts. One part alone fills the column;
+  several are none of them higher than what is in them (`fitParts`: the
+  content measured and given to the part as its `max-height`, which
+  flex-grow, a part's `size`, then goes by), so that a folded one is right
+  under the part above and not at the column's foot, where the maintainer
+  found it wrong. CSS alone does not do it: WebKit takes
+  `max-height: max-content` there from the box as squeezed, and every part
+  fell to its least height, so check a layout like this in WebKit and not
+  in the Browser pane. What depends on a tab (the Diff
+  panel's tree, the process tree, *Directory of the tab*) is of the tab
+  last used on the part's host (`tabOn`, `lastOn`). A folder or a file is
+  shown in the Files panel whoever asks (`showInFiles`, `revealInFiles`,
+  through `showPart`, which adds the part). A part kept from the last run
+  on a host that is not up reads nothing until its *Connect* is pressed
+  (`asked`, `mayRead`), or a start would log in there. The buttons of
+  Jobs and Containers, which not every host has, come last, so that the
+  others keep their places. What is read and drawn of a host is a closure
+  a host (`watchFor(host)`, kept in `watches`, `watchOf`; `cur()` the one
+  of the host selected): its reading and the timer that takes it, the
+  Status panel's cards, the rows of its sessions, jobs and containers,
+  its ports (`createPorts`) and `inputs(key)`, `draw(key, into)` and
+  `brief` (a folded Status part's line) for the side bar; the Diff
+  panel's readings are `diffOf(h)`. `host` inside a watch is its own
+  host, so nothing there asks which host is selected except through
+  `hostNow()`, `watched(key, host)` and `onScreen(host)`. The watches
+  that read are the one of the host
+  selected and the ones of the hosts the panel on screen shows
+  (`syncWatches`, at every change of either): the others stop and
+  keep their last reading. A panel was once to be dragged out of the
+  side bar as a tab of a group (a Files panel was, `kind` 'panel');
+  the maintainer had it taken out again for the parts: what the side
+  bar shows stays in the side bar, and a saved layout's panel tab is
+  passed over. The Files panel's part is the host's one tree
+  (`filesPanelOf`: filesview.js `single` on the model's pane `tab`,
+  under a line with the folder, back, up, home, the tab's directory and
+  the Files window; the host's copies are a line at its foot, and a
+  preview's download goes through it whether or not it was shown). `homeHost`, the host the window
+  opened on, keys the saved layout and is the host a tab's label is told
   against. The window's label comes from that host and is what
   `windows::SHOWING` keeps, which `show_console` looks in before
   building a window for a host; only the quick terminal is switched to
@@ -1354,7 +1424,9 @@ Gotchas:
   its own. Its name is the one given, else the directory, file or
   session of its oldest tab, the host's at home (`taskName`). It goes
   with its last tab, except the window's last, which stays empty. A tab
-  is moved to another by dragging it onto its row, to a new one by its
+  is moved to another by dragging it, or its row in the Tasks panel
+  (`dragsTab`), onto that task's row (onto a tab's row there: into
+  that tab's group, after it, `dropOnTask`), to a new one by its
   menu. ⌘⇧N begins one, ⌘T opens a shell in the one shown, on the host
   and in the directory of the tab with the keyboard (`hostForNew`,
   `cwdForNew`), whatever card is open. The saved layout is

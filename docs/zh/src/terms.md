@@ -45,11 +45,10 @@
 |---|---|---|---|
 | **主机设置窗口** | Host Settings window | 带主机列表和各台主机的主机页的那个窗口，标题是 *Host Settings*；从控制台的目标面板里打开，应用启动后看到的是控制台。 | main window; 主窗口; the window's label is `main` in the code |
 | **主机列表** | host list | 左边一列：ssh 配置里的每台主机各占一行。 | host list, the list; `sidebar` in the code |
-| **主机行** | host row | 主机列表里的一台主机：状态点、名字、连接开关，指针移上去时还有控制台按钮。 | the host's row, list entry |
+| **主机行** | host row | 主机列表里的一台主机：状态点、名字和地址。 | the host's row, list entry |
 | **状态点** | status dot | 表示连接状态的彩色圆点：灰色关闭、黄色连接中、绿色已连接、蓝色已连接并锁定、青色是别人的主连接、红色失败。 | the dot |
-| **连接开关** | Connect switch | 主机的开关：打开是尝试连接一次，关闭则关掉主连接。 | the switch, Connect switch |
 | **锁** | lock | 让主机保持连接的状态：锁定的主机断线后会重连。主机页上的“锁定按钮”负责上锁和解锁。 | the lock, lock button |
-| **列表工具栏** | list toolbar | 主机列表下方的一排按钮：重新加载和编辑 ssh 配置、设置、更新、日志面板。 | the Host Settings window's bottom bar; `sidebar-bar` |
+| **列表工具栏** | list toolbar | 主机列表下方的一排按钮：重新加载和编辑 ssh 配置、更新、日志面板。 | the Host Settings window's bottom bar; `sidebar-bar` |
 | **主机页** | host page | 主机设置窗口右侧：所选主机的全部信息，分成几张卡片。 | the host's page, host page, per-host details; `detail` in the code |
 | **连接卡片** | connection card | 主机页的第一张卡片：主机名、状态行、连接按钮、保活方式和重连规则。 | header card, its state |
 | **状态行** | status line | 主机名下面用文字写出状态的那一行（“已连接”“已断开，5 秒后重试”）。 |  |
@@ -72,7 +71,7 @@
 
 ## 文件窗口与文件树
 
-文件树出现在两处：文件窗口的每个窗格里，四周的工具一应俱全；以及控制台目标面板的主机卡片里，只有名称。
+文件树出现在两处：文件窗口的每个窗格里，四周的工具一应俱全；以及控制台的文件面板里，只有名称。
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
@@ -86,15 +85,15 @@
 | **展开箭头** | disclosure arrow | 文件夹左边的箭头，在树里展开或收起它。 | the chevron |
 | **路径栏** | path bar | 文件工具栏下方的当前路径，每一段都是按钮；点击旁边的空白处就变成输入框，可以输入路径。 | the address bar, breadcrumbs |
 | **收藏夹** | favourites | 文件工具栏的星形按钮下保存的文件夹，每台主机一份，本机一份，各自可以另起名字；它的面板里还有“最近访问”（最近显示过的文件夹）和“常用位置”：终端所在目录、主目录和几个固定的文件夹。 | bookmarks, pinned folders, a folder menu |
-| **文件夹选择器** | folder picker | 新建会话的文件夹按钮打开的小型文件夹树。 | a tree of the host's folders |
-| **复制状态条** | copies strip | 文件窗口两个窗格下方的一行，有复制时也出现在主机卡片底部：正在进行的复制及其进度、等待的个数、“清空”。 | Transfers; the strip (in the code) |
+| **文件夹选择器** | folder picker | 新建会话的文件夹按钮和文件面板里的文件夹名称打开的小型文件夹树，上方可以输入路径。 | a tree of the host's folders |
+| **复制状态条** | copies strip | 文件窗口两个窗格下方的一行，有复制时也出现在文件面板底部：正在进行的复制及其进度、等待的个数、“清空”。 | Transfers; the strip (in the code) |
 | **复制列表** | copies list | 这台主机的所有复制，从复制状态条展开。 | the list underneath, history |
 | **重名提问** | name question | 复制落到已有同名项时问的对话框：“替换”“跳过”“应用于全部”。 | their questions |
 | **继续** | continue | 从已写入的部分接着做一次中断的复制（▷）。 | continue, go on, resume; 从断点继续 |
 
 ## 控制台窗口
 
-左侧栏（任务、目标、设置按钮），中间是当前任务，右侧栏的面板属于有键盘焦点的标签页所在的主机，或之后打开的主机卡片的主机。“标签页”这个词只用于标签区，“会话”只指主机上运行的东西（tmux、screen）；装标签页的叫“任务”。
+左侧栏（任务、目标、设置按钮），中间是当前任务，右侧栏的面板显示各台主机，每台一个分栏。“标签页”这个词只用于标签区，“会话”只指主机上运行的东西（tmux、screen）；装标签页的叫“任务”。
 
 | 术语 | 英文 | 说明 | 以前的叫法 |
 |---|---|---|---|
@@ -106,20 +105,25 @@
 | **活动行** | activity row | 任务面板或活动列表里的一个标签页：里面在运行什么、在等什么或怎么结束的、已经多久。点击就转到那个标签页。 |  |
 | **活动列表** | Activity list | 所有控制台窗口里不是空闲的标签页，放在一个菜单里；快捷终端没有侧栏，在那里按 ⌘. 打开它。 |  |
 | **左侧栏** | left side bar | 窗口左侧的区域：红绿灯下方的面板切换条和一个面板（任务面板或目标面板）；可以折叠（⌘B），切换条留着。 | the side bar, the column; 左栏, 侧栏 |
-| **目标面板** | Targets panel | 左侧栏里关于本机和各台主机的面板，每台一张主机卡片。从这里打开的都是新任务。右上角的按钮打开主机设置窗口。 |  |
+| **目标面板** | Targets panel | 左侧栏里关于本机和各台主机的面板，每台一张主机卡片。从这里打开的都是新任务。右上角的按钮重新加载 ssh 配置、在编辑器里打开它，以及打开主机设置窗口。 |  |
 | **主机卡片** | host card | 目标面板里的一台主机：一行，带状态点、名字、锁（ssh 支持 ControlMaster 时）和 +（在那里新建任务）。点击这一行就打开卡片，一次一张，下面是主机概要和最近访问的目录。行的右键菜单可以重新连接、断开、打开主机页。 | target row |
 | **主机概要** | host summary | 打开的主机卡片顶部的两行：地址、核数和内存总量；下面是 CPU、内存、GPU 和磁盘各一个小条。 | the compact Status; `tstat` in the code |
-| **最近访问的目录** | recent directories | 打开的主机卡片里“最近访问”下面列出的目录：在文件窗口里用路径打开过的，或用“在这里打开”打开过的。点击其中一个，就在它下面展开文件树。 | opened directories; `opened-dirs` in the code |
+| **最近访问的目录** | recent directories | 打开的主机卡片里“最近访问”下面列出的目录：在文件窗口里用路径打开过的，用“在这里打开”打开过的，或用“最近访问”旁边的文件夹按钮选中过的。点击其中一个，就在那里新建一个任务。 | opened directories; `opened-dirs` in the code |
 | **设置按钮** | settings button | 左侧栏面板切换条底部的齿轮，打开设置窗口。 | the gear in the top bar; `keysbtn` |
-| **右侧栏** | right side bar | 窗口右侧的区域：有键盘焦点的标签页所在的主机（或之后打开的主机卡片的主机）、面板按钮和那台主机的一个面板：状态、会话，主机有的话还有作业和容器，然后是端口、差异；可以折叠（⌘⇧S），按钮留着。 | the column, the side bar |
-| **面板切换条** | panel switcher | 左侧栏的一竖条图标，以及右侧栏里主机名旁边的一行图标。 | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
+| **右侧栏** | right side bar | 窗口右侧的区域，与左侧栏对称：窗口边缘的面板切换条和一个面板：状态、会话、端口、差异、文件，主机有的话还有作业和容器。面板就是一列主机，每台主机一个分栏；可以折叠（⌘⇧S），切换条留着。 | the column, the side bar |
+| **分栏** | part | 右侧栏面板里属于一台主机的那一块，在每个面板里都一样：一行标题写着主机，下面是面板对这台主机显示的内容。它要么跟随有键盘焦点的标签页，要么固定在一台主机上。 | section, sub-tab, sub-column |
+| **分栏标题** | part head | 分栏最上面的一行：主机名，点击可以换；图钉；面板里有多个分栏时，还有收起分栏的箭头和移除它的叉。 | `parthead` in the code |
+| **图钉** | pin | 分栏标题上的按钮，表示这个分栏固定在它的主机上（实心），还是跟随有键盘焦点的标签页。 |  |
+| **添加主机** | add host | 面板顶部的“+ 主机”：为另一台主机加一个分栏，固定在那台主机上。 |  |
+| **面板切换条** | panel switcher | 侧栏贴着窗口边缘的一竖条图标。 | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠所在的侧栏。 | tab; `.tabstrip .tab` |
 | **状态面板** | Status panel | 主机的各项读数，分成卡片。 | the Status tab; 状态页, “状态”标签页 |
 | **会话面板** | Sessions panel | 主机上的 tmux 和 screen 会话。 | the Sessions tab |
 | **作业面板** | Jobs panel | 你的 Slurm 和 PBS 作业（主机上有调度器时）。 | the Jobs tab |
 | **容器面板** | Containers panel | Docker 或 Podman 容器。 | the Containers tab |
 | **端口面板** | Ports panel | 端口转发、直连和主机自己的端口。 | the Ports tab |
-| **差异面板** | Diff panel | 有键盘焦点的标签页所在的 git 仓库：分支、“更改”（已暂存和未暂存的，每个文件一行）和“历史”（各次提交）；点一行打开差异标签页。 |  |
+| **文件面板** | Files panel | 一台主机从主目录开始的文件树，上面一行是当前文件夹。控制台里凡是要显示某个文件夹或文件在主机上的位置，都显示在这里。每台主机一个。 |  |
+| **差异面板** | Diff panel | 一台主机上最近用过的标签页所在的 git 仓库：分支、“更改”（已暂存和未暂存的，每个文件一行）和“历史”（各次提交）；点一行打开差异标签页。 |  |
 | **侧栏访问** | side bar visit | 把键盘焦点移进右侧栏再移回来（⌘⇧L），或移进左侧栏（⌘.）；折叠的侧栏会为此临时展开。 | a visit, the keyboard to the column |
 
 ## 状态面板
@@ -190,7 +194,7 @@
 | **粘贴确认** | paste question | 粘贴多行到会直接执行它们的 shell 之前，先询问的那一条。 | a strip |
 | **查找条** | find strip | 带计数和上下箭头的搜索框，终端（⌘F）和预览里都是它。 | a strip, the search strip |
 | **终端菜单** | terminal menu | 终端的右键菜单。 |  |
-| **路径链接** | path link | 终端文字里的路径：⌘ 点击在主机卡片的文件树里显示该文件，⌥⌘ 点击在预览标签页里打开。 | Paths are links too |
+| **路径链接** | path link | 终端文字里的路径：⌘ 点击在文件面板里显示该文件，⌥⌘ 点击在预览标签页里打开。 | Paths are links too |
 | **Shell 集成** | shell integration | 控制台启动的 shell 得到的几行脚本，用来标记提示符并报告当前目录。 | shell integration |
 | **保持的 shell** | kept shell | 在主机上 Shellder 自己的 tmux 会话里运行的 shell 标签页的 shell，不随标签页的连接结束，标签页回来时带着原来的内容；没有标签页显示的叫“已分离”。 | persistent shell, session shell; 持久 shell |
 | **提示符标记** | prompt mark | Shell 集成报告的提示符、命令或输出的起点；⌘↑ 和 ⌘↓ 在它们之间跳转。 | the marks |

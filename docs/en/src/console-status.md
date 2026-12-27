@@ -8,19 +8,19 @@ A few of the readings, the CPU, the memory, the GPUs, the disk and the address, 
 
 ## The summary card
 
-The first card names the host and sums it up: its host name, its system and kernel, how long it has been up, its load averages, the number of CPUs and how many are logged in.
+The first card sums the host up: its own host name where that is not the name in the part head, its system and kernel, how long it has been up, its load averages, the number of CPUs and how many are logged in.
 
 ## The Usage card
 
 The Usage card has a gauge each for CPU, memory and swap: a label, a value and a bar that fills with it. The bar turns orange from 70 % and red from 90 %.
 
-The card's title carries the controls for the whole panel:
+How the panel is read is chosen at its top, for every host in it, and which cards are shown at the card's title, for each host:
 
 | Control | What it does |
 |---|---|
-| Interval picker | How often the readings are taken: *every 2s*, *5s*, *10s* or *30s*. Kept on this machine. |
-| Card picker (the eye) | Which cards are shown: *CPU*, *Memory and swap*, *GPUs*, *Disks*, *Network*, *Processes*, *Logged in*. The menu stays open for the next choice. Kept per host, on this machine. |
-| Refresh button | Reads now. ⌘R does the same from anywhere in the window. |
+| Interval picker, at the panel's top | How often the readings are taken: *every 2s*, *5s*, *10s* or *30s*. Kept on this machine. |
+| Card picker (the eye), at the card's title | Which cards are shown: *CPU*, *Memory and swap*, *GPUs*, *Disks*, *Network*, *Processes*, *Logged in*. The menu stays open for the next choice. Kept per host, on this machine. |
+| Refresh button, at the panel's top | Reads now. ⌘R does the same from anywhere in the window. |
 
 A card switched off is not read either, so the host is spared its commands: `top`'s one-second sample on macOS, `nvidia-smi`, a `df` that waits on a dead network mount, `ps` and its sort. That matters on a host that is slow to answer or busy with something else.
 
@@ -50,7 +50,7 @@ Where the host has `nvidia-smi`, each GPU has its name, a *Load* gauge and a *Me
 
 ## The Disks card
 
-Each mounted disk has a gauge: its mount point, the free space, the device and how much of the total is used. A double click on a disk shows it in the host card's [file tree](console-files.md).
+Each mounted disk has a gauge: its mount point, the free space, the device and how much of the total is used. A double click on a disk shows it in the [Files panel](console-files.md#the-files-panel).
 
 ### Removable drives
 
@@ -126,9 +126,9 @@ The signal is sent with `kill` as this account, or through `sudo` for another us
 
 ### The process tree
 
-The process tree shows the processes under the window's active tab. What it is rooted at depends on the tab:
+The process tree shows the processes under a tab: the active one, or the one last used on the host when the active tab is on another. What it is rooted at depends on the tab:
 
-| Active tab | The tree shows |
+| Tab | The tree shows |
 |---|---|
 | A tmux session tab | The panes of its tmux session. |
 | A screen session tab | Its screen session. |

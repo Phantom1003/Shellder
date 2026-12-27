@@ -112,7 +112,7 @@ def dress(doc):
         f["panes"][pane]["title"] = "gpu-box"
         f["panes"][pane]["shortcuts"] = [{"title": "alice", "path": "/home/alice"}, {"title": "/", "path": "/"}]
         f["panes"][pane]["home"] = "/home/alice"
-    # A card's tree is a directory opened there, not the home the test shows.
+    # The Files panel is on the project, not the home the test shows.
     tab, top = f["panes"]["tab"], "/home/alice/project"
     tab["root"] = top
     tab["rows"] = [dict(r, depth=r["depth"] - 1) for r in tab["rows"] if r["path"].startswith(top + "/")]
@@ -176,12 +176,6 @@ def stored(tasks=TASKS, left="targets", **more):
 CONSOLE_PAGE = {"page": "console.html", "query": "host=gpu-box", "label": "console-gpu-box", "before": stored()}
 SIDE = "$('.side')"
 LEFT = "$('#left')"
-# The first directory of the open card shown: its files under it.
-OPEN_DIR = """
-    await sleep(700);
-    click($('#left-body .wdir'));
-    await sleep(900);
-"""
 # A panel button of the right side bar, by the panel's name.
 PANEL = "$('#tabs .tab[data-key={}]')"
 SPLIT = """
@@ -206,7 +200,6 @@ MAIN = {
         ("host list", "$('.sidebar')", "mr"),
         ("host row", "$('.host-row[data-alias=\"web-1\"]')", "ml"),
         ("status dot", "$('.host-row[data-alias=\"bastion\"] .dot')", "tl"),
-        ("Connect switch", "$('.host-row[data-alias=\"bastion\"] .switch')", "tr"),
         ("list toolbar", "$('#sidebar-bar')", "tl"),
         ("host page", "$('.detail')", "tr"),
         ("connection card", "$('#detail .card')", "tl"),
@@ -260,7 +253,7 @@ CONSOLE = {
     **CONSOLE_PAGE,
     "size": (1240, 760),
     "alt": ("A Console window", "控制台窗口"),
-    "setup": OPEN_DIR + SPLIT,
+    "setup": "await sleep(1600);" + SPLIT,
     "parts": [
         ("left side bar", "$('#left')", "bl"),
         ("panel switcher", "$('#ltabs')", "mr"),
@@ -268,7 +261,7 @@ CONSOLE = {
         ("settings button", "$$('#ltabs .tab').pop()", "tr"),
         ("host card", "$('#left-body .tcard.open')", "ml"),
         ("right side bar", "$('.side')", "bl"),
-        ("panel button", "$$('#tabs .tab')[1]", "bc"),
+        ("panel button", "$$('#tabs .tab')[1]", "ml"),
         ("Status panel", "$('#side-body')", "br"),
         ("card", "$$('#side-body .card')[1]", "tl"),
         ("tab area", "$('#term')", "bc"),
@@ -288,14 +281,14 @@ TARGETS = {
     "setup": "await sleep(1200);",
     "parts": [
         ("panel button", "$('#ltabs .tab.active')", "mr"),
-        ("Host Settings button", "$('#left-body .lhead .rowbtn')", "bl", own("Host Settings button", "Opens the Host Settings window.", "主机设置按钮", "打开主机设置窗口。")),
+        ("Host Settings button", "$('#left-body .lhead .rowbtn:last-child')", "bl", own("Host Settings button", "Opens the Host Settings window.", "主机设置按钮", "打开主机设置窗口。")),
         ("host card", "$('#left-body .tcard.open')", "ml"),
         ("status dot", "$('#left-body .tcard.open .trow .dot')", "tl"),
         ("lock", "$('#left-body .tcard.open .trow .lock')", "bc"),
         ("new task", "$('#left-body .tcard.open .trow .add')", "tr", own("+", "Begins a task on the host, with a shell at home.", "+", "在这台主机上新建任务，里面是主目录下的一个 shell。")),
         ("host summary", "$('#left-body .tstat')", "tr"),
         ("recent directories", "$$('#left-body .tcard.open .wdir')", "bl"),
-        ("files window button", "$('#left-body .thead .rowbtn')", "mr", own("Files window button", "Opens the Files window of the host, for everywhere else on it.", "文件窗口按钮", "打开这台主机的文件窗口，用来到别的目录去。")),
+        ("open elsewhere", "$('#left-body .thead .rowbtn')", "mr", own("Folder button", "Begins a task anywhere else on the host: a folder picked is a shell in it, a file its preview.", "文件夹按钮", "在这台主机的其他地方新建任务：选中文件夹就在那里开 shell，选中文件就打开它的预览。")),
     ],
 }
 
@@ -312,7 +305,7 @@ STATUS = {
     "parts": [
         ("summary card", "$('#side-body .card')", "tl"),
         ("Usage card", "titled('#side-body', 0)", "tl"),
-        ("interval picker", "$('#side-body .card-title select')", "bl"),
+        ("interval picker", "$('#side-head select')", "bc"),
         ("card picker", "$$('#side-body .card-title')[0].querySelectorAll('button')[0]", "bc"),
         ("gauge", "$$('#side-body .gauge')[1]", "ml"),
         ("gpus", "titled('#side-body', 1)", "tl", own("GPUs card", "Each GPU's load and memory.", "GPU 卡片", "每块 GPU 的负载和显存。")),
@@ -321,6 +314,32 @@ STATUS = {
         ("processes", "titled('#side-body', 4)", "tl", own("Processes card", "The busiest table, or the process tree.", "进程卡片", "最忙进程表，或进程树。")),
         ("busiest table", "$('#side-body table.procs')", "tr"),
         ("logins", "titled('#side-body', 5)", "tl", own("Logged in card", "Who is logged in, and from where.", "已登录卡片", "谁登录着，从哪里登录。")),
+    ],
+}
+
+# A panel of three hosts: the one that follows the tab, one pinned under
+# it and one folded to its line.
+HOSTS = {
+    "name": "console-hosts",
+    **CONSOLE_PAGE,
+    "size": (1240, 760),
+    "crop": SIDE,
+    "alt": ("The Status panel with three hosts", "显示三台主机的状态面板"),
+    "before": stored(**{"console-side-hosts": {"status": [
+        {"host": None, "pin": False, "shut": False, "size": 1},
+        {"host": "web-1", "pin": True, "shut": False, "size": 1},
+        {"host": "bastion", "pin": True, "shut": True, "size": 1},
+    ]}}),
+    "setup": "await sleep(1500);",
+    "parts": [
+        ("panel switcher", "$('#tabs')", "ml"),
+        ("interval picker", "$('#side-head select')", "bl"),
+        ("refresh", "$('#side-head .rowbtn')", "bc", own("refresh button", "Reads every host of the panel now (⌘R).", "刷新按钮", "立即读取面板里的每台主机（⌘R）。")),
+        ("add host", "$('#side-head .addhost')", "bc"),
+        ("part", "$$('#side-body .part')[0]", "ml"),
+        ("part head", "$$('#side-body .parthead')[1]", "tl"),
+        ("pin", "$$('#side-body .parthead .pin')[1]", "bc"),
+        ("folded", "$$('#side-body .parthead')[2]", "tc", own("folded part", "Folded to its head, which in the Status panel goes on saying the CPU and the memory.", "收起的分栏", "只留标题；在状态面板里，标题继续显示 CPU 和内存。")),
     ],
 }
 
@@ -377,12 +396,12 @@ SESSIONS = {
     "alt": ("The Sessions panel", "会话面板"),
     "setup": "await sleep(500); press(" + PANEL.format("sessions") + "); await sleep(700);",
     "parts": [
-        ("panel button", "$('#tabs .tab.active')", "mr"),
+        ("panel button", "$('#tabs .tab.active')", "ml"),
         ("section", "$('#side-body .sect')", "tl"),
         ("new", "$('#side-body .sect button')", "bl", own("new session", "The + of a section: a new tmux or screen session.", "新建会话", "分区标题上的 +：新建一个 tmux 或 screen 会话。")),
         ("session row", "$('#side-body .session')", "tl"),
         ("window chip", "$('#side-body .windows .win')", "bl"),
-        ("row buttons", "$$('#side-body .session')[0].querySelectorAll('button.act')", "bl", own("row buttons", "Show the session's directory in the host's card, open a shell there, rename the session, end it.", "行按钮", "在主机卡片里显示会话的目录、在那里开一个 shell、重命名会话、结束会话。")),
+        ("row buttons", "$$('#side-body .session')[0].querySelectorAll('button.act')", "bl", own("row buttons", "Show the session's directory in the Files panel, open a shell there, rename the session, end it.", "行按钮", "在文件面板里显示会话的目录、在那里开一个 shell、重命名会话、结束会话。")),
     ],
 }
 
@@ -409,18 +428,19 @@ FILES_PANEL = {
     "name": "console-files",
     **CONSOLE_PAGE,
     "size": (1240, 700),
-    "alt": ("A directory's file tree in a host card, and a file beside the terminal", "主机卡片里一个目录的文件树，以及终端旁边的一个文件"),
+    "alt": ("The Files panel, and a file beside the terminal", "文件面板，以及终端旁边的一个文件"),
     "before": stored([{"layout": {"dir": "row", "sizes": [1, 1], "children": [
         group(shell("gpu-box", "/home/alice/project")), group(file("/home/alice/project/README.md")),
     ]}, "focused": 0}] + TASKS[1:]),
-    "setup": OPEN_DIR + "await sleep(800);",
+    "setup": "await sleep(500); press(" + PANEL.format("files") + "); await sleep(1600);",
     "parts": [
-        ("host card", "$('#left-body .tcard.open')", "tr"),
-        ("recent directories", "$$('#left-body .tcard.open .wdir')[0]", "tr"),
+        ("panel button", PANEL.format("files"), "ml"),
+        ("part head", "$('#side-body .parthead')", "bc"),
+        ("folder shown", "$('.phead .path')", "bl", own("Folder shown", "The folder at the top of the tree; a click picks another. Beside it are *Back*, *Up one directory*, *Home*, *Directory of the tab* and *Files window*.", "当前文件夹", "文件树最上层的文件夹，点击可以选择另一个。旁边是“返回”“上一级目录”“主目录”“标签所在目录”和“文件窗口”。")),
         ("file tree", "$('.filesbox .tree')", "br"),
         ("file row", "$('.filesbox tr[data-path$=\"train.py\"]')", "mc"),
         ("disclosure arrow", "$('.filesbox .disclosure')", "ml"),
-        ("copies strip", "$('#left-body .strip')", "tl"),
+        ("copies strip", "$('.fpanel .strip')", "tl"),
         ("preview tab", "$$('.ttab').pop()", "bl"),
         ("preview header", "$('.termbox.preview .top')", "bc"),
     ],
@@ -585,8 +605,8 @@ FRONT_CONSOLE = {
     **CONSOLE_PAGE,
     "size": (1040, 720),
     "window": True,
-    "setup": OPEN_DIR,
+    "setup": "await sleep(1600);",
     "parts": [],
 }
 
-SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, TARGETS, STATUS, ACTIVITY, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]
+SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, TARGETS, STATUS, HOSTS, ACTIVITY, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]

@@ -1,6 +1,6 @@
 # The Console
 
-The Console is the window you work in: terminals, previews and diffs in tabs, on any host, gathered into [tasks](console-tabs.md#tasks). On its left are the tasks and the hosts; on its right, the host you are on: its load, memory, disks and processes, its tmux and screen sessions, its jobs, containers and ports, and its git changes. This machine is one of the hosts.
+The Console is the window you work in: terminals, previews and diffs in tabs, on any host, gathered into [tasks](console-tabs.md#tasks). On its left are the tasks and the hosts; on its right, what a host is doing, the one you are on or any others: the load, memory, disks and processes, the tmux and screen sessions, the ports, the git changes, the files, the jobs and containers. This machine is one of the hosts.
 
 {{#include figures/console.html}}
 
@@ -10,8 +10,7 @@ Shellder opens with a Console: launching the app, a click on its Dock icon while
 
 A Console opens tasks on every host (the + of a host card in the [Targets panel](#the-targets-panel)), so one window is enough. A host can still have a Console window of its own, opened on it:
 
-- The *Console* button on a [host row](host-settings.md), there while the pointer is on the row.
-- ⌘T in the Host Settings window, for the selected host.
+- ⌘T in the [Host Settings window](host-settings.md), for the selected host.
 - The host submenu of the menu bar menu: *Console*, with *Shell* and *Files* beside it.
 
 The window opens with a shell on the host, or with the tasks it was closed with.
@@ -24,9 +23,9 @@ The window is the left side bar, the tab area in the middle and the right side b
 |---|---|
 | **Left side bar** | Under the traffic lights, its panel switcher, a strip of icons: the Tasks panel, the Targets panel, and at its foot the settings button (the gear). Beside the strip, the panel shown. |
 | **Tab area** | The task shown: one group of tabs, or several split apart. Each group has its tab bar and shows one of its tabs: a terminal, a preview or a diff. |
-| **Right side bar** | At its top the host of the tab with the keyboard focus (or of the host card opened since), its status dot and name, and the panel buttons of that host; under them, one panel at a time. |
+| **Right side bar** | The left one's mirror: its panel switcher down the window's edge, and beside it the panel shown, with a part for each host it was given. |
 
-The settings button opens the Settings window (⌘,), described in [Terminal settings](console-settings.md). The tab area has pages of its own: [Tasks, tabs and groups](console-tabs.md) and [Inside a terminal](console-terminals.md). The strip at the top of the left side bar, the head of the right one and the tab bars drag the window.
+The settings button opens the Settings window (⌘,), described in [Terminal settings](console-settings.md). The tab area has pages of its own: [Tasks, tabs and groups](console-tabs.md) and [Inside a terminal](console-terminals.md). The strip at the top of the left side bar, the top line of the right one and the tab bars drag the window.
 
 ## The left side bar
 
@@ -46,18 +45,18 @@ The Targets panel has this machine first, as *Local*, then every host of the hos
 | The status dot, and a line under the name | The connection's state, in the colours of the Host Settings window. A host in trouble says why under its name, in red for a failed attempt. The pointer resting on the row says the state in words. |
 | *Retry now* | On a host that is waiting to be tried again: tries at once. |
 | *Take over* | On a host whose master someone else started: closes it and starts one of Shellder's own. |
-| The lock | Locks or unlocks the host (see [The switch and the lock](switch-and-lock.md)); dimmed while the host is unlocked. It is there only where the platform's ssh has ControlMaster (macOS, Linux), and not where ssh runs inside Shellder (a phone). |
+| The lock | Locks or unlocks the host (see [Connecting and locking](switch-and-lock.md)); dimmed while the host is unlocked. It is there only where the platform's ssh has ControlMaster (macOS, Linux), and not where ssh runs inside Shellder (a phone). |
 | + (*New task*) | A new task on that host, with a shell in the home directory. |
 
 What is opened from this panel, a shell, a directory or a file, is a [task](console-tabs.md#tasks) of its own, unless *Add to this task* is chosen for it.
 
-The row's context menu has *New task*, *Reconnect* and *Disconnect* while the host is on, and *Host Settings*, which opens the [Host Settings window](host-settings.md) on the host's page (its connection, credentials, reconnect rule and configuration). There is no Connect switch here: a shell logs in by itself, through the master when one is up. The switches are in the Host Settings window.
+The row's context menu has *New task*, *Add to the side bar* (a [part](#the-hosts-of-a-panel) for this host in the panel open in the right side bar), *Reconnect* and *Disconnect* while the host is on, and *Host Settings*, which opens the [Host Settings window](host-settings.md) on the host's page (its connection, credentials, reconnect rule and configuration). There is no *Connect* here: a shell logs in by itself, through the master when one is up. The connect button is on the host page.
 
-The button at the panel's top right opens the Host Settings window (⌘⇧,) on the page of the host the right side bar shows; the ssh config is read again and opened in your editor from there.
+The three buttons at the panel's top right read `~/.ssh/config` again, open it in your editor, and open the Host Settings window (⌘⇧,) on the page of the host of the tab with the keyboard focus, or of the card opened since.
 
 #### An open card
 
-A click on the row opens the card under it, and a second click shuts it. One card is open at a time, and it stays open whichever tab is brought up. Opening a card also shows its host in the right side bar, until another tab is brought up.
+A click on the row opens the card under it, and a second click shuts it. One card is open at a time, and it stays open whichever tab is brought up. Opening a card also has the right side bar's parts that follow the tab show its host, until another tab is brought up.
 
 {{#include figures/console-targets.html}}
 
@@ -70,45 +69,80 @@ It is read every ten seconds while the panel is on screen, through the host's ma
 
 #### Recent directories
 
-Under *Recent* the card lists directories of the host, the last opened first, eight at most. A directory gets there in one of two ways: its path is typed into the [path bar](files-window.md#the-path-bar) of a Files window, or a task is begun in it with *Open here*. Where your shells happen to be is not recorded, and the home directory is never listed. The list is kept on this machine, for each host, and is the same in every window.
+Under *Recent* the card lists directories of the host, the last opened first, eight at most. A directory gets there in one of three ways: its path is typed into the [path bar](files-window.md#the-path-bar) of a Files window, a shell is opened in it with *Open here*, or it is picked with the button beside *Recent*. Where your shells happen to be is not recorded, and the home directory is never listed. The list is kept on this machine, for each host, and is the same in every window. While it is empty the card says *None*.
 
-A click on a directory opens its file tree under it, and a second click shuts it; the tree is described in [The file tree and previews](console-files.md). The directory's context menu:
+A click on a directory begins a [task](console-tabs.md#beginning-a-task) there, with a shell in it. The card shows no files. The directory's context menu:
 
 | Item | What it does |
 |---|---|
-| *Open here* | A new task, with a shell in the directory. |
+| *Open here* | A new task, with a shell in the directory, as a click does. |
 | *Add to this task* | A shell in the directory, in the task shown. |
+| *Open in Files* | Shows the directory in the [Files panel](console-files.md#the-files-panel). |
 | *Open in the Files window* | Shows the directory in the [Files window](files-window.md). |
 | *Copy path* | Puts its path on the clipboard. |
 | *Remove from list* | Takes it off the list. |
 
-For a directory that is not listed, the *Files window* button beside *Recent* opens the Files window, where every folder of the host can be reached and a path can be typed.
+The folder button beside *Recent* begins a task anywhere else on the host. It opens a tree of the host's folders and files, from the home directory:
 
-Whatever in the Console shows a folder or a file (a disk of the Status panel, a session's folder button, *Open in Files*, a ⌘-click on a path in a terminal) shows it in the host's card: the left side bar comes out on the Targets panel, the card opens, and the directory is in its list for as long as it is open.
+- a click on a folder's name begins a task with a shell in it, and the arrow before the name shows what is in the folder;
+- a click on a file begins a task with its [preview](console-files.md#the-preview-tab);
+- a path can be typed in the field at the top, `~` being the home directory; Return opens it, a folder or a file.
+
+Hidden files are listed when the host's Files panel shows them. A path typed reaches them either way.
+
+Whatever else in the Console shows a folder or a file on its host (a disk of the Status panel, a session's folder button, *Open in Files*, a ⌘-click on a path in a terminal) shows it in the [Files panel](console-files.md#the-files-panel).
 
 ## The right side bar and its panels
 
-The right side bar belongs to the host of the tab that has the keyboard focus: a click on a tab of another host, or a tab opened there, moves it to that host. Opening a card in the Targets panel moves it to that card's host, until a tab is brought up. What it shows of a host (the panel, the cards chosen, the forwards) is that host's, and comes back when the side bar does. Each panel button shows its panel; its name is the button's tooltip. The panel shown is kept on this machine, the same for every host.
+The right side bar is the left one's mirror: a strip of panel buttons down the window's edge, which stays where it is when the side bar is folded, and beside it one panel. A button's tooltip is its panel's name. The panel shown is kept on this machine, the same for every host.
 
 | Panel | What it shows |
 |---|---|
 | [Status panel](console-status.md) | The host's readings, in cards: uptime and load, CPU, memory and swap, GPUs, disks, network, processes, who is logged in. |
 | [Sessions panel](console-sessions.md) | The host's tmux and screen sessions. |
-| [Jobs panel](console-sessions.md) | Your Slurm and PBS jobs. Its button is there only where the host has a Slurm or PBS client. |
-| [Containers panel](console-sessions.md) | The Docker or Podman containers. Its button is there only where the host has Docker or Podman. |
+| [Jobs panel](console-sessions.md) | Your Slurm and PBS jobs. Its button is there only while a host of the panel, or the one you are on, has a Slurm or PBS client. |
+| [Containers panel](console-sessions.md) | The Docker or Podman containers. Its button is there only while such a host has Docker or Podman. |
 | [Ports panel](console-ports.md) | The forwards, the direct connections and the host's own ports. |
-| [Diff panel](#the-diff-panel) | The git changes and history of the directory the tab is in. |
+| [Diff panel](#the-diff-panel) | The git changes and history of the directory a tab is in. |
+| [Files panel](console-files.md#the-files-panel) | The host's files. |
+
+### The hosts of a panel
+
+Every panel is a list of hosts, a **part** each, and works the same way.
+
+{{#include figures/console-hosts.html}}
+
+The line at the top of the panel is for all of it: its name, the refresh button (⌘R), in the Status panel how often the readings are taken, and *+ Host*, which adds a part for another host.
+
+Each part has a **part head**, the same on all of them:
+
+| Part head | What it does |
+|---|---|
+| The host's name | Chooses another host for this part, or *Active tab*. |
+| The pin | Filled, the part stays on its host. Empty, it follows the tab with the keyboard focus from host to host. A click changes it. |
+| The chevron at the left | Folds the part to its head, and back; so does a double click on the head. A folded part of the Status panel goes on saying the CPU and the memory. |
+| The cross | Takes the part out of the panel. |
+
+The chevron and the cross are there when the panel has several parts. A part is as high as what is in it, and the next one, folded or not, is right under it. Parts that do not fit in full share the rest of the height and scroll, each by itself: the line between two parts drags, and a double click on it makes them equal.
+
+Three rules hold in every panel:
+
+- One part at most follows the tab. A panel starts with that one; the parts added with *+ Host* are pinned.
+- A host is in a panel once. When the tab's host has a part of its own already, the part that follows stays as it was, so going from tab to tab moves nothing. The name of the tab's host is the one in bold.
+- What depends on a tab, the git tree of the Diff panel and the process tree, is read in each part from the tab last used on its host.
+
+Each panel keeps its own parts, on this machine: Status may watch three hosts while Files shows two. A host is read while the panel that shows it is on screen. A pinned host that is not connected when a window opens is not logged in to by itself: its part has a *Connect* button.
 
 ### The Diff panel
 
-The Diff panel reads the git tree that the tab with the keyboard focus is in: a shell's directory (the [shell integration](console-terminals.md) tells it), the folder of a preview's file, a diff tab's tree. It is read through the master, or the Console's own login, every few seconds while the panel is shown and when a command ends in a tab of that host; git is run with `--no-optional-locks`, so it never holds the tree's lock while you work in it.
+The Diff panel reads the git tree that the host's tab is in, the one with the keyboard focus or the one last used on that host: a shell's directory (the [shell integration](console-terminals.md) tells it), the folder of a preview's file, a diff tab's tree. It is read through the master, or the Console's own login, every few seconds while the panel is shown and when a command ends in a tab of that host; git is run with `--no-optional-locks`, so it never holds the tree's lock while you work in it.
 
-At its top are the branch, how far it is ahead (↑) of its upstream or behind (↓), the tree's folder, and a button that reads it again. Under them two views:
+At its top are the branch, how far it is ahead (↑) of its upstream or behind (↓), and the tree's folder. Under them two views:
 
 - **Changes**: *Staged*, what the next commit takes, and *Changes*, what it does not yet, a file a row: a letter for what happened to it (M modified, A added, D deleted, R renamed, ? untracked), its path, and the lines added and taken out.
 - **History**: the last 300 commits, with their branches and tags, author and age.
 
-A click on a row shows the file's diff, or the commit's, in a temporary [diff tab](console-tabs.md) of the group with the keyboard focus; the next row clicked takes that tab over, and a double click keeps it. A diff tab of a file follows the file: it is read again when the panel finds the tree changed. A row's context menu also opens the file in a preview tab, shows it in the host card's file tree, or copies its path (a commit's: its hash).
+A click on a row shows the file's diff, or the commit's, in a temporary [diff tab](console-tabs.md) of the group with the keyboard focus; the next row clicked takes that tab over, and a double click keeps it. A diff tab of a file follows the file: it is read again when the panel finds the tree changed. A row's context menu also opens the file in a preview tab, shows it in the Files panel, or copies its path (a commit's: its hash).
 
 A shell without the shell integration says no directory; a directory outside a git tree says so, and a host without git too.
 
@@ -136,7 +170,7 @@ The keyboard focus can be taken into a side bar and back without the pointer.
 | ↩ | Does what a click on the row does; on a host's row, what its + does (a new task). |
 | ⇧↩ | Does what a double click on the row does (a session's tab is kept); on a host's row, opens or shuts the card, as a click on the row does. |
 
-The file tree in a host card has its own keys, the arrows and ↩ among them; see [The file tree and previews](console-files.md).
+The file tree of the Files panel has its own keys, the arrows and ↩ among them; see [The file tree and previews](console-files.md).
 
 A folded side bar is unfolded for the visit and folds again when the keyboard focus leaves. It leaves by itself once a row opened a tab: the new tab takes the keyboard focus. In [immersive mode](console-window.md), where the window shows no side bar, the same keys bring one out for a visit, and it goes back with the keyboard focus.
 
@@ -164,10 +198,10 @@ While nothing is typed, the rows chosen last lead the list. They are kept on thi
 
 ## The Console of this machine
 
-With a tab on this machine (*Local*), or its card opened in the Targets panel, the right side bar is this machine's:
+This machine (*Local*) is shown as a host is, in the right side bar and in its card:
 
 - The Status panel and the card's host summary read this machine the way they read a host.
-- The card's directories and file tree are this machine's own. There is nothing to upload or download; a drag still copies to a host's file tree.
+- The card's directories and the Files panel's tree are this machine's own. There is nothing to upload or download; a drag still copies to a host's file tree.
 - The Sessions panel lists the tmux and screen sessions running here.
 - The Ports panel lists this machine's listening ports, opened at `127.0.0.1` with no forward.
 - A new tab is your login shell, started as a terminal application starts it, with no ssh in between.

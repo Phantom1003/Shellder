@@ -8,7 +8,9 @@ const host = new URLSearchParams(location.search).get('host');
 async function init() {
   const app = await startPage();
   setTitle(t('Files — {host}', { host }));
-  const view = createFilesView(document.getElementById('files'), { host, transferHeight: app.transferPanelHeight || 160 });
+  const view = createFilesView(document.getElementById('files'), { host, transferHeight: app.transferPanelHeight || 160,
+    // A task in the Console (windows.rs `open_dir`).
+    onShell: (path, h) => invoke('open_dir', { host: h, path }) });
   pageReady();
   await listen(`files:${hostKey(host)}`, view.render);
   view.render(await invoke('files_open', { host }));

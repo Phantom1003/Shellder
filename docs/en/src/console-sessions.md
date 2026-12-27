@@ -18,7 +18,7 @@ Each row also shows the session's current directory. For tmux it is the active w
 |---|---|
 | Click on the row | Attaches the session in the temporary tab (`tmux attach`, `screen -x`), or brings up the tab it is already in. |
 | Double click on the row | Attaches the session in a kept tab. |
-| Folder button | Shows the session's directory in the host card's [file tree](console-files.md). |
+| Folder button | Shows the session's directory in the [Files panel](console-files.md#the-files-panel). |
 | Terminal button | Opens a shell of the host in that directory, in a tab named after it. |
 | Pencil | Gives the session another name (`tmux rename-session`, `screen -X sessionname`). |
 | Cross | Ends the session, with everything in it (`tmux kill-session`, `screen -X quit`), after asking. |
@@ -63,4 +63,4 @@ The + on the panel's title starts an interactive job in a tab: `srun --pty bash`
 
 The Containers panel is there where the host has Docker or Podman. It lists the containers, a container row each. A click on a row opens a shell inside the container (`docker exec -it`).
 
-A container's bind mounts are listed on its row by their host side, with the folder and terminal buttons: the folder button shows the directory in the host card's file tree, the terminal button opens a shell on the host there. With several bind mounts, each button opens a menu of them.
+A container's bind mounts are listed on its row by their host side, with the folder and terminal buttons: the folder button shows the directory in the Files panel, the terminal button opens a shell on the host there. With several bind mounts, each button opens a menu of them.

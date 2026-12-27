@@ -33,6 +33,7 @@
   const activity = new Map();   // label -> the tabs its page reported
   let hostToShow = null;        // the host the Host Settings window was last opened for
   let settingsPage = null;      // the page the Settings window was last opened for
+  const dirsToOpen = new Map(); // label -> the directories a Console was told to open
   const activityItems = () => [...activity].flatMap(([window, entries]) => entries.map(e => ({ window, ...e })));
   const activityGo = (target, tab) => { if (!wins.has(target)) return false; if (api.desk && api.desk.front) api.desk.front(target); emitTo(target, 'notice-clicked', { tab }); return true; };
 
@@ -663,6 +664,15 @@
       if (which === 'settings') { settingsPage = page || null; if (page) emitTo('settings', 'settings-page', page); }
       if (api.desk) api.desk.open(which, host);
     },
+    // *Open here* in the Files window: the Console last in front takes the
+    // directory, when it hears `open-dir` or once it has started.
+    open_dir: ({ host, path }) => {
+      const label = api.desk && api.desk.home();
+      if (!label) return;
+      dirsToOpen.set(label, [...dirsToOpen.get(label) || [], { host, path }]);
+      emitTo(label, 'open-dir', null);
+    },
+    dirs_to_open: (_, label) => { const dirs = dirsToOpen.get(label) || []; dirsToOpen.delete(label); return dirs; },
     host_to_show: () => { const h = hostToShow; hostToShow = null; return h; },
     settings_page: () => { const p = settingsPage; settingsPage = null; return p; },
     quit: () => null,
@@ -738,6 +748,12 @@
       if (!n || !n.dir) throw 'No such file or directory';
       return Object.keys(n.dir).filter(k => n.dir[k].dir && !k.startsWith('.')).sort().map(k => ({ title: k, path: join(a.path, k) }));
     },
+    files_entries: a => {
+      const source = a.source || paneOf(a).source, n = at(source, a.path);
+      if (!n || !n.dir) throw 'No such file or directory';
+      const isDir = k => !!n.dir[k].dir;
+      return Object.keys(n.dir).filter(k => !k.startsWith('.')).sort((x, y) => isDir(y) - isDir(x) || (x < y ? -1 : 1)).map(k => ({ name: k, path: join(a.path, k), isDir: isDir(k), size: n.dir[k].size || 0, modified: null }));
+    },
     files_stamp: ({ source, path }) => { const n = at(source, path); if (!n) throw 'No such file or directory'; return { inode: 1, size: n.size, modified: n.modified }; },
     files_read: ({ source, path }) => {
       const n = at(source, path);
@@ -796,7 +812,7 @@
 
   const api = window.__shellderBackend = {
     lang: 'en',
-    desk: null,   // desk.js: open(which, host), close(label), front(label), title(label, text), notify(title, body), effects(terminal)
+    desk: null,   // desk.js: open(which, host), home(), close(label), front(label), title(label, text), notify(title, body), effects(terminal)
     terminal: () => state.settings.terminal,
     attach(label, emit) {
       const w = { emit };

@@ -38,6 +38,7 @@
     get_state: () => state,
     window_ready: () => { setTimeout(run, 400); },
     host_to_show: () => null,
+    dirs_to_open: () => [],
     settings_page: () => null,
     activity_report: () => null,
     activity_act: () => false,
@@ -50,7 +51,7 @@
       emit('state', state);
     },
     log_tail: ({ after }) => ({ offset: 1, reset: after == null, lines: after == null ? D.log : [] }),
-    console_snapshot: () => D.reading,
+    console_snapshot: ({ host }) => ({ ...D.reading, hostname: host }),
     console_tree: () => D.tree,
     console_forwards: () => D.forwards,
     terminal_themes: () => [],
@@ -61,6 +62,7 @@
     files_home: () => '/home/alice',
     files_exists: () => true,
     files_subdirectories: () => [],
+    files_entries: () => [],
     files_stamp: () => ({ inode: 1, size: D.preview.length, modified: 1 }),
     files_read: () => Array.from(new TextEncoder().encode(D.preview)),
     term_open: ({ command }) => {

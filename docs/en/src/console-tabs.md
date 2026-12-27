@@ -16,11 +16,12 @@ A task is not a session. A session, in this book, is what runs on a host under t
 |---|---|
 | + in the head of the Tasks panel, or ⌘⇧N | A shell in the home directory, on the host of the tab with the keyboard focus. |
 | + on a host's row in the [Targets panel](console.md#the-targets-panel) | A shell in the home directory of that host. |
-| *Open here*, on a directory in a host card or on a folder in its file tree | A shell in that directory. |
-| A double click on a file in a host card's file tree | The file, in a preview tab. A task that is this file and nothing else is shown again. |
+| A click on a [recent directory](console.md#recent-directories) in a host card | A shell in that directory. |
+| The folder button beside *Recent* in a host card | A shell in the folder picked, or the preview of the file picked. |
+| *Open here* in the context menu of a folder in the [Files window](files-window.md#context-menus) | A shell in that folder. |
 | *Move to a new task* in a tab's context menu | That tab. |
 
-*Add to this task*, beside *Open here* and *Open* in the menus of a host card, puts the shell or the file into the task shown instead: a shell in the group with the keyboard focus, a file beside the terminal, in the group that shows a file already or in a new one to the right.
+*Add to this task* in the menu of a recent directory puts the shell into the task shown instead, in the group with the keyboard focus. What is opened from the right side bar goes into the task shown too.
 
 ### Its name
 
@@ -32,7 +33,7 @@ A task goes when its last tab is closed. The × on its row, there while the poin
 
 ### Moving a tab to another task
 
-Drag the tab from its tab bar onto a task's row in the Tasks panel, or choose *Move to a new task* in its context menu. What runs in it goes on.
+Drag the tab from its tab bar, or its row in the Tasks panel, onto a task's row in the Tasks panel, or choose *Move to a new task* in its context menu. Dropped on a tab's row of that task, it goes into that tab's group, right after it. What runs in it goes on.
 
 ## The tab area
 
@@ -51,7 +52,7 @@ The keys on this page are the defaults on macOS. All of them can be changed, see
 | Session tab | A terminal tab attached to a tmux or screen session. | A click on a session row in [the Sessions panel](console-sessions.md). |
 | Job tab | A terminal tab with a shell in a Slurm or PBS job. | A running job's row, or a new interactive job, in the Jobs panel. |
 | Container tab | A terminal tab with a shell inside a container. | A click on a container row in the Containers panel. |
-| Preview tab | A file. | A double click on a file in [a host card's file tree](console-files.md), a ⌥⌘-click on a path in a terminal. |
+| Preview tab | A file. | A click on a file in [the Files panel](console-files.md), a ⌥⌘-click on a path in a terminal. |
 | Diff tab | A file's changes, or a commit's, as git shows them: a bar per file, each hunk under its `@@` line, a line with its numbers on either side. | A click on a row of [the Diff panel](console.md#the-diff-panel). |
 
 A shell tab is named by its shell when the shell sets a title, otherwise after the directory it is in. The other terminal tabs are named after what they run, a preview tab after its file, and a diff tab after its file or its commit.
@@ -78,7 +79,7 @@ The [command palette](console.md#the-command-palette) (⌘⇧P) finds a tab of a
 
 ## Temporary and kept tabs
 
-A single click on a session row, or on a row of the Diff panel, opens it in a temporary tab: a tab for a look, its name in italics, which the next single click takes over. Each group has one temporary diff tab and one temporary terminal tab. When the next session clicked takes over a temporary terminal tab, the client in it detaches and the session lives on.
+A single click on a session row, on a file in the Files panel or on a row of the Diff panel opens it in a temporary tab: a tab for a look, its name in italics, which the next single click takes over. Each group has one temporary tab of each kind: a terminal, a preview and a diff. When the next session clicked takes over a temporary terminal tab, the client in it detaches and the session lives on.
 
 A kept tab stays until it is closed. A tab is kept when:
 
@@ -189,7 +190,7 @@ A command's start and end are told by the shell integration; the questions, the 
 | *Keep this tab* | Makes a temporary tab a kept tab. Only on a temporary tab. |
 | *Move to a new task* | Takes the tab out of this task into one of its own. Only when the task has more than one tab. |
 | *Detach* | Closes the tab and leaves its shell on the host. Only on a [kept shell](console-terminals.md#kept-shells). |
-| *Open in Files* | Shows the folder of the file shown in the host card's file tree, with the file selected. A folded left side bar comes out for it. Only on a preview tab. |
+| *Open in Files* | Shows the folder of the file shown in the Files panel, with the file selected. A folded right side bar comes out for it. Only on a preview tab. |
 | *Copy path* | Puts the path of the file shown on the clipboard. Only on a preview tab. |
 | *Close* | Closes the tab. |
 | *Close the others in this group* | Closes every other tab of the group. Only when the group has more than one. |

@@ -1,20 +1,20 @@
-# The switch and the lock
+# Connecting and locking
 
-Every host has a Connect switch and a lock. The switch means *connect*: one attempt, and a connection that lasts as long as it lasts. The lock means *stay connected*: Shellder brings the connection back whenever it drops. The Connect switch is on the host row in the [Host Settings window](host-settings.md), the Lock button on the host page's connection card.
+A host can be connected and it can be locked. *Connect* is one attempt, and a connection that lasts as long as it lasts. The lock means *stay connected*: Shellder brings the connection back whenever it drops. Both buttons are on the connection card of the host page in the [Host Settings window](host-settings.md); the lock is on the host's row in the [Targets panel](console.md#the-targets-panel) too.
 
-## The switch
+## Connecting
 
-Switching a host on is one connection attempt.
+*Connect* is one connection attempt.
 
-- **If the attempt succeeds**, the master stays up and the switch turns green. The connection lasts as long as it lasts: when the link drops, the switch goes off again.
-- **If the attempt fails** (a wrong password, a question cancelled, a host key declined, the host unreachable, a configuration that does not resolve), the switch goes back off and nothing is retried. The status dot turns red, the host page's status line says *Failed (details in log)*, and the reason is in the log panel.
-- **Switching it off** closes the master. *Disconnect* does the same. *Close socket* additionally runs `ssh -O exit`, which also works on a master started by an interactive `ssh`.
+- **If the attempt succeeds**, the master stays up and the status dot turns green. The connection lasts as long as it lasts: when the link drops, the host is off again.
+- **If the attempt fails** (a wrong password, a question cancelled, a host key declined, the host unreachable, a configuration that does not resolve), the host is off again and nothing is retried. The status dot turns red, the host page's status line says *Failed (details in log)*, and the reason is in the log panel.
+- ***Disconnect*** closes the master, and stops a host that is waiting for its next try. *Close socket* additionally runs `ssh -O exit`, which also works on a master started by an interactive `ssh`.
 
-The switch is not remembered: after a restart every host starts off.
+A connection is not remembered: after a restart every host that is not locked starts off.
 
 ### The colours
 
-The status dot of a host and its Connect switch wear the same colour:
+The status dot of a host says how its connection is:
 
 | Colour | Meaning |
 |---|---|
@@ -22,19 +22,19 @@ The status dot of a host and its Connect switch wear the same colour:
 | green | the master is up |
 | blue | the master is up and the host is locked |
 | cyan | the master up is not Shellder's own: one left by an interactive `ssh` with `ControlMaster auto`. The lock does not keep that one, and *Take over* replaces it |
-| red | an attempt failed. The dot stays red until the switch goes on again |
-| grey | off. The switch itself is plain grey whenever it is off |
+| red | an attempt failed. The dot stays red until the next attempt |
+| grey | off |
 
 ## The lock
 
-The lock keeps a connection connected. Locking a host switches it on if it is off, and from then on Shellder brings the connection back by itself:
+The lock keeps a connection connected. Locking a host connects it if it is off, and from then on Shellder brings the connection back by itself:
 
 - a dropped link is reconnected by the reconnect rule;
-- a locked host is switched on again when Shellder starts.
+- a locked host is connected again when Shellder starts.
 
 Only a link that keeps dying right after connecting gives up after three tries.
 
-The lock goes with the switch. Whatever turns the switch off, whether you or a failed attempt, clears the lock. Unlocking by hand leaves the connection as it is; it only stops being brought back.
+Disconnecting a host clears its lock, and so does a failed attempt that is not retried. Unlocking by hand leaves the connection as it is; it only stops being brought back.
 
 Locked hosts are the only thing remembered across launches, and what the `shellder lock`, `unlock` and `status` commands work on.
 
@@ -52,7 +52,7 @@ A rule has these fields:
 | *Wait between tries* | *Doubling*: each wait is twice the one before, up to the longest. *Fixed*: the same wait for every try |
 | *First wait* (*Wait* when fixed) | the wait after the first failed try, in seconds (1 s to 1 h) |
 | *Longest wait* | where the doubling stops, in seconds (up to a day). Not shown for a fixed wait |
-| *Give up* | how long the connection may stay down before the switch goes off (and the lock with it), or *Never* |
+| *Give up* | how long the connection may stay down before the host goes off (and the lock with it), or *Never* |
 
 How the waits are counted:
 
@@ -63,7 +63,7 @@ How the waits are counted:
 
 ## Keep-alive modes
 
-Some servers close a session-less `ssh -N` connection within seconds. The master then dies like any other drop: an unlocked host switches off with the error, a locked one retries and gives up after a few quick failures. If that is what you see, pick another keep-alive mode in the *Keep-alive* row of the host page's connection card. The choice is remembered per host.
+Some servers close a session-less `ssh -N` connection within seconds. The master then dies like any other drop: an unlocked host goes off with the error, a locked one retries and gives up after a few quick failures. If that is what you see, pick another keep-alive mode in the *Keep-alive* row of the host page's connection card. The choice is remembered per host.
 
 | Mode | What the server sees | Notes |
 |---|---|---|

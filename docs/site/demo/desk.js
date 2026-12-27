@@ -2,8 +2,8 @@
 // frame (app/, with shim.js in front) at the size the app gives it,
 // laid over one another as on a screen. A window comes forward when it
 // is clicked or opened again, from the buttons over the desk or from
-// another window as in the app (the Host Settings window's Console button). The
-// desk is drawn 1200 points wide and scaled down where the page is
+// another window as in the app (the Targets panel's Host Settings button).
+// The desk is drawn 1200 points wide and scaled down where the page is
 // narrower. Under the windows is a wallpaper, which a Console shows
 // through once its opacity is turned down in its settings, blurred as
 // those say: the page paints such a window see-through by itself, as
@@ -97,6 +97,12 @@
   B.lang = lang();
   B.desk = {
     open: (which, host) => openWindow(which, host),
+    // The Console last in front brought up, or one opened: its label.
+    home: () => {
+      const last = () => [...open.values()].filter(o => o.kind === 'console').sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
+      if (last()) raise(last(), true); else openWindow('console');
+      return last().label;
+    },
     close,
     title: (label, text) => { const w = open.get(label); if (w && text) w.name.textContent = text; },
     // A window brought forward for a tab of its own (the Activity list's
@@ -140,13 +146,17 @@
   };
   const clickOn = (d, e) => { for (const kind of ['mousedown', 'mouseup', 'click']) e.dispatchEvent(new d.defaultView.MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, detail: 1 })); };
   const steps = {
-    // The host's card, the directory in it, and a file of that opened.
+    // The host's card, a task begun in its first directory, and a file of
+    // the Files panel opened beside it.
     files: async d => {
       await panel(d, d.querySelectorAll('#ltabs .tab')[1]);
       const card = () => [...d.querySelectorAll('#left-body .tcard')].find(c => c.textContent.includes('gpu-box'));
       if (!card().classList.contains('open')) { clickOn(d, card().querySelector('.trow')); await sleep(500); }
-      const row = () => card().querySelector('.filesbox tr[data-path$="README.md"]');
-      if (!row()) { clickOn(d, card().querySelector('.wdir')); await sleep(900); }
+      clickOn(d, card().querySelector('.wdir'));
+      await sleep(900);
+      await panel(d, d.querySelector('#tabs .tab[data-key=files]'));
+      const row = () => d.querySelector('#side-body .filesbox tr[data-path$="README.md"]');
+      for (let i = 0; i < 20 && !row(); i++) await sleep(100);
       if (row()) row().dispatchEvent(new d.defaultView.MouseEvent('dblclick', { bubbles: true, cancelable: true, button: 0, detail: 2 }));
     },
     sessions: async d => { await panel(d, d.querySelector('#tabs .tab[data-key=sessions]')); const s = d.querySelector('#side-body .session'); if (s) s.click(); },

@@ -165,12 +165,6 @@ label.row { gap: 6px; }
 .switch .knob { position: absolute; inset: 0; background: rgba(120,120,128,0.32); border-radius: 8px; transition: background .15s; }
 .switch .knob::after { content: ''; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px; border-radius: 50%; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.3); transition: transform .15s; }
 .switch input:checked + .knob { background: var(--accent); }
-/* The host switches wear the host's colour (hostColor in shellder.js). */
-.switch input:checked + .knob.green { background: var(--green); }
-.switch input:checked + .knob.yellow { background: var(--yellow); }
-.switch input:checked + .knob.red { background: var(--red); }
-.switch input:checked + .knob.blue { background: var(--accent); }
-.switch input:checked + .knob.cyan { background: var(--cyan); }
 .switch input:checked + .knob::after { transform: translateX(10px); }
 .switch input:disabled + .knob { opacity: 0.4; }
 .switch:has(input:disabled) { pointer-events: none; }
@@ -246,14 +240,6 @@ html.mac .sidebar .list { padding-top: 36px; }
 .host-row .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host-row .sub { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host-row .text { flex: 1; min-width: 0; }
-/* Every row carries its Console chip; it fades on the rows not under the
-   cursor or selected so the list does not read as a column of buttons. */
-/* The Console button on a row: there while the pointer is on the row, or
-   the keyboard. Its place is kept, so the row does not move. */
-.host-row .chip.console { background: none; color: var(--secondary); visibility: hidden; }
-.host-row:hover .chip.console, .host-row .chip.console:focus-visible { visibility: visible; }
-.host-row .chip.console:hover { background: var(--bg-chip); }
-.host-row .chip.console:active { background: var(--bg-chip-pressed); }
 .detail { position: relative; --fade: var(--bg); flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .detail .scroll { flex: 1; overflow-y: auto; padding: 20px; }
 html.mac .detail .scroll { padding-top: 36px; }
@@ -455,6 +441,15 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .menu.folders input.path { font-family: var(--mono); font-size: 12px; flex: 1; min-width: 0; margin-left: 2px; }
 .menu.folders .tree { max-height: 50vh; overflow-y: auto; }
 .menu.folders .item { padding: 3px 8px 3px 6px; gap: 4px; white-space: nowrap; }
+/* The one that picks files too: as high before its listing as after it,
+   so that it is placed where it fits. */
+.menu.folders.pickany { width: 340px; max-width: calc(100vw - 16px); box-sizing: border-box; }
+.menu.folders.pickany .tree { height: min(50vh, 360px); }
+.menu.folders.pickany .item > .icon { width: 13px; height: 13px; flex: none; color: var(--secondary); }
+.menu.folders.pickany .item .label { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu.folders.pickany .item .what { flex: none; display: none; font-size: 11px; opacity: 0.8; }
+.menu.folders.pickany .item:hover .what { display: block; }
+.menu.folders.pickany .item:hover > .icon { color: inherit; }
 /* The folders a path typed into the path bar may go on with, and the
    star's menu: the favourites and the places. */
 .menu.pathlist { max-height: min(50vh, 320px); overflow-y: auto; }
@@ -560,18 +555,13 @@ html.mac .pane .top .titlebar-pad { display: block; }
 .console .thead .k { flex: 1; font-size: 11px; font-weight: 600; color: var(--secondary); }
 .console .tstat .note { padding: 0; max-height: 28px; overflow: hidden; }
 .console .tstat .note.bad { color: var(--red); }
-/* The directories: rows, and under the one open its tree, as high as its
-   rows up to half the window. */
-.console .tfiles .dbox { display: flex; flex-direction: column; }
-.console .tfiles .filesbox .panes { flex: none; }
-.console .tfiles .filesbox .pane .tree { flex: none; max-height: 50vh; }
-.console .wdir { display: flex; align-items: center; gap: 5px; padding: 3px 6px 3px 4px; border-radius: 6px; cursor: default; white-space: nowrap; }
+/* The recent directories, a row each. */
+.console .tdirs .note { padding: 3px 4px; }
+.console .wdir { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 4px; border-radius: 6px; cursor: default; white-space: nowrap; }
 .console .wdir:hover { background: var(--bg-chip); }
 .console .wdir.kbd { box-shadow: inset 0 0 0 2px var(--accent); }
-.console .wdir .disclosure { width: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--secondary); }
-.console .wdir .disclosure .icon { width: 10px; height: 10px; transition: transform .1s; }
-.console .wdir .disclosure.open .icon { transform: rotate(90deg); }
-.console .wdir .label { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+.console .wdir .icon { width: 13px; height: 13px; flex: none; color: var(--secondary); }
+.console .wdir .label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .console .wdir .where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--secondary); }
 /* The Activity button: a dot at its picture's corner while a tab waits,
    in any window, ringed in the bar's colour so that it stands off the
@@ -786,24 +776,21 @@ body.console.immersive .termtabs, .console.immersive .left .lights, .console.imm
 .console .tabstrip .tab .icon { width: 17px; height: 17px; }
 .console .tabstrip .tab:hover { color: var(--text); }
 .console .tabstrip .tab.active { background: var(--bg-chip); color: var(--text); }
-/* The right side bar: folded away, its buttons stay, down the window's
-   right edge. */
-.console .side { position: relative; width: 340px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--bg-sidebar); }
+/* The right side bar, the left one's mirror: the strip of its panels down
+   the window's edge, which stays when it is folded away, and beside it
+   the panel, its head in line with the tab bars. */
+.console .side { position: relative; width: 360px; flex: none; display: flex; flex-flow: row nowrap; min-height: 0; border-left: 1px solid var(--border); background: var(--bg-sidebar); }
 .console .side.collapsed { width: auto !important; }
-.console .side.collapsed .scroll, .console .side.collapsed .sidehost { display: none; }
-.console .sidehead { height: 34px; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; background: var(--bg-bar); border-bottom: 1px solid var(--border); }
-.console .side.collapsed .sidehead { height: auto; flex-direction: column; padding: 4px; border-bottom: none; background: var(--bg); flex: 1; justify-content: flex-start; }
-.console .sidehost { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
-.console .sidehost .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.console .sidehost .icon { width: 14px; height: 14px; color: var(--secondary); flex: none; }
-.console .sidehost .dot { width: 8px; height: 8px; }
-.console .sidetabs { display: flex; gap: 1px; flex: none; }
-.console .side.collapsed .sidetabs { flex-direction: column; gap: 4px; }
-.console .sidetabs .tab { background: none; color: var(--secondary); width: 28px; height: 26px; padding: 0; justify-content: center; flex: none; }
-.console .side.collapsed .sidetabs .tab { width: 30px; height: 30px; }
-.console .sidetabs .tab .icon { width: 16px; height: 16px; }
-.console .sidetabs .tab:hover { color: var(--text); }
-.console .sidetabs .tab.active { background: var(--bg-chip); color: var(--text); }
+.console .side.collapsed .sidecol { display: none; }
+.console .side .sidecol { flex: 1; min-width: 0; min-height: 0; display: flex; flex-flow: column nowrap; }
+.console .side .tabstrip { border-right: none; border-left: 1px solid var(--border); }
+.console .side.collapsed .tabstrip { border-left: none; }
+.console .sidehead { height: 34px; box-sizing: border-box; flex: none; display: flex; flex-flow: row nowrap; align-items: center; gap: 4px; padding: 0 6px 0 12px; background: var(--bg-bar); border-bottom: 1px solid var(--border); font-size: 12px; }
+.console .sidehead .label { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .sidehead select { flex: 0 1 auto; min-width: 0; font-size: 11px; }
+.console .sidehead .addhost { flex: none; display: flex; align-items: center; gap: 3px; padding: 3px 7px 3px 5px; font-size: 11px; background: none; color: var(--secondary); border-radius: 5px; }
+.console .sidehead .addhost:hover:not(:disabled) { background: var(--bg-chip-pressed); color: var(--text); }
+.console .sidehead .addhost .icon { width: 13px; height: 13px; }
 .col-handle.left { left: -3px; right: auto; }
 /* The Diff panel: the branch, Changes and History, a row per file or commit. */
 .console .dpanel { padding-bottom: 10px; }
@@ -854,19 +841,55 @@ body.console.immersive .termtabs, .console.immersive .left .lights, .console.imm
 .console .diffview .dline.add .dno, .console .diffview .dline.del .dno { opacity: 1; }
 .console .diffview .dline.eof .dtext { color: var(--secondary); font-style: italic; }
 .console .diffview .note { margin: 8px 12px; }
-.console .side .scroll { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.console .side .scroll { flex: 1; min-width: 0; min-height: 0; display: flex; flex-flow: column nowrap; overflow-x: hidden; overflow-y: auto; }
+/* A panel's parts, a host each: a head, the same in all of them, and a
+   body that scrolls by itself. One alone fills the column. Several follow
+   one another, none higher than what is in it (`fitParts`): a folded one
+   is right under the part above, not at the column's foot. The ones there
+   is no room for in full share what the others leave (their flex-grow). */
+.console .side .part { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-flow: column nowrap; }
+.console .side .part:not(:only-child) { min-height: 110px; }
+.console .side .part.shut { flex: none; min-height: 0; }
+.console .side .part + .part { border-top: 1px solid var(--border); }
+.console .side .part.shut:not(:last-child) .parthead { border-bottom: none; }
+.console .side .partline { position: absolute; left: 0; right: 0; top: -4px; height: 7px; z-index: 2; cursor: row-resize; }
+.console .side .partbody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; outline: none; }
+.console .side .partbody.fill { display: flex; flex-direction: column; overflow: hidden; }
+/* What is in a body, whose height is the content's, margins included. */
+.console .side .partin { display: flow-root; }
+.console .side .partin > .offer { display: flex; justify-content: center; padding: 18px 12px; }
+.console .parthead { flex: none; display: flex; flex-flow: row nowrap; align-items: center; gap: 2px; height: 28px; box-sizing: border-box; padding: 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.console .parthead .who { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; background: none; padding: 3px 6px; font-size: 12px; font-weight: 600; color: var(--text); }
+.console .parthead .who:hover { background: var(--bg-chip); }
+.console .parthead .who .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .parthead .who .icon { width: 12px; height: 12px; flex: none; color: var(--secondary); }
+.console .parthead .who .dot { width: 7px; height: 7px; flex: none; }
+/* Of several, the part of the tab with the keyboard has its name lit. */
+.console .part:not(:only-child) > .parthead:not(.now) .who { font-weight: 500; color: var(--secondary); }
+.console .parthead .fold .icon { width: 12px; height: 12px; transition: transform .12s; }
+.console .parthead .fold.open .icon { transform: rotate(90deg); }
+.console .parthead .fold + .who { padding-left: 2px; }
+.console .parthead .spacer { flex: 1; align-self: stretch; }
+.console .parthead .pin.on { color: var(--accent); }
+.console .parthead .pin.on .icon { fill: currentColor; }
+.console .parthead .brief { flex: 0 1 auto; min-width: 0; display: flex; gap: 8px; margin-left: 4px; color: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.console .parthead .brief .orange { color: var(--orange); }
+.console .parthead .brief .red, .console .parthead .brief.red { color: var(--red); }
 .side .note { padding: 8px 12px; color: var(--secondary); font-size: 11px; }
 .sect { display: flex; align-items: center; gap: 4px; padding: 6px 8px 3px 12px; font-size: 11px; font-weight: 600; color: var(--secondary); }
 .sect + .session { border-top: 1px solid var(--border); }
 .console .dialog select { width: 100%; }
-.console .side .scroll.fill { display: flex; flex-direction: column; overflow: hidden; }
 .console .filesbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .console .filesbox .panes { flex: 1; min-height: 0; }
 .console .filesbox .pane { min-width: 0; border-right: none; }
-.console .filesbox.shut { flex: none; }
-.console .filesbox.shut .panes { display: none; }
 .console .filesbox .pane tr:not(.selected) td { background: none; }
 .console .filesbox .pane td .cell { margin-left: 12px; }
+.console .fpanel { flex: 1; min-height: 0; display: flex; flex-flow: column nowrap; }
+.console .phead { flex: none; display: flex; flex-flow: row nowrap; align-items: center; gap: 2px; height: 28px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); font-size: 11px; }
+.console .phead .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .phead .path { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-start; background: none; padding: 2px 4px; color: var(--secondary); font: 11px var(--mono); }
+.console .phead .path:hover { background: var(--bg-chip); color: var(--text); }
+.console .phead .rowbtn:disabled, .console .lhead .rowbtn:disabled { opacity: .35; }
 .console .copies .transfers .strip { padding: 0 8px; }
 .console .stats { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .console .stats > * { min-width: 0; }

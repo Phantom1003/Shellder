@@ -12,7 +12,7 @@ When a master has to be (re)established, Shellder answers the prompts itself
 from your keychain, including TOTP codes, and only shows a dialog for things
 it cannot answer, such as an unknown host key.
 
-<img src="docs/images/en/front-main.png" width="720" alt="The Host Settings window: the host list with a status dot and a Connect switch per host, and the selected host's page with its connection, tools, stored credentials and effective ssh configuration">
+<img src="docs/images/en/front-main.png" width="720" alt="The Host Settings window: the host list with a status dot per host, and the selected host's page with its connection, tools, stored credentials and effective ssh configuration">
 
 <img src="docs/images/en/front-console.png" width="720" alt="A Console window: the hosts on the left with one host's card open on its recent directories, a shell on the host in the middle, and the Status panel with its load, CPU, memory, GPUs and disks on the right">
 
@@ -21,20 +21,20 @@ it cannot answer, such as an unknown host key.
 Servers behind a jump host, a VPN that drops every few hours, a login that
 needs a password *and* a 2FA code: every hop costs a prompt, and ControlMaster
 only helps while a master is alive. Shellder keeps the master alive for you,
-reconnects it with back-off when the link drops, and puts a switch and a lock
-per host in the menu bar.
+reconnects it with back-off when the link drops, and puts every host's
+connection and lock in the menu bar.
 
 ## Features
 
 - Your `~/.ssh/config` is the only configuration. Shellder lists every
   `Host` block (following `Include`), resolves it with `ssh -G` and never
   writes to the file.
-- One switch per host. On means "connect": the master stays up as long as
-  the connection lasts. Off closes it. A failed login flips the switch back
-  instead of hammering the server.
+- One button connects a host: the master stays up as long as the
+  connection lasts, or until you disconnect it. A failed login ends the
+  attempt instead of hammering the server.
 - A lock per host. A locked host is reconnected with back-off when the
-  link drops and comes back when Shellder starts. Whatever turns the switch
-  off clears the lock.
+  link drops and comes back when Shellder starts. Disconnecting it, or a
+  failed attempt, clears the lock.
 - A per-host keep-alive mode for servers that reject session-less
   connections.
 - A Console for the work. A task holds what it takes, on any hosts:
@@ -96,6 +96,6 @@ shellder add-secret myserver password
 
 ## Documentation
 
-The full manual, covering the switch and the lock, keep-alive modes, how prompts
+The full manual, covering connecting and locking, keep-alive modes, how prompts
 are answered and matched to hosts, code signing and keychain behaviour, and
 isolated testing, is in [docs/manual.md](docs/manual.md).

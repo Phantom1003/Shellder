@@ -38,36 +38,37 @@ shellder answering the prompts, see "Console and Files" below.
   (`~/Library/LaunchAgents/local.shellder.plist`,
   `~/.config/autostart/local.shellder.desktop`).
 
-## The switch and the lock
+## Connecting and locking
 
-Every host has a *Connect* switch and a lock button.
+A host can be connected and it can be locked. Both buttons are on its page
+in the Host Settings window.
 
-**The switch means connect.** Switching it on is one connection attempt.
+***Connect* is one connection attempt.**
 
-* If the attempt succeeds the master stays up, and the switch turns green.
-  The connection lasts as long as it lasts: when the link drops, the switch
-  goes off again.
+* If the attempt succeeds the master stays up, and the host's dot turns
+  green. The connection lasts as long as it lasts: when the link drops, the
+  host is off again.
 * If the attempt fails (wrong password, cancelled prompt, declined host key,
-  unreachable, no ControlPath) the switch goes back off and nothing is
-  retried. The reason is shown in the host list.
-* Switching it off closes the master. *Disconnect* does the same, and *Close
-  socket* additionally runs `ssh -O exit`, which also works for a master
-  started by an interactive `ssh`.
+  unreachable, no ControlPath) the host is off again and nothing is
+  retried. The page says so, and the reason is in the log.
+* *Disconnect* closes the master, and stops a host that waits for its next
+  try. *Close socket* additionally runs `ssh -O exit`, which also works for
+  a master started by an interactive `ssh`.
 
-The switch is not remembered: after a restart every host starts off.
+A connection is not remembered: after a restart every host that is not
+locked starts off.
 
-The dot next to a host and its switch wear the same colour: yellow while an
-attempt or a retry is under way, green once the master is up, blue once it
-is up and locked, cyan when the master up is not shellder's own (one left
-by an interactive `ssh` with `ControlMaster auto`; the lock does not keep
-that one, and *Take over* replaces it). A failed attempt turns the dot red
-until the switch goes on again; the switch itself is plain grey whenever it
-is off.
+The dot next to a host is yellow while an attempt or a retry is under way,
+green once the master is up, blue once it is up and locked, cyan when the
+master up is not shellder's own (one left by an interactive `ssh` with
+`ControlMaster auto`; the lock does not keep that one, and *Take over*
+replaces it), red after a failed attempt until the next one, and grey
+otherwise.
 
-**The lock keeps a connection connected.** Locking a host switches it on if
-it is off, and from then on shellder brings the connection back by itself: a
+**The lock keeps a connection connected.** Locking a host connects it if it
+is off, and from then on shellder brings the connection back by itself: a
 dropped link is reconnected by the *reconnect rule*, and a locked host is
-switched on again when shellder starts. Only a link that keeps dying right
+connected again when shellder starts. Only a link that keeps dying right
 after connecting gives up after three tries.
 
 The reconnect rule says how long shellder waits before each new try and
@@ -82,7 +83,7 @@ of the default does not reach it. A rule has:
 | waits between tries | *doubling*: each wait twice the one before, up to the longest; *the same every time*: one wait for every try |
 | first wait / wait | the wait after the first failed try, in seconds (1 s to 1 h) |
 | longest wait | where the doubling stops, in seconds (up to a day) |
-| give up after | how long the connection may stay down before the switch goes off (and the lock with it), or never |
+| give up after | how long the connection may stay down before the host goes off (and the lock with it), or never |
 
 A try that fails right away (the server unreachable, the login refused)
 counts the waits up; a connection that held for a while starts them over.
@@ -93,15 +94,15 @@ ban clients for failed logins. A change to a rule reaches a host that is
 waiting for its next try at once: the wait is counted again under the new
 rule.
 
-The lock goes with the switch. Whatever turns the switch off, whether you or
-a failed attempt, clears the lock. Unlocking by hand leaves the connection as
+Disconnecting a host clears its lock, and so does a failed attempt that is
+not retried. Unlocking by hand leaves the connection as
 it is, it just stops being brought back.
 
 Locked hosts are the only thing remembered across launches (and what
 `shellder lock`, `unlock` and `status` work on).
 
 Some servers close a session-less `ssh -N` connection within seconds. The
-master then dies like any other drop (an unlocked host switches off with the
+master then dies like any other drop (an unlocked host goes off with the
 error, a locked one retries and gives up after a few quick failures). If that
 is what you see, pick another *keep-alive mode* in the Keep-alive tool on the
 host's page. The choice is remembered per host:
@@ -114,9 +115,8 @@ host's page. The choice is remembered per host:
 
 ## Console and Files
 
-Every host in the list has one way in: the *Console* button on its row,
-there while the pointer is on the row (⌘T for the selected host), a
-window of shellder's own per host; the host's menu bar submenu offers
+A host can have a Console window of its own: ⌘T in the Host Settings
+window opens the selected host's, and the host's menu bar submenu offers
 the same, with *Shell* (`ssh host` in the application that handles
 `ssh://` links; that ssh is not shellder's and asks you itself) and
 *Files* beside it. The host's page on the right is about the connection:
@@ -137,55 +137,79 @@ last tab, the window's last one staying, empty. ⌘⇧N, or the + at the
 head of the Tasks panel, begins one with a shell at home on the host of
 the tab with the keyboard; *Move to a new task* in a tab's menu makes
 one of that tab, and a tab dragged onto a task's row in the panel moves
-there.
+there, as does a tab's row of the panel itself; dropped on a tab's row
+of the other task, it goes into that tab's group, right after it.
 
 The left side bar has a strip of icons under the traffic lights (the
-strip and the right side bar's head drag the window): Tasks (below),
+strip and the top line of the right side bar drag the window): Tasks (below),
 Targets, and the gear of Settings at its foot. Targets is this machine
 and the hosts, a card each. A card's row is the host's dot, its name
 with what is wrong with it underneath (a failed attempt's reason in
 red), *Retry now* while it waits to be tried again, *Take over* when
 someone else's master is up, the lock (only where ssh has ControlMaster,
 macOS and Linux; dimmed while unlocked) and a + that begins a task there
-with a shell at home; no Connect switch, a shell logging in by itself. A
+with a shell at home; no *Connect*, a shell logging in by itself. A
 click on the row opens the card under it, one at a time, whatever tab is
-brought up meanwhile, and shows that host in the right side bar until
-another tab is brought up; a second click shuts it. An open card has the
+brought up meanwhile, and has the parts of the right side bar that
+follow the tab show that host until another tab is brought up; a second click shuts it. An open card has the
 host in short, two lines on every host: its address, cores and memory
 (the system, the uptime and every address in the tooltip), then a meter
 each for the CPU, the memory, the GPUs where there are any and the disk,
 their details in the tooltips; it is read every ten seconds while the
 panel is on screen, through the host's master, a host that is not up not
 at all. Under that, *Recent* is the directories opened by their path in
-the Files window's path bar or with *Open here*, eight at most, never
-the home directory and never gathered from where the shells have been;
-they are kept on this machine for each host, the same in every window. A
-click on one opens its file tree under it (below); its menu has *Open
-here* (a new task, with a shell there), *Add to this task* (a shell
-there in the task shown), *Open in the Files window*, *Copy path* and
-*Remove from list*. The *Files window* button beside *Recent* is for
-everywhere else on the host. The row's menu begins a task, reconnects,
+the Files window's path bar or with *Open here* in a folder's menu,
+eight at most, never the home directory and never gathered from where
+the shells have been; they are kept on this machine for each host, the same in every window. A
+click on one begins a task there, with a shell in it (*Open here* in its
+menu); the menu also has *Add to this task* (a shell there in the task
+shown), *Open in Files* (the right side bar's Files panel), *Open in the
+Files window*, *Copy path* and *Remove from list*. The card shows no
+files: the folder button beside *Recent* is for everywhere else on the
+host, a tree of its folders and files, from home, with a field for a
+path (`~` is home): a click on a folder's name begins a task with a shell
+in it, on a file's one with its preview, and the arrow opens a folder in
+the tree. Hidden files are listed where the Files panel shows them. The row's menu begins a task, adds the host
+to the right side bar (*Add to the side bar*), reconnects,
 disconnects and opens the Host Settings window on the host's page, and
-the button at the panel's top right is the Host Settings window (⌘⇧,,
-where the ssh config is read again or opened in the editor). With the
+the buttons at the panel's top right read the ssh config again, open it
+in the editor and open the Host Settings window (⌘⇧,). With the
 keyboard in the panel, ↩ on a host's row is its + and ⇧↩ opens its card.
 A red or yellow dot on the Targets button says that a host is in
 trouble, red for a failed attempt, yellow for a locked host that dropped
 and is being brought back, until the panel has been shown; an orange one
 on that of Tasks that a tab waits.
 
-The right side bar is the host of the tab with the keyboard: its dot and
-name at the top, its tabs beside them, and a click on a tab of another
-host, or a tab opened there, moves it to that host (opening a card in
-Targets, to that card's host until a tab is brought up); a tab on
-another host than the one the window opened on names its host. With a
-tab on *Local*, the right side bar is this machine's: the Status tab
+The right side bar is the left one's mirror: a strip of icons down the
+window's edge, which stays where it is when the side bar is folded, and
+beside it one panel, *Status*, *Sessions*, *Ports*, *Diff*, *Files*, and
+*Jobs* and *Containers* where a host has them. Every panel is a list of
+hosts, a part each, and all of them work the same way. The panel's top
+line is for all of it: its name, a button that reads it again (⌘R), for
+Status how often the hosts are read, and *+ Host*, which adds one. A
+part's head is its host: a click on the name chooses another, and the pin
+says whether the part stays on that host (filled) or follows the tab with
+the keyboard from host to host. When there are several parts, a chevron
+folds one to its head (a folded part of Status goes on saying the CPU and
+the memory), a cross takes one out, and the line between two drags. A part
+is as high as what is in it, the next one right under it; the ones there
+is no room for in full share the rest of the column and scroll. One
+part at most follows the tab: the one every panel starts with; the ones
+added are pinned. A host is in a panel once: when the tab's host has a
+part already, the one that follows stays as it was, so that going from
+tab to tab moves nothing, and the name of the tab's host is the one in
+bold. What depends on a tab, Diff's git tree and the process tree, is
+read in each part from the tab last used on its host. The parts are kept
+on this machine, panel by panel: Status may watch three hosts while Files
+shows two. A pinned host that is not connected when the window opens is
+not logged in to by itself; its part has a *Connect* button. A tab on
+another host than the one the window opened on names its host. This
+machine, *Local*, is a host like the others: the Status tab
 reads it the way it reads a host, Sessions lists the tmux and screen
 sessions running here, Ports its listening ports, opened at 127.0.0.1
 with no forward, and a new tab is your login shell, started as a
-terminal application starts it, with no ssh in between (the file tree in
-its card has nothing to upload or download; a drag still copies to a
-host's); a command of the Status tab that wants a password (a signal to
+terminal application starts it, with no ssh in between (its Files panel
+has nothing to upload or download; a drag still copies to a host's); a command of the Status tab that wants a password (a signal to
 another account's process) asks in the prompt window, as on a host. A
 click on the open tab of either side bar folds it away, as an editor's
 side bar does, its icons staying, and the terminals take the room (so
@@ -195,8 +219,8 @@ the choice is kept on this machine. The right side bar:
 
 * *Status*: uptime and load, CPU, memory and swap, the GPUs (`nvidia-smi`,
   where there is one), the disks, the network, the busiest processes and
-  who is logged in, read again every few seconds (the interval is on the
-  Usage card, ⌘R reads now). The eye
+  who is logged in, read again every few seconds (the interval is at the
+  panel's top, ⌘R reads now). The eye
   on the Usage card chooses which cards are shown; a card switched off is
   not read either, so the host is spared its commands (`top`'s one-second
   sample on macOS, `nvidia-smi`, a `df` that waits on a dead network
@@ -216,7 +240,7 @@ the choice is kept on this machine. The right side bar:
   `sudo` without a password where the account has it, otherwise `sudo`
   asks for one, and the question comes to the prompt window like ssh's
   own (see below). A double click on a
-  disk shows it in the host's card. A volume on a removable
+  disk shows it in the Files panel. A volume on a removable
   drive (USB, a card, a disc; `lsblk` says which, `diskutil` on macOS)
   has two buttons: unmount it, and eject the drive, which unmounts every
   volume on it and powers it off so that it can be pulled. The drive's
@@ -265,7 +289,7 @@ the choice is kept on this machine. The right side bar:
   SIGINT, SIGHUP, SIGSTOP or SIGCONT, sent with `kill` as this account,
   or through `sudo` for another user's process, the password asked for
   the way a mount's is. The button in the card's title turns
-  the table into the process tree of the window's active tab: the panes
+  the table into the process tree of the host's tab: the panes
   of its tmux session, its screen session, its container (where the
   host's `ps` sees the container's processes: not on a Docker Desktop),
   or, for a shell tab and anything else, the ssh logins of this account,
@@ -278,21 +302,24 @@ the choice is kept on this machine. The right side bar:
   selected and is read with every reading in place of the busiest; a
   click on a row offers the same signals, and the button brings the
   busiest back (the choice is kept on this machine).
-* The file tree, which is no tab of the right side bar but part of a
-  host's card in Targets, under the directory opened there (whatever
-  shows a folder or a file in it brings the left side bar out on Targets
-  and opens the card): names only, the date and the size in a row's
-  tooltip. A folder opens and closes in the tree by the chevron at its
-  left or a double click; the button at the right of its row, under the
-  pointer, shuts every folder inside it. A click on a file selects it; a
-  double click (or Return, or *Open* in its menu) opens it as a task of
-  its own, in a preview tab, or goes to the task that is this file
-  alone.
-  On rows the right-click menu has: *Open* (a file), *Open here* (a
-  folder: a new task with a shell in it), *Add to this task* (a folder
-  as a shell in the group with the keyboard, a file beside the terminal,
-  in the group that shows one already or a new one to the right), on a
-  folder *Upload here…* (files picked on this machine) and *Add to
+* *Files*: the host's files from its home on, names only, under a line
+  with the folder shown (a click opens the folder picker under it, a
+  path to type and the tree of its folders) and back, up, home, the
+  directory of the host's tab and the Files window; a folder's *Open*
+  shows that folder. Whatever else shows a folder or a file on its host
+  (a disk, a session's folder button, *Open in Files*, a ⌘-click on a
+  path in a terminal) shows it here, in that host's part, which is added
+  when there is none.
+  The date and the size are in a row's tooltip. A folder opens and
+  closes in the tree by the chevron at its left or a double click; the
+  button at the right of its row, under the pointer, shuts every folder
+  inside it. A click on a file shows it in the group with the keyboard,
+  in a preview tab that the next one clicked takes over; a double click
+  (or Return, or *Open* in its menu) keeps the tab.
+  On rows the right-click menu has: *Open* (a folder in the panel, a
+  file), *Open here* (a folder: a shell in it, in the group with the
+  keyboard, and the folder at the head of *Recent* in the host's card),
+  on a folder *Upload here…* (files picked on this machine) and *Add to
   Favourites*, *Download…* (a folder on this machine for what is
   selected), *New folder…* and *New file…* (in the folder, or beside the
   file), *Copy path* (the paths of what is selected to the clipboard, as
@@ -302,20 +329,21 @@ the choice is kept on this machine. The right side bar:
   folder stays open as it was and a preview tab of the file, or of one
   in the folder, follows it), *Delete…* and *Refresh*. On the blank, for
   the directory shown: *Upload here…*, *Open here*, the new folder and
-  file, the favourite, *Copy path*, the hidden files shown or not,
-  *Refresh* and *Open in the Files window*. Files dragged in from the
-  desktop are copied into the folder they are dropped on. Rows dragged
-  onto a terminal tab are typed into it as their paths, quoted where
-  needed, a space after each. The host's copies are a line at the foot
-  of its card while there are any.
+  file, the favourite, *Copy path*, *Back* and *Up one directory*, the
+  hidden files shown or not, *Refresh* and *Open in the Files window*.
+  Files dragged in from the desktop are copied into the folder they are
+  dropped on. Rows dragged onto a terminal tab are typed into it as
+  their paths, quoted where needed, a space after each. The host's
+  copies are a line at the foot of the panel while there are any.
   The Files window is two trees side by side, this host, this machine or
-  another host in either one, where a drag copies, with what the card's
+  another host in either one, where a drag copies, with what the panel's
   tree leaves out: the dates and sizes under headings that sort, a
   toolbar (the favourites under its star, new folder, new file, delete,
   hidden files, back, up, refresh, the copy across) and the path bar.
-  The card's *Files window* button opens it, its pane on this host going
-  to the directory open in the card (*Back* there returns to where it
-  was; a window whose panes both show other machines is left as it is).
+  The card's *Files window* button opens it, and the panel's too, its
+  pane on this host going to the folder the panel shows (*Back* there
+  returns to where it was; a window whose panes both show other machines
+  is left as it is).
   A double click enters a folder there. A click beside the path bar's
   folders makes it a field to type a path into, which may begin with `~`
   for the home directory or be one under the folder shown; the folders
@@ -336,11 +364,12 @@ the choice is kept on this machine. The right side bar:
   while the pane shows another: entered again, by a double click, *Back*
   or *Up*, its folders are open as they were left, the pane scrolled as
   it was, and after *Back* or *Up* the folder just left is selected. Its
-  panes have the same menus as the card's tree, with *Copy to* the other
-  pane instead of the downloads and uploads, *Open* for a folder and for
-  a file of this machine, *Go to folder…*, *Back* and *Up one
-  directory*, and no *Open here* or *Add to this task*. The folder shown
-  in a card, the folders open in it and what is selected are not the
+  panes have the same menus as the panel's tree, with *Copy to* the other
+  pane instead of the downloads and uploads, *Open* for a file of this
+  machine only, *Go to folder…*, and *Open here* beginning a task: the
+  Console used last comes to the front, or one opens, with a shell in
+  that folder on the machine the pane shows. The folder shown
+  in the panel, the folders open in it and what is selected are not the
   window's, and nothing done in one moves the other. What they share is
   the host's: the copies, listed in both, with their questions, and a
   folder that changed (a new file, a rename, a copy that landed), read
@@ -401,9 +430,9 @@ the choice is kept on this machine. The right side bar:
   button on the header of a host's file (not in the quick terminal)
   downloads it to a folder picked on this machine, the whole file
   whatever the tab could show, as *Download…* in the tree does; the copy
-  is listed in that host's card. A right click on the
+  is listed in that host's Files panel. A right click on the
   header's path, or on the tab, has *Copy path*, and the tab's menu
-  *Open in Files* besides: the file's folder in the host's card, the file
+  *Open in Files* besides: the file's folder in the Files panel, the file
   selected.
 * *Sessions*: the tmux sessions (with their windows) and GNU screen
   sessions. A click attaches one in a terminal tab (`tmux attach`,
@@ -414,7 +443,7 @@ the choice is kept on this machine. The right side bar:
   itself, keeps the tab. Each row shows the
   session's current directory (tmux: the active window's; screen: the
   shell's, read from `/proc`, so Linux only), with two buttons: the
-  folder shows that directory in the host's card, the terminal opens a
+  folder shows that directory in the Files panel, the terminal opens a
   shell of the host in it, in a tab named after it. The pencil gives it
   another name (`tmux rename-session`, `screen -X sessionname`) and the
   cross ends it, with everything in it (`tmux kill-session`,
@@ -457,7 +486,7 @@ the choice is kept on this machine. The right side bar:
   opens it at the host's own address instead (the `HostName` of its ssh
   config), with no tunnel, for a host reachable that way. What you set up
   is kept on this machine, per host.
-* *Diff*: the git tree the tab with the keyboard is in (a shell's
+* *Diff*: the git tree the host's tab is in (a shell's
   directory, as the shell integration says it, a preview's folder, a
   diff tab's tree), read every few seconds while it is shown and when
   a command ends there, with `git --no-optional-locks`, so that it
@@ -467,7 +496,7 @@ the choice is kept on this machine. The right side bar:
   *History* (the last 300 commits). A click shows a file's diff, or a
   commit's, in the group's temporary diff tab, a double click in one
   of its own; a file's is read again when the tree changes. Its menu
-  opens the file, shows it in the host's card or copies its path (a
+  opens the file, shows it in the Files panel or copies its path (a
   commit's hash). A diff longer than 4 MB, or of more than 20000
   lines, is cut, and says so.
 
@@ -605,10 +634,9 @@ start yourself in a shell tab needs `set -as terminal-features
 ",xterm-256color:hyperlinks"` in its `tmux.conf`, or a link such as
 Claude Code's session name shows as bare text. Paths are links too, absolute ones
 and ones under the shell's directory when it says where it is (below):
-a ⌘-click shows the file in the terminal's host's card, its directory
-opened there and the file selected (a path ending in a slash opens that
-directory; the Files window instead while the right side bar shows another
-host);
+a ⌘-click shows the file in the Files panel, in the part of the
+terminal's host, its directory opened there and the file selected (a
+path ending in a slash opens that directory);
 ⌥⌘-click shows the file in a preview
 tab of the group instead. ⌘F finds in the terminal:
 a strip in the tab's top right corner, every match marked and the one
@@ -629,8 +657,8 @@ a tab's own can still be switched either way. The bells are kept with
 the layout.
 The right button over a terminal offers copy, paste, select all, the
 last command's output (Select last), find and clear, and Open in Files,
-which shows the directory the shell is in in the host's card
-(the one it started in when the shell integration is off), the left side
+which shows the directory the shell is in in the Files panel
+(the one it started in when the shell integration is off), the right side
 bar coming out for it when folded away. A tab that is not up gets a dot when
 output arrives in it, orange when its bell rang, green or red when a
 command of its ended well or badly (with the shell integration, below);
@@ -957,7 +985,7 @@ every Console window. What follows are the defaults on macOS.
 ### Without a socket
 
 A host whose master owns no socket, because its config has no `ControlPath`
-or because the platform's ssh has no ControlMaster, is still switched on,
+or because the platform's ssh has no ControlMaster, is still connected,
 locked, reconnected and shown like any other: shellder runs the same ssh
 without `-M`, which keeps the connection and the port forwards its config
 asks for (`LocalForward`, `RemoteForward`, `DynamicForward`) alive, and
@@ -983,13 +1011,13 @@ ControlMaster sees it, on one that has it.
 ## Jump hosts
 
 A host whose `ProxyJump` names another `Host` entry from the same config is
-connected through shellder's own master for that entry. Switching the inner
-host on switches the jump host on as well, brings it up first, then connects
+connected through shellder's own master for that entry. Connecting the inner
+host connects the jump host as well, brings it up first, then connects
 the inner host, whose hop reuses the jump host's socket instead of opening a
 throw-away connection of its own. The jump host's list entry says which hosts
-go through it. Switching the inner host off leaves the jump host on, it is a
-connected host like any other now. Switching the jump host off (or
-*Disconnect*, *Close socket* on it) takes the hosts behind it down with it,
+go through it. Disconnecting the inner host leaves the jump host up, it is a
+connected host like any other now. Disconnecting the jump host (or
+*Close socket* on it) takes the hosts behind it down with it,
 and a jump host that fails to connect fails the hosts waiting for it with the
 same reason. The lock follows the same rules: locking the inner host locks
 its jump hosts, unlocking a jump host unlocks the hosts behind it. Chains
@@ -1014,8 +1042,8 @@ question; the app:
    over the others and, on macOS, over a full-screen window too: a
    Console in full screen stays where it is while a tab's login asks.
 
-Cancelling a dialog turns that host's switch off, so a wrong guess never
-hammers the server.
+Cancelling a dialog ends the attempt and leaves the host off, so a wrong
+guess never hammers the server.
 
 A ProxyJump hop asks on the same terminal, before the host behind it, and
 its prompt carries its own `user@host`, which is how it is told apart.
@@ -1050,8 +1078,8 @@ The app opens with a Console: a launch, the Dock icon with no window
 open and *Open Shellder* in the menu bar item's menu bring up the
 Console that had the keyboard last, or open one on the host the last one
 showed (this machine the first time, or when that host is gone from the
-ssh config). The app has a Host Settings window (host list with the Connect switches and locks,
-per-host details, credentials, log panel; opened from a Console's host
+ssh config). The app has a Host Settings window (the host list,
+each host's page with its connection, credentials, log panel; opened from a Console's host
 menu or *Host Settings* in a host's submenu of the menu bar item's menu), a Settings window (its General page: start at
 login, silent start, background behaviour, menu bar icon, language,
 updates; its Connections page: the default reconnect rule and the
@@ -1164,7 +1192,7 @@ extension).
 ### A wrong password
 
 `NumberOfPasswordPrompts=1` means a bad secret produces exactly one failed
-login, and the host is switched off rather than retried. Some servers ban
+login, and the host goes off rather than being retried. Some servers ban
 the client IP for a while after a handful of failures.
 
 ### Isolated testing

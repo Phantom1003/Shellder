@@ -24,14 +24,12 @@ const detailPane = detailEl.parentElement;
 
 /// What the list was last drawn from. The state comes again with every
 /// change, a setting dragged in another window included, and a list
-/// drawn anew loses the pointer's hover until it moves: the Console
-/// button of the row it was last on (it is shown on hover) went off and
-/// back on with each.
+/// drawn anew under a press loses its click.
 let sidebarDrawn = '';
 
 function renderSidebar(s) {
   if (!s.hosts.some(h => h.alias === selection)) selection = s.hosts[0] ? s.hosts[0].alias : null;
-  const drawn = JSON.stringify([selection, s.hosts, s.statuses, s.resolved, s.resolveErrors, s.locked, s.enabled]);
+  const drawn = JSON.stringify([selection, s.hosts, s.statuses, s.resolved, s.resolveErrors, s.locked]);
   if (drawn === sidebarDrawn) return;
   sidebarDrawn = drawn;
   clear(hostsEl);
@@ -42,40 +40,9 @@ function renderSidebar(s) {
       : s.resolveErrors[h.alias] ? t('config error: {e}', { e: s.resolveErrors[h.alias] }) : t('resolving…');
     const row = el('div.host-row', { class: h.alias === selection ? 'selected' : '', 'data-alias': h.alias, onclick: () => { selection = h.alias; render(currentState()); } },
       el('span.dot', { class: hostColor(st, s.locked.includes(h.alias)), title: failed(st) ? t('Failed') : stateLabel(st && st.state, st && st.socket) }),
-      el('div.text', el('div.name', h.alias), el('div.sub', { title: sub }, sub)),
-      consoleChip(h.alias),
-      connectSwitch(s, h.alias));
+      el('div.text', el('div.name', h.alias), el('div.sub', { title: sub }, sub)));
     hostsEl.append(row);
   }
-}
-
-// The way into a host: its Console window. One per row, shown while the
-// pointer is on the row (app.css). It does not select the host: the
-// Console is its own window, and the detail pane stays on what it showed.
-function consoleChip(alias) {
-  return el('button.chip.console', { title: t('Console: a shell on {alias}, its sessions and what it is doing, in a window of its own (⌘T); the Files window and your terminal application are reached from there.', { alias }),
-    'aria-label': t('Console'), onclick: e => { e.stopPropagation(); invoke('open_window', { which: 'console', host: alias }); } }, icon('dashboard'));
-}
-
-function connectSwitch(s, alias) {
-  const on = s.enabled.includes(alias);
-  // The switch wears the host's colour while it is on (grey, as in "nothing
-  // yet", counts as an attempt under way); off it is plain grey, whatever
-  // the last attempt did.
-  const color = hostColor(s.statuses[alias], s.locked.includes(alias));
-  // Flipping the switch also selects the host, so the detail pane shows what
-  // the attempt does. The sidebar is not re-rendered here: that would draw
-  // the knob from the old state until the new one arrives.
-  const input = el('input', { type: 'checkbox', checked: on, onchange: e => {
-    invoke('set_enabled', { host: alias, on: e.target.checked });
-    if (selection !== alias) {
-      selection = alias;
-      for (const row of hostsEl.querySelectorAll('.host-row')) row.classList.toggle('selected', row.dataset.alias === alias);
-      renderDetail(currentState());
-    }
-  } });
-  return el('label.switch', { title: t('Connect: one attempt. If it succeeds the master stays up until it drops or you switch it off. If it fails the switch goes back off. Jump hosts from this list are switched on with it, and switching a jump host off takes the hosts behind it down.'), onclick: e => e.stopPropagation() },
-    input, el('span.knob', { class: on ? (color === 'off' ? 'yellow' : color) : '' }));
 }
 
 function renderBar(s) {
@@ -83,7 +50,6 @@ function renderBar(s) {
   append(bar, [
     el('button', { title: t('Reload ~/.ssh/config (⌘R)'), disabled: s.reloading, onclick: () => invoke('reload_config') }, icon('refresh')),
     el('button', { title: t('Edit ~/.ssh/config in your editor (⌘E)'), onclick: () => invoke('open_path', { path: s.paths.sshConfig, editor: true }) }, icon('doc')),
-    el('button', { title: t('Settings (⌘,)'), onclick: () => invoke('open_window', { which: 'settings', page: 'general' }) }, icon('gear')),
     s.update.state === 'available' ? el('button', { title: t('Version {v} is available', { v: s.update.version }), style: 'color: var(--accent)', onclick: () => invoke('open_window', { which: 'settings', page: 'general' }) }, icon('download')) : null,
     el('div.spacer'),
     el('button', { title: t('Toggle the log panel (⌘L)'), class: showLog ? 'active' : '', onclick: toggleLog }, icon('log'))]);
@@ -120,23 +86,27 @@ function masterControls(s, alias) {
   const enabled = s.enabled.includes(alias);
   const act = a => () => invoke('host_action', { host: alias, action: a });
   const out = [chip(locked ? t('Unlock') : t('Lock'), locked ? 'lock' : 'unlock',
-    locked ? t('Locked: shellder reconnects this host after a drop and switches it on again when it starts. Switching it off, or a failed attempt, unlocks it.')
-           : t('Lock: switch the host on if it is off, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. The lock goes with the switch: off, or a failed attempt, unlocks it.'),
+    locked ? t('Locked: shellder reconnects this host after a drop and connects it again when it starts. Disconnecting it, or a failed attempt, unlocks it.')
+           : t('Lock: connect the host if it is not connected, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. Disconnecting it, or a failed attempt, unlocks it.'),
     () => invoke('set_locked', { host: alias, on: !locked }), { active: locked })];
-  if (isRunning(state)) {
+  // A host waiting for its next try is stopped here too: the list has no
+  // switch for it.
+  if (isRunning(state) || enabled) {
     const behind = st ? st.neededBy : [];
-    out.push(chip(t('Disconnect'), 'stop', behind.length ? t('Disconnect: same as switching off. Closes the master, unlocks it, and switches off the hosts that jump through it ({hosts})', { hosts: behind.join(', ') }) : t('Disconnect: same as switching off. Closes the master and unlocks it.'), act('disconnect')));
-    out.push(chip(t('Reconnect'), 'refresh', t('Reconnect: close the master and connect again. The switch and the lock stay as they are.'), act('reconnect')));
+    out.push(chip(t('Disconnect'), 'stop', behind.length ? t('Disconnect: closes the master, unlocks the host, and disconnects the hosts that jump through it ({hosts})', { hosts: behind.join(', ') }) : t('Disconnect: closes the master and unlocks the host.'), act('disconnect')));
+  }
+  if (isRunning(state)) {
+    out.push(chip(t('Reconnect'), 'refresh', t('Reconnect: close the master and connect again. The lock stays as it is.'), act('reconnect')));
   } else if (state.kind === 'foreign') {
-    out.push(chip(t('Take over'), 'hand', t('Take over: close the external master and start one owned by shellder. Switches the host on.'), act('takeover')));
+    out.push(chip(t('Take over'), 'hand', t('Take over: close the external master and start one owned by shellder.'), act('takeover')));
   } else if (enabled) {
     out.push(chip(t('Retry now'), 'refresh', t('Retry now: try again immediately instead of waiting for the back-off'), act('retry')));
   } else {
-    out.push(chip(t('Connect'), 'play', t('Connect: same as the switch, one attempt, kept up if it succeeds'), act('connect')));
+    out.push(chip(t('Connect'), 'play', t('Connect: one attempt, kept up if it succeeds. Its jump hosts from this list are connected with it.'), act('connect')));
   }
   if (isUp(state)) {
     const socket = s.resolved[alias] && s.resolved[alias].controlPath ? abbreviateHome(s.resolved[alias].controlPath, s.paths.home) : t('the socket');
-    out.push(chip(t('Close socket'), 'xcircle', t('Close socket: ssh -O exit, shuts the master down and removes {socket}. The switch goes off and the lock with it, and hosts jumping through this one go down as well.', { socket }), act('close')));
+    out.push(chip(t('Close socket'), 'xcircle', t('Close socket: ssh -O exit, shuts the master down and removes {socket}. The host is unlocked, and hosts jumping through this one go down as well.', { socket }), act('close')));
   }
   return el('div.controls', out);
 }

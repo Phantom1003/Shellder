@@ -46,9 +46,8 @@ tmux passes a program's links on only to a terminal it knows takes them.
 
 Paths are links too: absolute ones, and ones under the shell's directory when the shell says where it is (see [Shell integration](#shell-integration)).
 
-- A ⌘-click shows the file in the host card's [file tree](console-files.md): its directory is opened there and the file selected. A path ending in a slash opens that directory.
+- A ⌘-click shows the file in the [Files panel](console-files.md#the-files-panel), in the part of the terminal's host: its directory is opened there and the file selected. A path ending in a slash opens that directory.
 - A ⌥⌘-click shows the file in a preview tab of the group instead.
-- The card is the one of the terminal's host. While the right side bar shows another host, a ⌘-click opens the directory in the [Files window](files-window.md) of the terminal's host instead.
 
 ## The find strip
 
@@ -73,7 +72,7 @@ The right button over a terminal opens the terminal menu:
 | *Select last* | selects the last command's output (needs the shell integration) |
 | *Find…* | opens the find strip |
 | *Clear* | clears the terminal |
-| *Open in Files* | shows the directory the shell is in in the host card's file tree; the directory it started in when the shell integration is off. A folded left side bar comes out for it |
+| *Open in Files* | shows the directory the shell is in in the Files panel; the directory it started in when the shell integration is off. A folded right side bar comes out for it |
 
 In the quick terminal, which has no side bar, the last item is the one that switches the background instead (see [the quick terminal](console-window.md)).
 

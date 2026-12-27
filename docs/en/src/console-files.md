@@ -1,30 +1,36 @@
 # The file tree and previews
 
-A directory opened in a [host card](console.md#an-open-card) of the Console shows its files right there, under its row. A double click on a file in this file tree shows it in a [preview tab](#the-preview-tab), in the tab area; a folder opens in place, and a shell can be started in it from its menu. The tree is kept small, names only: the dates and sizes, the path bar and the favourites are in [the Files window](files-window.md), which shows the same files in two wide panes.
+The Files panel of the Console shows a host's files as a file tree, and a click on a file in it shows the file in a [preview tab](#the-preview-tab), in the tab area. The tree is kept small, names only: the dates and sizes, the path bar and the favourites are in [the Files window](files-window.md), which shows the same files in two wide panes.
 
 {{#include figures/console-files.html}}
 
-## What the tree shows
+## The Files panel
 
-The tree shows the directory opened in the card and everything opened under it, the folders first, each by name. The tooltip of a row has its date and its size. One directory is open in a card at a time.
+*Files* is a panel of the [right side bar](console.md#the-right-side-bar-and-its-panels). It starts at the host's home. A line above the tree names the folder shown, and a click on the name opens the folder picker, where another is clicked in a tree of folders or its path typed (it may begin with `~`); the buttons beside it are *Back*, *Up one directory*, *Home*, *Directory of the tab* (where the shell last used on that host is) and *Files window*. *Open* in a folder's menu shows that folder.
 
-These open a directory in the card, the left side bar coming out on the Targets panel for it:
+These show a folder in the Files panel, the right side bar coming out for it:
 
-- a click on a directory under *Recent* (see [Recent directories](console.md#recent-directories));
+- *Open in Files* in the menu of a [recent directory](console.md#recent-directories);
 - a double click on a disk in [the Status panel](console-status.md);
 - the folder button of a session row, a job row or a container row ([Sessions, jobs and containers](console-sessions.md));
 - a ⌘-click on a path link in a terminal, and *Open in Files* in its menu ([Inside a terminal](console-terminals.md));
-- *Open in Files* in the menu of a preview tab.
+- *Open in Files* in the menu of a preview tab and of a row of the Diff panel.
 
-The Console keeps the tree of each host as it was: which folders are open, what is selected and where it is scrolled, whichever card is opened meanwhile.
+Like every panel it is [a list of hosts](console.md#the-hosts-of-a-panel): *+ Host* adds another, and two hosts' files stand one under the other. A folder of a host that has no part yet adds one.
+
+## What the tree shows
+
+The tree shows the folder named above it and everything opened under it, the folders first, each by name. The tooltip of a row has its date and its size.
+
+The Console keeps the tree of each host as it was: which folder is shown, which folders are open, what is selected and where it is scrolled, whatever the panel shows meanwhile.
 
 ## Clicking and selecting
 
 | Action | What it does |
 |---|---|
-| Click on a row | Selects it. |
+| Click on a row | Selects it. A file is also shown in a [temporary tab](console-tabs.md) of the group with the keyboard focus. |
 | Click on a folder's disclosure arrow, or a double click on the folder | Opens and closes it in the tree. |
-| Double click on a file | Opens it as [a task of its own](console-tabs.md#beginning-a-task), in a preview tab. |
+| Double click on a file | Shows it in a preview tab that is kept. |
 | The button at the right of a folder's row, there while the pointer is on it (*Shut every folder inside*) | Closes every folder open inside it. |
 | ⇧-click, ⌘-click | Selects every row up to this one; adds this one to the selection or takes it out. |
 | Click on the blank under the rows | Selects nothing. |
@@ -37,30 +43,30 @@ A right click on a row that is not selected selects it first; on a selected row 
 
 | Item | Shown for | What it does |
 |---|---|---|
-| *Open* | one file | Opens the file as a task of its own. |
-| *Open here* | one folder, the blank | A new task, with a shell in that folder, or in the directory shown. |
-| *Add to this task* | one row | Into the task shown: a folder as a shell in the group with the keyboard focus; a file beside the terminal, in the group that shows a file already or in a new one to the right. |
+| *Open* | one folder, one file | Shows the folder in the panel; shows the file in a preview tab that is kept. |
+| *Open here* | one folder, the blank | A shell in that folder, or in the folder shown, in the group with the keyboard focus. The directory goes to the top of [the recent ones](console.md#recent-directories). |
 | *Upload here…* | one folder, the blank | Copies files picked on this machine into the folder. |
 | *Add to Favourites* / *Remove from Favourites* | one folder, the blank | Keeps the folder among the Files window's [favourites](files-window.md#favourites), or takes it out. |
 | *Download…* (*Download n items…*) | any selection | Copies what is selected to a folder picked on this machine. |
-| *New folder…*, *New file…* | a row, the blank | Into the folder clicked, beside the file clicked, or into the directory shown. |
+| *New folder…*, *New file…* | a row, the blank | Into the folder clicked, beside the file clicked, or into the folder shown. |
 | *Copy path* (*Copy n paths*) | any selection, the blank | Puts the paths on the clipboard, as the machine they are on has them, a line each. |
 | *Rename…* | one row | Gives the entry another name where it is, see [Renaming](files-window.md#renaming). |
 | *Delete…* (*Move to Trash* on this machine) | any selection | Deletes what is selected, after asking, see [Deleting](files-window.md#deleting). |
+| *Back*, *Up one directory* | the blank | As the buttons above the tree. |
 | *Show hidden files* / *Hide hidden files* | the blank | Shows or hides the names that start with a dot. |
 | *Refresh* | a row, the blank | Reads the directory, and every folder open under it, again. |
 | *Open in the Files window* | the blank | Shows the directory in [the Files window](files-window.md). |
 
-On this machine the menus have no *Upload here…*, *Download…* or *Open in the Files window*.
+On this machine the menus have no *Upload here…* or *Download…*.
 
 ## Uploading and downloading
 
 - *Upload here…* opens the system's file dialog: the files picked on this machine are copied into the folder the item was asked on.
 - *Download…* opens the system's folder dialog: what is selected is copied into the folder picked on this machine.
 
-Files dragged in from the desktop are copied to the host too: into the folder under the pointer, into the folder of the file under it, or, dropped on the blank, into the directory shown. File rows dragged in from another machine's tree (a pane of a Files window, another Console) are copied the same way.
+Files dragged in from the desktop are copied to the host too: into the folder under the pointer, into the folder of the file under it, or, dropped on the blank, into the folder shown. File rows dragged in from another machine's tree (a pane of a Files window, another Console) are copied the same way.
 
-While the host has copies, a line at the foot of its card shows the one under way, and the arrow at its left opens the list of them. The line and the list are the Files window's [copies strip](files-window.md#the-copies-strip) and [copies list](files-window.md#the-copies-list), which describe them; a name that is taken is [asked about](files-window.md#the-name-question) in both places.
+While the host has copies, a line at the foot of the Files panel shows the one under way, and the arrow at its left opens the list of them. The line and the list are the Files window's [copies strip](files-window.md#the-copies-strip) and [copies list](files-window.md#the-copies-list), which describe them; a name that is taken is [asked about](files-window.md#the-name-question) in both places.
 
 ## Rows dragged onto a terminal
 
@@ -68,7 +74,7 @@ File rows dragged onto a terminal tab are typed into it as their paths, quoted w
 
 ## What is the tree's own, and what is shared
 
-The directory open in a card, the folders open in it and what is selected are not the Files window's, and nothing done in one moves the other. What the two share is the host's:
+The folder shown in the panel, the folders open in it and what is selected are not the Files window's, and nothing done in one moves the other. What the two share is the host's:
 
 - the copies, listed in both, with their name questions;
 - a folder that changed (a new file, a rename, a copy that landed), which is read again wherever it shows.
@@ -81,7 +87,7 @@ A preview tab shows a file of the file tree in the tab area, the way an editor d
 
 ### Opening a file
 
-A double click on a file in a host card's file tree, or *Open* in its menu, shows it in a task of its own; *Add to this task* puts it beside the terminal of the task shown. A ⌥⌘-click on a path in a terminal shows that file in the terminal's own group, and *Open the file* in the Diff panel's menu in the group with the keyboard focus.
+A click on a file in the Files panel shows it in the group with the keyboard focus, in a temporary tab that the next file clicked takes over; a double click, or *Open* in its menu, keeps the tab. A ⌥⌘-click on a path in a terminal shows that file in the terminal's own group, and *Open the file* in the Diff panel's menu in the group with the keyboard focus.
 
 A file that is already open in the group is brought up instead of opened again. A split shows the same file twice.
 
@@ -163,4 +169,4 @@ A change is read once the file is the same for two looks in a row, a second apar
 
 ### Downloading the file
 
-The last button on the preview header of a host's file downloads it to a folder picked on this machine: the whole file, whatever the tab could show, as *Download…* in the tree does. The copy is listed at the foot of that host's card, and in its Files window. The button is not there for a file of this machine, nor in the [quick terminal](console-window.md).
+The last button on the preview header of a host's file downloads it to a folder picked on this machine: the whole file, whatever the tab could show, as *Download…* in the tree does. The copy is listed at the foot of that host's Files panel, and in its Files window. The button is not there for a file of this machine, nor in the [quick terminal](console-window.md).

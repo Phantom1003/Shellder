@@ -39,13 +39,13 @@ A Console tab's login, a Files window's login and a copy's login are answered th
 
 ## Cancelling
 
-Cancelling a question of a host's master turns that host's switch off, so a wrong guess never hammers the server. Declining a host key does the same.
+Cancelling a question of a host's master ends the attempt and leaves the host off, so a wrong guess never hammers the server. Declining a host key does the same.
 
-Cancelling the question of a Console action ends the action. A tab's, a Files window's or a copy's login that is cancelled fails by itself; the host's switch is not touched.
+Cancelling the question of a Console action ends the action. A tab's, a Files window's or a copy's login that is cancelled fails by itself; the host's own connection is not touched.
 
 ## A wrong password
 
-Shellder runs ssh with `NumberOfPasswordPrompts=1`, so a bad credential produces exactly one failed login, and the host is switched off instead of retried. When ssh asks again for a password or passphrase that was just sent from the keychain, the server has rejected it: Shellder does not send it a second time, and the attempt ends. Change the credential on the host page's Credentials card, then switch the host on again.
+Shellder runs ssh with `NumberOfPasswordPrompts=1`, so a bad credential produces exactly one failed login, and the host goes off instead of being retried. When ssh asks again for a password or passphrase that was just sent from the keychain, the server has rejected it: Shellder does not send it a second time, and the attempt ends. Change the credential on the host page's Credentials card, then connect the host again.
 
 Some servers ban the client's IP address for a while after a handful of failures.
 

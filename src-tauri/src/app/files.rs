@@ -6,7 +6,7 @@
 //! is pushed to the window as one snapshot, a burst of changes as a
 //! snapshot or two; a copy's progress goes as a small event of its own.
 //!
-//! A Console's Files tab draws from the same model, a third pane that is
+//! A Console's Files panel draws from the same model, a third pane that is
 //! its own (`Pane::Tab`): the folder it shows, the folders open in it, its
 //! selection and its order are not the window's, and nothing done in one
 //! moves the other. What the two share is what is the host's rather than
@@ -31,7 +31,8 @@ use crate::core::transfer::{TransferJob, TransferRun};
 pub enum Pane {
     Left,
     Right,
-    /// The one pane of a Console's Files tab, always on the model's host.
+    /// The one pane of a Console's Files panel, always on the model's
+    /// host.
     Tab,
 }
 
@@ -977,25 +978,43 @@ impl FilesModel {
         source: Option<FileSource>,
         path: &str,
     ) -> Result<Vec<Shortcut>, String> {
+        Ok(self
+            .entries(pane, source, path)?
+            .into_iter()
+            .filter(|i| i.is_dir)
+            .map(|i| Shortcut {
+                title: i.name,
+                path: i.path,
+            })
+            .collect())
+    }
+
+    /// Everything in `path`, the directories first, each kind by name:
+    /// what a picker of either lists. The hidden ones only where `pane`
+    /// shows them.
+    pub fn entries(
+        &self,
+        pane: Pane,
+        source: Option<FileSource>,
+        path: &str,
+    ) -> Result<Vec<FileItem>, String> {
         let (shown, hidden) = {
             let st = self.st();
             let p = &st.panes[&pane];
             (p.source.clone().unwrap_or(FileSource::Local), p.show_hidden)
         };
         let source = source.unwrap_or(shown);
-        let mut dirs: Vec<FileItem> = fs::list(&source, path)
+        let mut items: Vec<FileItem> = fs::list(&source, path)
             .map_err(|e| e.0)?
             .into_iter()
-            .filter(|i| i.is_dir && (hidden || !i.name.starts_with('.')))
+            .filter(|i| hidden || !i.name.starts_with('.'))
             .collect();
-        dirs.sort_by(|a, b| natural_compare(&a.name, &b.name));
-        Ok(dirs
-            .into_iter()
-            .map(|i| Shortcut {
-                title: i.name,
-                path: i.path,
-            })
-            .collect())
+        items.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| natural_compare(&a.name, &b.name))
+        });
+        Ok(items)
     }
 
     // MARK: trees

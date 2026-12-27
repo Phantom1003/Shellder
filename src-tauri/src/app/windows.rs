@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, Once};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
@@ -318,6 +320,7 @@ fn forget(label: &str) {
     unwant(label);
     showing(|m| m.remove(label));
     blurred(|m| m.remove(label));
+    to_open(|m| m.remove(label));
 }
 
 /// Which host each Console window opened on, by label (the quick
@@ -862,6 +865,43 @@ pub fn show_home(app: &AppHandle) {
         .map(|m| m.snapshot().hosts.into_iter().map(|h| h.alias).collect())
         .unwrap_or_default();
     show_console(app, &home_host(prefs::load().home_host, &hosts));
+}
+
+/// A directory a Console is to begin a task in.
+#[derive(Serialize)]
+pub struct Dir {
+    host: String,
+    path: String,
+}
+
+/// The directories a Console window was told to open and whose page has
+/// not taken them yet, by label.
+static TO_OPEN: Mutex<Option<HashMap<String, Vec<Dir>>>> = Mutex::new(None);
+
+fn to_open<R>(f: impl FnOnce(&mut HashMap<String, Vec<Dir>>) -> R) -> R {
+    let mut g = TO_OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    f(g.get_or_insert_with(HashMap::new))
+}
+
+/// *Open here* in the Files window: the app's Console brought up
+/// (`show_home`), a task begun in it with a shell in the directory. Its
+/// page may not be there yet to hear `open-dir`, so the directory waits
+/// for the page to take it, on hearing the event and once it has started
+/// (`take_dirs`).
+pub fn open_dir(app: &AppHandle, host: &str, path: &str) {
+    show_home(app);
+    let Some(w) = home_window(app) else { return };
+    let dir = Dir {
+        host: host.to_string(),
+        path: path.to_string(),
+    };
+    to_open(|m| m.entry(w.label().to_string()).or_default().push(dir));
+    let _ = app.emit_to(w.label(), "open-dir", ());
+}
+
+/// The directories the window was told to open, each once.
+pub fn take_dirs(label: &str) -> Vec<Dir> {
+    to_open(|m| m.remove(label)).unwrap_or_default()
 }
 
 /// The phone's window: the screen on a phone, a phone's size on a

@@ -1,14 +1,13 @@
 # The Files window
 
-The Files window is a window per host with two panes side by side. Each pane shows the file tree of one machine: this host, this machine, or another host. A drag from one pane to the other copies. It is the place to go anywhere on a host: its panes have the path bar, the favourites, the dates and sizes that the smaller file tree of the Console's host cards ([The file tree and previews](console-files.md)) leaves out.
+The Files window is a window per host with two panes side by side. Each pane shows the file tree of one machine: this host, this machine, or another host. A drag from one pane to the other copies. It is the place to go anywhere on a host: its panes have the path bar, the favourites, the dates and sizes that the smaller file tree of the Console's Files panel ([The file tree and previews](console-files.md)) leaves out.
 
 {{#include figures/files-window.html}}
 
 ## Opening the window
 
 - *Files* in the host's submenu of the menu bar menu;
-- the *Files window* button in a host card of the Console's [Targets panel](console.md#recent-directories), which also sends the window's pane on the host to the directory open in the card;
-- *Open in the Files window* in the context menu of a directory in the card, or of the blank of its file tree, which send it to that directory.
+- *Open in the Files window* in the context menu of a directory in the card, or of the blank of the [Files panel](console-files.md#the-files-panel), and the panel's *Files window* button, which also send the window's pane on the host to that directory.
 
 *Back* in the pane returns to where it was. A window whose panes both show other machines is left as it is.
 
@@ -18,7 +17,7 @@ A window opened for the first time shows the host in the left pane and this mach
 
 A pane has, from top to bottom: the host picker and the [file toolbar](#the-file-toolbar) on one line, the [path bar](#the-path-bar), the column headings, and the [file tree](#the-file-tree).
 
-Each pane keeps its own folder, its own open folders, its own selection and its own order. They are not a host card's either: nothing done in the window moves the Console's tree, and nothing done there moves the window's.
+Each pane keeps its own folder, its own open folders, its own selection and its own order. They are not the Console's either: nothing done in the window moves the Files panel's tree, and nothing done there moves the window's.
 
 ## The host picker
 
@@ -42,7 +41,7 @@ The copy-across button and *Copy to …* are greyed while nothing is selected or
 
 A copy between this machine and a host is an sftp; a copy between two hosts is an scp.
 
-Files dragged in from the desktop onto a pane that shows a host are copied too, into the folder under the pointer. So are file rows dragged in from another window: another Files window, or a host card's file tree in a Console.
+Files dragged in from the desktop onto a pane that shows a host are copied too, into the folder under the pointer. So are file rows dragged in from another window: another Files window, or the Files panel of a Console.
 
 ## The file toolbar
 
@@ -86,7 +85,7 @@ Every folder shown keeps the shape of its tree while the tree shows another. Ent
 |---|---|
 | Click on a row | Selects it. Only its disclosure arrow opens a folder in place. |
 | Double click on a folder | Enters it. |
-| Double click on a file of this machine | Opens it in its application. A host's file has no preview in this window: it is shown in the Console, from [a host card's file tree](console-files.md). |
+| Double click on a file of this machine | Opens it in its application. A host's file has no preview in this window: it is shown in the Console, from [the Files panel](console-files.md). |
 | ⇧-click | Selects every row from the one clicked last to this one. |
 | ⌘-click | Adds the row to the selection, or takes it out. |
 | Click on one of several selected rows | Leaves that row alone selected. |
@@ -139,6 +138,7 @@ A right click on a row that is not selected selects it first; on a selected row 
 | Item | Shown for | What it does |
 |---|---|---|
 | *Open* | one folder, or one file of this machine | Enters the folder; opens the file in its application. |
+| *Open here* | one folder, the blank | Begins a [task](console-tabs.md#beginning-a-task) in the Console with a shell in that folder, or in the folder shown, on the machine the pane shows. The Console window used last comes to the front, or one opens. The directory goes to the top of [the recent ones](console.md#recent-directories). |
 | *Add to Favourites* / *Remove from Favourites* | one folder, the blank | Keeps the folder among the [favourites](#favourites), or takes it out. |
 | *Copy to …* | any selection | As the copy-across button, see [Copying](#copying). |
 | *New folder…*, *New file…* | a row, the blank | Into the folder clicked, beside the file clicked, or into the folder shown. |

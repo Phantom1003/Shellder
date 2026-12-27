@@ -10,7 +10,7 @@
 # The Host Settings window
 
 - [The Host Settings window](host-settings.md)
-- [The switch and the lock](switch-and-lock.md)
+- [Connecting and locking](switch-and-lock.md)
 - [Jump hosts](jump-hosts.md)
 - [Without a socket](without-a-socket.md)
 - [The prompt window](prompt-window.md)

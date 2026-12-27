@@ -10,7 +10,7 @@
 # 主机设置窗口
 
 - [主机设置窗口](host-settings.md)
-- [开关与锁](switch-and-lock.md)
+- [连接与锁定](switch-and-lock.md)
 - [跳板主机](jump-hosts.md)
 - [没有套接字时](without-a-socket.md)
 - [提示窗口](prompt-window.md)

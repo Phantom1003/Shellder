@@ -34,7 +34,7 @@ cargo run --release --manifest-path scripts/menubar-template/Cargo.toml -- \
 
 ## 应用的组成
 
-- [主机设置窗口](host-settings.md)：主机列表（带连接开关和锁）、主机页（带凭据）和日志面板。
+- [主机设置窗口](host-settings.md)：主机列表、主机页（带连接按钮和凭据）和日志面板。
 - [设置窗口](settings.md)：登录时启动、静默启动、后台行为、菜单栏图标、默认重连规则，以及终端的设置（见[终端设置](console-settings.md)）。
 - 菜单栏图标。
 
@@ -116,4 +116,4 @@ shellder help
 
 不带命令启动时，这个可执行文件就是应用。`--background` 让这一次启动不打开窗口；`--login` 是登录项传入的参数，只有这种启动才会遵守“静默启动”。
 
-开关和锁的说明见[开关与锁](switch-and-lock.md)。
+连接和锁定的说明见[连接与锁定](switch-and-lock.md)。

@@ -2,7 +2,7 @@
 // (docs/build.sh puts this script in front of each page it copies to
 // app/): `window.__TAURI__` as the pages use it, every call handed to
 // backend.js. The backend is the front page's, one for all its windows,
-// so that a switch flipped in one window shows in the others; a page
+// so that a host connected in one window shows so in the others; a page
 // opened on its own loads a backend for itself. What goes across is
 // copied, as over the app's IPC: the two sides are different pages.
 (() => {

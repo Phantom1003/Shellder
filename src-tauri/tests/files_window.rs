@@ -2031,3 +2031,39 @@ fn touch(path: &str, unix: f64) {
         .set_times(t)
         .unwrap();
 }
+
+/// What a Targets card's picker lists: the folders first, then the files,
+/// each kind by name, the hidden ones left out while the pane hides them,
+/// and an error for a path that is a file.
+#[test]
+fn a_picker_lists_folders_and_then_files() {
+    let dir = std::env::temp_dir().join(format!("shjt-entries-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("zeta")).unwrap();
+    std::fs::create_dir_all(dir.join("alpha")).unwrap();
+    for f in ["b.txt", "a10.txt", "a2.txt", ".hidden"] {
+        std::fs::write(dir.join(f), "x").unwrap();
+    }
+    let path = dir.to_str().unwrap();
+    let m = files::for_host("shjt-entries");
+    let source = Some(FileSource::Local);
+    let got = m.entries(Pane::Tab, source.clone(), path);
+    let folders = m.subdirectories(Pane::Tab, source.clone(), path);
+    let file = m.entries(Pane::Tab, source, dir.join("b.txt").to_str().unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
+    let got: Vec<(String, bool)> = got
+        .unwrap()
+        .into_iter()
+        .map(|i| (i.name, i.is_dir))
+        .collect();
+    let want = [
+        ("alpha", true),
+        ("zeta", true),
+        ("a2.txt", false),
+        ("a10.txt", false),
+        ("b.txt", false),
+    ];
+    assert_eq!(got, want.map(|(n, d)| (n.to_string(), d)));
+    let folders: Vec<String> = folders.unwrap().into_iter().map(|s| s.title).collect();
+    assert_eq!(folders, ["alpha", "zeta"]);
+    assert!(file.is_err());
+}

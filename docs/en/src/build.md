@@ -34,7 +34,7 @@ cargo run --release --manifest-path scripts/menubar-template/Cargo.toml -- \
 
 ## What the app is made of
 
-- The [Host Settings window](host-settings.md): the host list with the Connect switches and locks, the host page with its credentials, and the log panel.
+- The [Host Settings window](host-settings.md): the host list, the host page with its connection buttons and credentials, and the log panel.
 - The [Settings window](settings.md): start at login, silent start, background behaviour, the menu bar icon, the default reconnect rule, and the terminals' settings ([Terminal settings](console-settings.md)).
 - The menu bar icon.
 
@@ -116,4 +116,4 @@ shellder help
 
 Started with no command, the binary is the app. `--background` starts it without a window for this launch; `--login` is what the login item passes, the only launch that honours *Start silently*.
 
-The switch and the lock are described in [The switch and the lock](switch-and-lock.md).
+Connecting and locking are described in [Connecting and locking](switch-and-lock.md).

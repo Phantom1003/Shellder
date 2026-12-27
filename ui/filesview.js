@@ -40,28 +40,38 @@ export function dropRows(e) {
   return raw ? JSON.parse(raw) : null;
 }
 
+/// The rows a picker draws of one directory; a path reaches the others.
+const PICKER_ROWS = 1000;
+
 /// A popup to pick a folder on one side (`where` names it): the path at
 /// the top, to edit and confirm with Return, and under it the tree of
 /// that path: the directories inside it (`list(path)` gives them, as
 /// {title, path}), each one opening on demand and a click away;
 /// `pick(path)` is the click. Typing another path in the field shows
 /// that path's tree instead; the buttons go up a directory and `home`.
-/// `above` puts the popup over a dialog's backdrop.
-export function folderPicker(anchor, { where, root: at, home, list, pick, above = false }) {
-  const m = el('div.menu.folders', { class: above ? 'above' : '' });
+/// `above` puts the popup over a dialog's backdrop. With `files` it picks
+/// a file as well: `list` gives {title, path, dir}, the files too, a row
+/// says at its end what a click opens (`files`: {dir, file}, a word
+/// each), a path typed may begin with `~` or go on from home, and `pick`
+/// is told whether the row was a directory's, null for a path typed;
+/// without `files.file` it looks the same and lists directories alone.
+/// `leave` is Esc.
+export function folderPicker(anchor, { where, root: at, home, list, pick, above = false, files = null, leave = () => {} }) {
+  const m = el('div.menu.folders', { class: [above && 'above', files && 'pickany'].filter(Boolean).join(' ') });
   let close = null;
-  const go = path => { close(); pick(path); };
+  const go = (path, dir) => { close(); pick(path, dir); };
+  const typed = () => { const v = field.value.trim(); return v && files ? typedPath(v, home, home) : v; };
   let timer = null;
   const parent = path => { const bare = path.replace(/\/+$/, ''); const i = bare.lastIndexOf('/'); return i <= 0 ? '/' : bare.slice(0, i); };
   const field = el('input.text.path', { value: at, spellcheck: false, placeholder: t('A path on {where}', { where }),
     onkeydown: e => {
-      if (e.key === 'Enter') { e.preventDefault(); const v = field.value.trim(); if (v) go(v); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+      if (e.key === 'Enter') { e.preventDefault(); const v = typed(); if (v) go(v, null); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); leave(); }
     },
-    oninput: () => { clearTimeout(timer); timer = setTimeout(() => { const v = field.value.trim(); if (v && v !== root) show(v); }, 300); } });
+    oninput: () => { clearTimeout(timer); timer = setTimeout(() => { const v = typed(); if (v && v !== root) show(v, true); }, 300); } });
   const tree = el('div.tree');
   smoothWheel(tree);
-  const listed = new Map(); // path -> its subdirectories, null while they load, {error} when they could not be listed
+  const listed = new Map(); // path -> what is listed of it, null while they load, {error} when they could not be listed
   const opened = new Set();
   let root = at;
   const fetch = async path => {
@@ -70,25 +80,32 @@ export function folderPicker(anchor, { where, root: at, home, list, pick, above 
     catch (e) { listed.set(path, { error: String(e) }); }
     draw();
   };
+  const what = dir => files && el('span.what', dir ? files.dir : files.file);
+  const leaf = (k, depth) => el('div.item', { title: k.path, style: `padding-left: ${6 + depth * 14}px`, onclick: () => go(k.path, false) },
+    el('span.disclosure'), icon('doc'), el('span.label', k.title), what(false));
   const node = (path, title, depth) => {
     const open = opened.has(path);
     const disclosure = el('span.disclosure', { class: open ? 'open' : '', onclick: e => { e.stopPropagation(); toggle(path); } }, icon('chevron'));
-    const rows = [el('div.item', { style: `padding-left: ${6 + depth * 14}px`, onclick: () => go(path) }, disclosure, title)];
+    const rows = [el('div.item', { style: `padding-left: ${6 + depth * 14}px`, onclick: () => go(path, true) }, disclosure, files && icon('folder'), files ? el('span.label', title) : title, what(true))];
     if (open) {
       const got = listed.get(path);
       const note = text => el('div.note', { style: `padding-left: ${26 + depth * 14}px` }, text);
       if (got && got.error) rows.push(note(got.error));
-      else if (got && !got.length) rows.push(note(t('No folders inside')));
-      else if (got) for (const k of got) rows.push(...node(k.path, k.title, depth + 1));
+      else if (got && !got.length) rows.push(note(files && files.file ? t('Empty folder') : t('No folders inside')));
+      else if (got) {
+        for (const k of got.slice(0, PICKER_ROWS)) rows.push(...(k.dir === false ? [leaf(k, depth + 1)] : node(k.path, k.title, depth + 1)));
+        if (got.length > PICKER_ROWS) rows.push(note(t('{n} more items', { n: got.length - PICKER_ROWS })));
+      }
     }
     return rows;
   };
   const toggle = path => { if (opened.has(path)) opened.delete(path); else { opened.add(path); if (!listed.has(path)) fetch(path); } draw(); };
   const draw = () => { clear(tree); tree.append(...node(root, root, 0)); };
   const up = el('button', { title: t('Up one directory'), onclick: () => show(parent(root)) }, icon('arrowup'));
-  const show = path => {
+  // A path typed stays as it is typed.
+  const show = (path, asTyped = false) => {
     root = path;
-    if (field.value !== path) field.value = path;
+    if (!asTyped && field.value !== path) field.value = path;
     up.disabled = parent(path) === path;
     opened.clear(); opened.add(path);
     if (!listed.has(path)) fetch(path);
@@ -217,6 +234,7 @@ const OPENED_KEPT = 8;
 export const openedDirs = h => { const v = stored(OPENED + h); return Array.isArray(v) ? v.filter(p => typeof p === 'string') : []; };
 export function saveOpenedDirs(h, list) { try { localStorage.setItem(OPENED + h, JSON.stringify(list.slice(0, OPENED_KEPT))); } catch {} }
 export function rememberDir(h, path, home = null) { if (path !== '/' && path !== home) saveOpenedDirs(h, [path, ...openedDirs(h).filter(p => p !== path)]); }
+const hostOf = source => source.kind === 'local' ? LOCAL : source.host;
 const sideKey = source => source.kind === 'local' ? 'local' : `host:${source.host}`;
 function stored(key) {
   try { const list = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(list) ? list : []; }
@@ -263,10 +281,10 @@ export const TAB = 'tab';
 
 /// Draw into `root`. `single`: one pane, the model's `tab`, which shows
 /// `host`, its tree alone, a name a row (no toolbar, no path, no other
-/// columns: the page says which folder it is, and finding another is the
-/// Files window's), its copies drawn into `copiesIn` while there are any,
-/// their list shut until asked for; otherwise the window's two side by
-/// side, the copies under them.
+/// columns: the page says which folder it is and goes to another), its
+/// copies drawn into `copiesIn` while there are any, their list shut
+/// until asked for; otherwise the window's two side by side, the copies
+/// under them.
 /// `onUpload(dir)` and `onDownload(paths)` are what the single pane's
 /// context menu offers: a drop of files from this machine into `dir`, a
 /// copy of `paths` to a folder here. `onWindow(dir)` is its menu's
@@ -275,12 +293,12 @@ export const TAB = 'tab';
 /// false), a double click, Return or *Open* in the menu for good;
 /// without it a double click opens a file on this machine in its
 /// application.
-/// `onShell(dir)` is *Open here* in the menus of a folder and of the
-/// blank: a terminal in that directory. `onAdd(row)` is *Add to this
-/// task* in a row's. `dropOutside(node)` says what a
-/// drag of rows may end on outside the trees: `{node, drop(rows)}` for
-/// an element under the pointer that takes them, or null.
-export function createFilesView(root, { host, single = false, copiesIn = null, transferHeight: initialHeight = 160, onUpload = null, onDownload = null, onWindow = null, onOpen = null, onShell = null, onAdd = null, dropOutside = null } = {}) {
+/// `onShell(dir, host)` is *Open here* in the menus of a folder and of
+/// the blank: a terminal in that directory, on the machine the pane
+/// shows. `dropOutside(node)` says what a drag of rows may end on outside
+/// the trees: `{node, drop(rows)}` for an element under the pointer that
+/// takes them, or null.
+export function createFilesView(root, { host, single = false, copiesIn = null, transferHeight: initialHeight = 160, onUpload = null, onDownload = null, onWindow = null, onOpen = null, onShell = null, dropOutside = null } = {}) {
   let snap = null;
   let transferHeight = initialHeight;
   // The panes of the model this view draws, and what it keeps for each.
@@ -729,11 +747,9 @@ export function createFilesView(root, { host, single = false, copiesIn = null, t
     const local = p.source.kind === 'local';
     const op = beside(key);
     menuAt(e.clientX, e.clientY, [
-      one && r.isDir && !single ? { title: t('Open'), icon: 'folder', run: () => call('files_set_root', { pane: key, path: r.path }) } : null,
+      one && r.isDir ? { title: t('Open'), icon: 'folder', run: () => call('files_set_root', { pane: key, path: r.path }) } : null,
       one && !r.isDir && onOpen ? { title: t('Open'), icon: 'doc', run: () => onOpen(r, true) } : null,
-      one && r.isDir && onShell ? { title: t('Open here'), icon: 'terminal', run: () => onShell(r.path) } : null,
-      one && onAdd ? { title: t('Add to this task'), icon: 'plus', run: () => onAdd(r) } : null,
-      onAdd ? { sep: true } : null,
+      one && r.isDir && onShell ? { title: t('Open here'), icon: 'terminal', run: () => onShell(r.path, hostOf(p.source)) } : null,
       one && !r.isDir && !onOpen && local ? { title: t('Open'), icon: 'doc', run: () => invoke('open_path', { path: r.path, editor: false }) } : null,
       one && r.isDir && onUpload ? { title: t('Upload here…'), icon: 'arrowupcircle', run: () => onUpload(r.path) } : null,
       one && r.isDir ? favouriteItem(p.source, r.path) : null,
@@ -760,15 +776,15 @@ export function createFilesView(root, { host, single = false, copiesIn = null, t
     const at = pointAnchor(e.clientX, e.clientY);
     menu(at, [
       onUpload ? { title: t('Upload here…'), icon: 'arrowupcircle', disabled: !p.root, run: () => onUpload(p.root) } : null,
-      onShell ? { title: t('Open here'), icon: 'terminal', disabled: !p.root, run: () => onShell(p.root) } : null,
+      onShell ? { title: t('Open here'), icon: 'terminal', disabled: !p.root, run: () => onShell(p.root, hostOf(p.source)) } : null,
       { sep: true },
       ...createItems(key),
       { sep: true },
       single ? null : { title: t('Go to folder…'), icon: 'folder', run: () => editPath(v) },
       p.root ? favouriteItem(p.source, p.root) : null,
       { ...copyPathItem([p.root]), disabled: !p.root },
-      single ? null : { title: t('Back'), icon: 'arrowleft', disabled: !p.canGoBack, run: () => call('files_nav', { pane: key, action: 'back' }) },
-      single ? null : { title: t('Up one directory'), icon: 'arrowup', disabled: p.root === '/', run: () => call('files_nav', { pane: key, action: 'up' }) },
+      { title: t('Back'), icon: 'arrowleft', disabled: !p.canGoBack, run: () => call('files_nav', { pane: key, action: 'back' }) },
+      { title: t('Up one directory'), icon: 'arrowup', disabled: p.root === '/', run: () => call('files_nav', { pane: key, action: 'up' }) },
       { sep: true },
       { title: p.showHidden ? t('Hide hidden files') : t('Show hidden files'), icon: p.showHidden ? 'eyeoff' : 'eye', run: () => call('files_nav', { pane: key, action: 'toggle-hidden' }) },
       refreshItem(key),
@@ -822,7 +838,7 @@ export function createFilesView(root, { host, single = false, copiesIn = null, t
         v.tree.focus();
         call('files_set_root', { pane: key, path });
         // One mistyped is not remembered: it has to be there to be listed.
-        const h = p.source.kind === 'local' ? LOCAL : p.source.host;
+        const h = hostOf(p.source);
         call('files_subdirectories', { pane: key, path, source: p.source }).then(() => rememberDir(h, path, p.home), () => {});
       },
       leave: esc => { end(); if (esc) v.tree.focus(); } });

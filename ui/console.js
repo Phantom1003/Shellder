@@ -57,9 +57,10 @@ if (REAL_DPR < 2) { try { Object.defineProperty(window, 'devicePixelRatio', { ge
 // The host shown may be this machine (`LOCAL`): the column reads it, the
 // files are its own, the shells run here. Its name in the bar
 // and the title, and a file's source on it for a preview.
-const hostTitle = () => host === LOCAL ? t('Local') : host;
+const hostTitle = () => label(host);
 const sourceOf = h => h === LOCAL ? { kind: 'local' } : { kind: 'host', host: h };
 const tabsBox = document.getElementById('tabs');
+const sideHead = document.getElementById('side-head');
 const sideBody = document.getElementById('side-body');
 const leftEl = document.getElementById('left');
 const leftStrip = document.getElementById('ltabs');
@@ -70,17 +71,6 @@ const sideEl = document.querySelector('.side');
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const INTERVALS = [2, 5, 10, 30];
 
-let snap = null;        // the last reading
-let prevTicks = null;   // the CPU ticks of the one before: the difference is the percentage
-let cpuPercent = null;
-let prevNet = {};       // an interface's counters at the reading before, by name
-let netRates = {};      // bytes per second since then, by name
-let error = null;       // why the last reading failed; polling stops until "Try again", or until the host's master comes back
-let readings = 0;       // the readings numbered as they start
-let underway = 0;       // the one under way, 0 when none: a fresh start forgets it (a read stuck on a dead mount), and its answer is then nobody's
-let readAgain = false;  // another was asked for while one was under way: it is taken once that one is in
-let listsAt = 0;        // when the tabs' lists were last read all together (0: not yet on this host)
-let timer = null;
 let interval = (() => { try { return Number(localStorage.getItem('console-interval')) || 5; } catch { return 5; } })();
 let sideHidden = (() => { try { return localStorage.getItem('console-side-hidden') === '1'; } catch { return false; } })();
 
@@ -104,105 +94,12 @@ const COMPACT_PARTS = ['cpu', 'memory', 'gpu', 'disks', 'network'];
 const COMPACT_FIELDS = ['cpuTicks', 'cpuPercent', 'memory', 'swap', 'swapFiles', 'disks', 'volumes', 'network'];
 
 /// The column is on screen: not folded away, and in immersive mode out
-/// for the keyboard's visit; `showing(key)`, with that tab open in it.
-/// The tab open is the Status tab while the one kept is not there (Jobs
-/// on a host that has none after all).
+/// for the keyboard's visit; `showing(key)`, with that panel open in it.
 const columnOn = () => !quick && !sideHidden && (!immersive || sideVisit);
-const openSide = () => sideTabs().some(x => x.key === side) ? side : 'status';
+const openSide = () => PANELS.includes(side) ? side : 'status';
 const showing = key => columnOn() && openSide() === key;
 
-/// A reading of what the column shows: the Status tab's cards while it
-/// is on screen (and the process tree instead of the busiest, when that
-/// is what the card shows), the list of the tab open, and every list on
-/// the first reading of a host and once a minute after it, whatever is
-/// shown; a list not read keeps the reading before's, as the cards do
-/// while the Status tab is not shown. A tick with nothing of that due
-/// reads nothing. One reading at a time: another asked for meanwhile
-/// (after an action, a card switched on, a tab selected for the tree) is
-/// taken once it is in.
-async function poll() {
-  if (document.hidden || quick) return;
-  if (underway) { readAgain = true; return; }
-  const status = showing('status');
-  const compact = targetsOn();
-  const all = Date.now() - listsAt >= LISTS_EVERY;
-  const parts = new Set(all ? LISTS : columnOn() ? TAB_LISTS[openSide()] || [] : []);
-  if (status) for (const p of shownParts()) if (!(procTree && p === 'processes')) parts.add(p);
-  if (compact) for (const p of COMPACT_PARTS) parts.add(p);
-  if (!status && !parts.size) return;
-  const run = underway = ++readings;
-  readAgain = false;
-  const h = host;
-  // The reading is nobody's when a fresh one started meanwhile (a host
-  // switch, "Try again"); one of a host the window no longer shows makes
-  // way for the new host's.
-  const gone = () => underway !== run || host !== h;
-  const away = () => { if (underway === run) { underway = 0; poll(); } };
-  try {
-    const s = await invoke('console_snapshot', { host: h, parts: [...parts] });
-    if (gone()) return away();
-    // A monitor that reads every list says nothing of which it read.
-    const read = s.readParts || LISTS;
-    if (snap) for (const k of LISTS) if (!read.includes(k)) for (const f of LIST_FIELDS[k]) s[f] = snap[f];
-    if (status || compact) {
-      const at = Date.now() / 1000;
-      if (s.cpuTicks && prevTicks) {
-        const dt = s.cpuTicks.total - prevTicks.total;
-        if (dt > 0) cpuPercent = (s.cpuTicks.busy - prevTicks.busy) / dt * 100;
-      } else if (s.cpuPercent !== null) cpuPercent = s.cpuPercent;
-      if (s.cpuTicks) prevTicks = s.cpuTicks;
-      // An interface's rate: the bytes since the reading before, over the
-      // time between the two.
-      const rates = {};
-      for (const i of s.network) {
-        if (i.received === null) continue;
-        const p = prevNet[i.name];
-        if (p && at > p.at) rates[i.name] = { down: Math.max(0, (i.received - p.received) / (at - p.at)), up: Math.max(0, (i.sent - p.sent) / (at - p.at)) };
-        prevNet[i.name] = { received: i.received, sent: i.sent, at };
-      }
-      netRates = rates;
-      if (!status && snap) for (const f of CARD_FIELDS) if (!COMPACT_FIELDS.includes(f)) s[f] = snap[f];
-    } else if (snap) for (const f of CARD_FIELDS) s[f] = snap[f];
-    snap = s;
-    error = null;
-    if (all) listsAt = Date.now();
-    if (status && procTree && shows('processes')) {
-      const got = await readTree();
-      if (gone()) return away();
-      tree = got;
-    }
-  } catch (e) {
-    if (gone()) return away();
-    error = String(e);
-    stop();
-  }
-  underway = 0;
-  procPending = false;
-  const again = readAgain && !error;
-  readAgain = false;
-  if (side === 'ports') { const drawn = await ports.refresh(); if (host === h && !drawn) renderSide(); }
-  else renderSide();
-  renderLeft();
-  if (again) poll();
-}
-
-function start() { stop(); poll(); timer = setInterval(poll, interval * 1000); }
-function stop() { clearInterval(timer); timer = null; }
-
-/// Reading afresh, whatever reading is under way, and after an error.
-function restart() { underway = 0; readAgain = false; error = null; start(); }
-
-/// After a failed reading the host is read again by itself once its
-/// master comes back up (the state says so), not only on "Try again".
-const masterUp = s => { const st = s && s.statuses && s.statuses[host]; return host !== LOCAL && !!(st && isUp(st.state)); };
-let wasUp = null;
-function watchMaster(s) {
-  const up = masterUp(s);
-  if (up && wasUp === false && error && !quick) { restart(); renderSide(); }
-  wasUp = up;
-}
-
-// MARK: the Status tab
+// MARK: what the panels are drawn with
 
 const pct = frac => Math.max(0, Math.min(100, frac * 100));
 const level = frac => frac >= 0.9 ? 'red' : frac >= 0.7 ? 'orange' : '';
@@ -213,266 +110,9 @@ const gauge = (label, frac, text, ...acts) => el('div.gauge', el('div.row', el('
 const ofTotal = (g, binary = false) => t('{used} of {total}', { used: fmtBytes(g.used, binary), total: fmtBytes(g.total, binary) });
 const card = (title, ...rows) => el('div', el('div.card-title', title), el('div.card', rows.map(r => el('div.crow', r))));
 
-function headCard() {
-  const running = [];
-  if (snap.uptime !== null) running.push(t('up {d}', { d: fmtDuration(snap.uptime) }));
-  if (snap.load) running.push(t('load {a} {b} {c}', { a: snap.load[0].toFixed(2), b: snap.load[1].toFixed(2), c: snap.load[2].toFixed(2) }));
-  const who = [];
-  if (snap.cpus !== null) who.push(t('{n} cores', { n: snap.cpus }));
-  if (snap.users !== null) who.push(t('{n} logged in', { n: snap.users }));
-  return el('div.card', el('div.crow.head',
-    el('div.name', snap.hostname || host),
-    el('div.caption', [snap.os, snap.kernel !== snap.os ? snap.kernel : null].filter(Boolean).join(' · ')),
-    running.length ? el('div.caption', running.join(' · ')) : null,
-    who.length ? el('div.caption', who.join(' · ')) : null));
-}
-
-// Which cards the tab shows, kept per host on this machine: a card
-// switched off is not read either, which spares the host its commands
-// (`top`'s second on macOS, `nvidia-smi`, a `df` that waits on a dead
-// network mount, `ps` and its sort).
-const PARTS = [
-  { key: 'cpu', title: () => t('CPU') },
-  { key: 'memory', title: () => t('Memory and swap') },
-  { key: 'gpu', title: () => t('GPUs') },
-  { key: 'disks', title: () => t('Disks') },
-  { key: 'network', title: () => t('Network') },
-  { key: 'processes', title: () => t('Processes') },
-  { key: 'logins', title: () => t('Logged in') }];
-const partsKey = () => `console-parts-${host}`;
-function shownParts() {
-  try { const v = localStorage.getItem(partsKey()); if (v !== null) return new Set(JSON.parse(v)); } catch {}
-  return new Set(PARTS.map(p => p.key));
-}
-const shows = key => shownParts().has(key);
-function togglePart(key) {
-  const set = shownParts();
-  if (set.has(key)) set.delete(key); else set.add(key);
-  try { localStorage.setItem(partsKey(), JSON.stringify([...set])); } catch {}
-  if (!set.has('cpu')) { prevTicks = null; cpuPercent = null; }
-  if (!set.has('network')) { prevNet = {}; netRates = {}; }
-  if (!error) poll();
-}
-
-/// The menu of cards: a check on each that is read; a click toggles it
-/// and the menu stays, for the next.
-function partsMenu(anchor) {
-  const m = el('div.menu.checks');
-  for (const p of PARTS) {
-    const item = el('div.item', { onclick: () => { togglePart(p.key); item.firstChild.replaceChildren(...(shows(p.key) ? [icon('check')] : [])); renderSide(); } },
-      el('span.check', shows(p.key) ? icon('check') : null), p.title());
-    m.append(item);
-  }
-  popup(anchor, m);
-}
-
-function usageCard() {
-  const rows = [];
-  if (shows('cpu')) rows.push(gauge(t('CPU'), cpuPercent === null ? 0 : cpuPercent / 100, cpuPercent === null ? '—' : `${cpuPercent.toFixed(0)}%`));
-  if (shows('memory')) {
-    if (snap.memory) rows.push(gauge(t('Memory'), snap.memory.used / snap.memory.total, ofTotal(snap.memory, true)));
-    rows.push(...swapRows());
-  }
-  const [every, refresh] = refreshControls();
-  const title = el('div.card-title', t('Usage'), el('div.spacer'), every,
-    el('button.act', { title: t('Which cards are shown, and read'), onclick: e => partsMenu(e.currentTarget) }, icon('eye')), refresh);
-  return el('div', title, rows.length ? el('div.card', rows.map(r => el('div.crow', r))) : null);
-}
-
-/// The Swap gauge, with a button that adds a swap file where the host
-/// takes one (Linux: `/proc/swaps` is there), and under it the files the
-/// Console added, each with a button that removes it.
-function swapRows() {
-  const rows = [];
-  const files = snap.swapFiles;
-  const add = files !== null ? act(t('Add a swap file until the next boot…'), 'plus', () => swapDialog()) : null;
-  if (snap.swap) rows.push(gauge(t('Swap'), snap.swap.used / snap.swap.total, ofTotal(snap.swap, true), add));
-  else if (add) rows.push(el('div.gauge', el('div.row', el('span.k', t('Swap')), el('span.v', t('none')), add)));
-  for (const f of (files || []).filter(f => f.temporary)) {
-    rows.push(el('div.gauge', el('div.row', el('span.caption.k', { title: f.path }, f.path), el('span.caption.v', t('{size}, until the next boot', { size: fmtBytes(f.size, true) })),
-      act(t('Switch this swap file off and remove it'), 'trash', () => removeSwap(f)))));
-  }
-  return rows;
-}
-
-/// Remove a swap file the Console added, after asking: what is in it
-/// goes back into memory first.
-async function removeSwap(f) {
-  const h = host;
-  const r = await dialog({ title: t('Remove the swap file {path}?', { path: f.path }),
-    message: t('What is in it ({size}) goes back into memory, then the file is deleted.', { size: fmtBytes(f.size, true) }),
-    action: t('Remove'), destructive: true });
-  if (r.ok) swapAction(h, 'remove', f.path, 0);
-}
-
-/// Ask for a swap file: its size and where it goes. The name offered is
-/// the first of `/shellder.swap`, `/shellder.swap2`, … that is
-/// not on as swap already (the host numbers it again if the file is
-/// there all the same).
-async function swapDialog() {
-  const h = host;
-  const taken = new Set((snap.swapFiles || []).map(f => f.path));
-  let free = `/${SWAP_MARK}.swap`;
-  for (let n = 2; taken.has(free); n++) free = `/${SWAP_MARK}.swap${n}`;
-  const gib = v => Number(v.replace(',', '.'));
-  const r = await dialog({ title: t('Add swap on {host}', { host: hostName(h) }),
-    message: t('A swap file, made and switched on now, gone at the next boot (nothing is written to fstab). Its name carries “{mark}”, which is how the Status tab tells it from the host\'s own swap and offers to remove it. The host wants root for it: through sudo, or a password it asks you for.', { mark: SWAP_MARK }),
-    fields: [{ name: 'size', label: `${t('Size')} (GiB)`, value: '4' }, { name: 'path', label: t('File'), value: free }],
-    action: t('Add'),
-    validate: ({ size, path }) => {
-      if (!(gib(size) > 0) || gib(size) > 1024) return t('The size is a number of GiB, up to 1024.');
-      if (!path.startsWith('/') || !/^[A-Za-z0-9\/_.+-]+$/.test(path) || path.includes('..') || !path.split('/').pop().includes(SWAP_MARK)) return t('An absolute path with plain characters, its name carrying “{mark}”.', { mark: SWAP_MARK });
-      return null;
-    } });
-  if (r.ok) swapAction(h, 'add', r.values.path, Math.round(gib(r.values.size) * 1024));
-}
-
-const SWAP_MARK = 'shellder';
-
-/// Add or remove a swap file on the host, the way a disk action goes:
-/// at once where the account may, after a password where the host wants
-/// one (`diskAction`).
-async function swapAction(h, action, path, size) {
-  try {
-    const r = await invoke('console_swap', { host: h, action, path, size });
-    if (r.cancelled) return;
-    toast(r.said.split('\n')[0] || (action === 'add' ? t('{path} added as swap', { path }) : t('{path} removed', { path })));
-  } catch (e) { toast(String(e), true); }
-  poll();
-}
-
-/// How often the readings are taken, and a button for one now.
-function refreshControls() {
-  const select = el('select', { title: t('How often the readings are taken'), onchange: e => {
-    interval = Number(e.target.value);
-    try { localStorage.setItem('console-interval', String(interval)); } catch {}
-    if (!error) start();
-  } }, INTERVALS.map(n => el('option', { value: n, selected: n === interval }, t('every {n}s', { n }))));
-  return [
-    select,
-    el('button.act', { title: t('Read it again now ({key})', { key: keyName('refresh') }), onclick: () => { if (error) restart(); else poll(); } }, icon('refresh'))];
-}
-
-function gpuCard() {
-  if (!shows('gpu') || !snap.gpus.length) return null;
-  return card(t('GPUs'), ...snap.gpus.map(g => el('div.gauges',
-    el('div.caption', `${g.index} · ${g.name}`),
-    gauge(t('Load'), (g.utilization ?? 0) / 100, g.utilization === null ? '—' : `${g.utilization.toFixed(0)}%`),
-    g.memory ? gauge(t('Memory'), g.memory.used / g.memory.total, ofTotal(g.memory, true)) : null)));
-}
-
-/// Mount or unmount a volume, or eject a drive, on the host; the host's
-/// own words (where udisks put it) or `said` in a toast, and a reading
-/// right after. A host that wants a password for it (udisks asks polkit,
-/// which over ssh has nobody to ask; sudo) is run again on a terminal of
-/// the app's, where its question is answered from the vault or in the
-/// prompt window, like ssh's own; a question cancelled there ends it,
-/// with nothing to say.
-async function diskAction(action, device, said) {
-  try {
-    const r = await invoke('console_disk', { host, action, device });
-    if (r.cancelled) return;
-    toast(r.said.split('\n')[0] || said);
-  } catch (e) { toast(String(e), true); }
-  poll();
-}
-
-/// The buttons of a volume on a removable drive: mount or unmount it,
-/// and eject the drive it is on.
-function diskButtons(device, drive, mounted) {
-  const out = [mounted
-    ? act(t('Unmount {device}', { device }), 'unplug', () => diskAction('unmount', device, t('{device} unmounted', { device })))
-    : act(t('Mount {device}', { device }), 'plug', () => diskAction('mount', device, t('{device} mounted', { device })))];
-  if (drive) out.push(act(t('Eject {drive}: unmount everything on it and power it off', { drive }), 'eject', () => diskAction('eject', drive, t('{drive} ejected', { drive }))));
-  return out;
-}
-
-function diskCard() {
-  if (!shows('disks') || (!snap.disks.length && !snap.volumes.length)) return null;
-  // A double click on a mounted disk opens it in the Targets panel.
-  const rows = snap.disks.map(d => el('div.gauge', { title: t('Double click: show its files'), ondblclick: () => showInFiles(d.mount) },
-    el('div.row', el('span.k', d.mount), el('span.v', t('{free} free', { free: fmtBytes(d.total - d.used) })), d.removable ? diskButtons(d.filesystem, d.drive, true) : null),
-    bar(d.used / d.total),
-    el('div.row', el('span.caption.k', d.filesystem), el('span.caption.v', ofTotal(d)))));
-  // Volumes on removable drives that are not mounted: a mount button, no bar.
-  for (const v of snap.volumes) rows.push(el('div.gauge',
-    el('div.row', el('span.k', v.label || v.device), el('span.v', t('not mounted')), diskButtons(v.device, v.drive, false)),
-    el('div.row', el('span.caption.k', [v.device, v.fstype].filter(Boolean).join(' · ')), el('span.caption.v', fmtBytes(v.size)))));
-  return card(t('Disks'), ...rows);
-}
-
-/// The interfaces with an address: what comes in and goes out per
-/// second since the reading before (nothing to say at the first), and
-/// the addresses under the name.
-function networkCard() {
-  if (!shows('network') || !snap.network.length) return null;
-  const rate = r => fmtBytes(r) + '/s';
-  return card(t('Network'), ...snap.network.map(i => {
-    const r = netRates[i.name];
-    const text = i.received === null ? t('no counters') : r ? `↓ ${rate(r.down)} · ↑ ${rate(r.up)}` : '—';
-    return el('div.gauge', { title: i.received === null ? '' : t('{down} received, {up} sent since boot', { down: fmtBytes(i.received), up: fmtBytes(i.sent) }) },
-      el('div.row', el('span.k', i.name), el('span.v', text)),
-      i.addresses.length ? el('div.row', el('span.caption.k.selectable', i.addresses.join(' · '))) : null);
-  }));
-}
-
-// What a click on a process offers.
-const SIGNALS = [
-  { name: 'TERM', title: () => t('Terminate (SIGTERM)'), what: () => t('Asks it to end, with the chance to clean up.'), destructive: true },
-  { name: 'KILL', title: () => t('Kill (SIGKILL)'), what: () => t('Ends it at once, with no chance to save anything.'), destructive: true },
-  { name: 'INT', title: () => t('Interrupt (SIGINT)'), what: () => t('What ⌃C does in its terminal.') },
-  { name: 'HUP', title: () => t('Hang up (SIGHUP)'), what: () => t('What closing its terminal does; a daemon reads its configuration again.') },
-  { name: 'STOP', title: () => t('Stop (SIGSTOP)'), what: () => t('Pauses it until SIGCONT; it cannot refuse.') },
-  { name: 'CONT', title: () => t('Continue (SIGCONT)'), what: () => t('Goes on after a SIGSTOP.') }];
 // The process table's order: a column and a direction, kept on this
 // machine; a click on a heading sorts by it, a second one the other way.
 let procSort = (() => { try { return JSON.parse(localStorage.getItem('console-proc-sort')) || { key: 'cpu', up: false }; } catch { return { key: 'cpu', up: false }; } })();
-
-function sortProcesses(key) {
-  procSort = procSort.key === key ? { key, up: !procSort.up } : { key, up: key === 'user' || key === 'command' || key === 'pid' };
-  try { localStorage.setItem('console-proc-sort', JSON.stringify(procSort)); } catch {}
-  renderSide();
-}
-
-function sortedProcesses() {
-  const { key, up } = procSort;
-  const cmp = (a, b) => typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]));
-  return [...snap.processes].sort((a, b) => (up ? 1 : -1) * cmp(a, b) || a.pid - b.pid);
-}
-
-/// Send a signal to a process of `h`, after asking: as this account, or
-/// through sudo for another user's, the password answered as for a disk
-/// action (`diskAction`). The host is the one the process was read on,
-/// whatever the window shows by the time the question is answered.
-async function signalProcess(h, p, sig) {
-  const r = await dialog({ title: t('Send {signal} to {command} ({pid})?', { signal: 'SIG' + sig.name, command: p.command, pid: p.pid }), message: sig.what(), action: t('Send'), destructive: sig.destructive });
-  if (!r.ok) return;
-  try {
-    const out = await invoke('console_signal', { host: h, pid: p.pid, signal: sig.name });
-    if (out.cancelled) return;
-    toast(t('{signal} sent to {command} ({pid})', { signal: 'SIG' + sig.name, command: p.command, pid: p.pid }));
-  } catch (e) { toast(String(e), true); }
-  setTimeout(poll, 500);
-}
-
-function signalMenu(e, p, h) {
-  e.preventDefault();
-  menuAt(e.clientX, e.clientY, SIGNALS.map(s => ({ title: s.title(), run: () => signalProcess(h, p, s) })));
-}
-
-/// A click on a cell of the process table copies what the cell holds,
-/// whole: the command line that the column cuts short, not the row.
-/// (`data-copy` is the cell's value; the right button is the signals'.)
-async function copyCell(e) {
-  const td = e.target.closest('td');
-  if (!td || td.dataset.copy === undefined) return;
-  const text = td.dataset.copy;
-  try {
-    await clipboardWrite(text);
-    toast(t('Copied: {text}', { text: text.length > 60 ? text.slice(0, 60) + '…' : text }));
-  } catch (err) { toast(String(err), true); }
-}
-const PROC_TIP = () => t('Click: copy the cell. Right click: send it a signal');
 
 // The card shows the busiest processes, or (the button in its title)
 // the process tree of the window's active tab: the panes of its tmux
@@ -481,107 +121,6 @@ const PROC_TIP = () => t('Click: copy the cell. Right click: send it a signal');
 // this machine; the tree is read with every reading instead of the
 // busiest, and again when another tab is selected.
 let procTree = (() => { try { return localStorage.getItem('console-proc-tree') === '1'; } catch { return false; } })();
-let tree = null;          // the last tree read: {host, kind, name, rows, error}
-let procPending = false;  // the view was just switched: the reading that shows it is on its way
-const TREE_KINDS = ['tmux', 'screen', 'docker', 'podman'];
-
-/// What the tree is rooted at: the active tab's session where it has
-/// one (on the tab's host, which may not be the column's), the ssh
-/// logins of this account otherwise.
-function treeWanted() {
-  const x = activeTab();
-  const kind = x && x.term && TREE_KINDS.includes(x.kind) ? x.kind : 'logins';
-  return { host: x ? x.host : host, kind, name: kind === 'logins' ? '' : x.name };
-}
-
-async function readTree() {
-  const w = treeWanted();
-  try { return { ...w, rows: (await invoke('console_tree', w)).rows, error: null }; } catch (e) { return { ...w, rows: [], error: String(e) }; }
-}
-
-function toggleProcTree() {
-  procTree = !procTree;
-  try { localStorage.setItem('console-proc-tree', procTree ? '1' : '0'); } catch {}
-  tree = null;
-  procPending = true;
-  renderSide();
-  poll();
-}
-
-function processCard() {
-  if (!shows('processes')) return null;
-  const toggle = el('button.act', { title: procTree ? t('Show the busiest processes') : t('Show the process tree of the active tab: its tmux or screen session, its container, or the ssh logins of this account'), onclick: toggleProcTree },
-    icon(procTree ? 'list' : 'tree'));
-  // The headings sort the busiest; a tree keeps its order, and has no
-  // user column (`treeCmd` says where a process is another user's).
-  const th = (key, label, cls) => procTree ? el('th', { class: cls }, label)
-    : el('th', { class: cls + (procSort.key === key ? ' sorted' : ''), title: t('Sort by this column'), onclick: () => sortProcesses(key) },
-      label, procSort.key === key ? el('span.dir', procSort.up ? ' ▲' : ' ▼') : null);
-  const head = el('tr', th('pid', t('PID'), 'pid'), procTree ? null : th('user', t('User'), 'user'), th('cpu', t('CPU %'), 'num'), th('memory', t('Mem %'), 'num'), th('command', t('Cmd'), 'cmd'));
-  const table = rows => el('div.crow.procsrow', el('table.procs', head, rows));
-  // A cell shows `text` (or `shown`, the text with its decorations) and copies `text`.
-  const cell = (spec, text, attrs = {}, shown = null) => el(spec, { dataset: { copy: text }, ...attrs }, shown ?? text);
-  const reading = el('div.crow', el('div.caption', t('Reading…')));
-  if (!procTree) {
-    if (!snap.processes.length && !procPending) return null;
-    const h = host;
-    const rows = sortedProcesses().map(p => el('tr.proc', { title: PROC_TIP(), onclick: copyCell, oncontextmenu: e => signalMenu(e, p, h) },
-      cell('td.num', String(p.pid)), cell('td', p.user), cell('td.num', p.cpu.toFixed(1)), cell('td.num', p.memory.toFixed(1)), cell('td.cmd', p.command, { title: p.command })));
-    return el('div', el('div.card-title', t('Processes'), el('div.spacer'), toggle), el('div.card', snap.processes.length ? table(rows) : reading));
-  }
-  // What the tree is rooted at is the title's tooltip; the title names
-  // the host only when the tab's is not the column's.
-  const w = tree || treeWanted();
-  const what = w.kind === 'logins' ? t('the ssh logins of this account') : `${w.kind}: ${w.name}`;
-  const num = v => v === null ? '—' : v.toFixed(1);
-  let body;
-  if (!tree) body = reading;
-  else if (tree.error) body = el('div.crow', el('div.red.selectable', tree.error));
-  else if (!tree.rows.length) body = el('div.crow', el('div.caption', t('Nothing found: the session is gone, or its processes are not in the process list of this host.')));
-  else {
-    const users = new Map(tree.rows.map(p => [p.pid, p.user]));
-    body = table(tree.rows.map(p => el('tr.proc', { title: [p.args, [p.user, p.tty ? t('on {tty}', { tty: p.tty }) : null].filter(Boolean).join(' · '), PROC_TIP()].join('\n'), onclick: copyCell, oncontextmenu: e => signalMenu(e, p, tree.host) },
-      cell('td.num', String(p.pid)), cell('td.num', num(p.cpu)), cell('td.num', num(p.memory)), cell('td.cmd', p.args, {}, treeCmd(p, users)))));
-  }
-  return el('div', el('div.card-title', { title: what }, t('Process tree'), w.host !== host ? el('span.caption', hostName(w.host)) : null, el('div.spacer'), toggle),
-    el('div.card', body));
-}
-
-/// What a tree's command cell shows, stepped in under its parent: the
-/// program by its name rather than its directory (`/usr/bin/zsh -l` is
-/// `zsh -l`), after the user it runs as where that is not its parent's
-/// (a sudo, a setuid program). The cell copies the command line whole.
-function treeCmd(p, users) {
-  const args = p.args.startsWith('/') ? p.args.replace(/^\S*\//, '') : p.args;
-  const other = users.has(p.ppid) && users.get(p.ppid) !== p.user;
-  return [el('span.indent', { style: `margin-left:${p.depth * 10}px` }, p.depth ? '└ ' : ''),
-    other ? el('span.who', p.user) : null, args];
-}
-
-// One line a login, as small as the processes': the columns as wide as
-// what they hold, where it came from taking the rest.
-function loginCard() {
-  if (!shows('logins') || !snap.logins.length) return null;
-  const rows = snap.logins.map(l => el('tr',
-    el('td', l.user), el('td', l.tty), el('td', l.since), el('td.from', { title: l.from || null }, l.from || '')));
-  return el('div', el('div.card-title', t('Logged in')), el('div.card', el('div.crow.procsrow', el('table.procs.logins', rows))));
-}
-
-function renderStatus() {
-  const body = el('div.stats');
-  if (error) {
-    body.append(el('div', el('div.card-title', t('Could not read {host}', { host: hostName(host) })), el('div.card', el('div.crow',
-      el('div.red.selectable', error),
-      el('div', { style: 'margin-top:8px' }, el('button', { onclick: () => { restart(); renderSide(); } }, t('Try again')))))));
-  } else if (!snap) {
-    body.append(el('div.caption', t('Reading {host}…', { host: hostName(host) })));
-  } else {
-    append(body, [headCard(), usageCard(), gpuCard(), diskCard(), networkCard(), processCard(), loginCard()]);
-  }
-  sideBody.append(body);
-}
-
-// MARK: the session rows
 
 function shellWord(s) { return `'${s.replace(/'/g, "'\\''")}'`; }
 
@@ -594,21 +133,15 @@ function shellAt(path, h = host) {
   openTab('shell', path, null, false, { host: h });
 }
 
-/// `path` open in the host's card of the Targets panel (the
-/// tree is the panel's own, whatever the host's Files window shows);
-/// whether it is.
-async function showInFiles(path) {
+/// `path` open in the Files panel, in the part that is `h`'s; whether it
+/// is.
+async function showInFiles(path, h = host) {
   if (quick) return false;
-  // The left side bar comes out on the Targets panel for it; an immersive
-  // window's comes out for a visit.
-  leftTab = 'targets';
-  try { localStorage.setItem(LEFT_KEY, leftTab); } catch {}
-  if (immersive) enterLeft(); else if (leftHidden) setLeftHidden(false);
-  setCard(host);
-  leftDrawn = null;
-  drawLeft();
+  showPart('files', h);
+  const f = filesPanelOf(h);
   try {
-    await openDir(path);
+    await f.ready;
+    await invoke('files_set_root', { host: h, pane: TAB, path });
     return true;
   } catch (e) { toast(String(e), true); return false; }
 }
@@ -617,116 +150,921 @@ async function showInFiles(path) {
 /// open the session), nor is a double click.
 const act = (title, name, run) => el('button.act', { title, onclick: e => { e.stopPropagation(); run(e.currentTarget); }, ondblclick: e => e.stopPropagation() }, icon(name));
 
-/// The buttons of a row that has directories (a session's, a job's, the
-/// host side of a container's bind mounts): show one in the Files tab,
-/// open a shell in it. Several make a menu of them.
-function dirActs(paths) {
-  if (!paths.length) return [];
-  const pick = (anchor, run) => paths.length === 1 ? run(paths[0]) : menu(anchor, paths.map(p => ({ title: p, run: () => run(p) })));
-  return [act(t('Show its files'), 'folder', anchor => pick(anchor, showInFiles)),
-    act(t('A shell in this directory'), 'terminal', anchor => pick(anchor, shellAt))];
-}
+// MARK: a host's readings and panels
 
-/// A row that opens something in a terminal tab when clicked (or brings
-/// up the tab it is already open in). `shown` is the name on the row when
-/// it is not the id; `rename` a function that asks for another name;
-/// `paths` the directories it is in (`dirActs`). With `look` (a tmux or screen session,
-/// which a hang-up only detaches) a click attaches it in the temporary
-/// tab and a double click keeps the tab, the way the Files tab shows a
-/// file (`openSession`).
-function row(kind, id, command, title, caption, { shown, rename, end, paths = [], extra, look } = {}) {
-  const open = tabOf(kind, id);
-  return el('div.session', { class: open ? 'current' : '', title: open ? t('Show its tab') : title,
-    onclick: () => look ? openSession(kind, id, command, false) : open ? select(open) : openTab(kind, id, command),
-    ondblclick: look ? () => openSession(kind, id, command, true) : null },
-    icon(open ? 'play' : 'terminal', open ? 'accent' : ''),
-    el('div.text',
-      el('div.row', el('span.name', shown ?? id), el('div.spacer'),
-        dirActs(paths),
-        rename ? act(t('Rename this session'), 'pencil', rename) : null,
-        end ? act(t('End this session and everything in it'), 'xcircle', end) : null),
-      caption ? el('div.caption', caption) : null,
-      paths.map(p => el('div.path', { title: p }, p)),
-      extra));
-}
+// What the right side bar reads of a host and draws from it, a host a
+// closure (`watchFor`, kept in `watches`): its readings, the Status
+// panel's cards, the rows of its sessions, jobs and containers, and its
+// ports. `host` in there is that host, whichever one is selected.
+function watchFor(host) {
+  let snap = null;        // the last reading
+  let prevTicks = null;   // the CPU ticks of the one before: the difference is the percentage
+  let cpuPercent = null;
+  let prevNet = {};       // an interface's counters at the reading before, by name
+  let netRates = {};      // bytes per second since then, by name
+  let error = null;       // why the last reading failed; polling stops until "Try again", or until the host's master comes back
+  let readings = 0;       // the readings numbered as they start
+  let underway = 0;       // the one under way, 0 when none: a fresh start forgets it (a read stuck on a dead mount), and its answer is then nobody's
+  let readAgain = false;  // another was asked for while one was under way: it is taken once that one is in
+  let listsAt = 0;        // when the tabs' lists were last read all together (0: not yet on this host)
+  let timer = null;
 
-/// A row for something that cannot be entered (a job still queued); its
-/// directories still are.
-function inertRow(name, caption, title, paths = []) {
-  return el('div.session.inert', { title }, icon('clock'),
-    el('div.text', el('div.row', el('span.name', name), el('div.spacer'), dirActs(paths)), el('div.caption', caption), paths.map(p => el('div.path', { title: p }, p))));
-}
+  /// A reading of what the column shows: the Status tab's cards while it
+  /// is on screen (and the process tree instead of the busiest, when that
+  /// is what the card shows), the list of the tab open, and every list on
+  /// the first reading of a host and once a minute after it, whatever is
+  /// shown; a list not read keeps the reading before's, as the cards do
+  /// while the Status tab is not shown. A tick with nothing of that due
+  /// reads nothing. One reading at a time: another asked for meanwhile
+  /// (after an action, a card switched on, a tab selected for the tree) is
+  /// taken once it is in.
+  async function poll() {
+    if (document.hidden || quick) return;
+    if (underway) { readAgain = true; return; }
+    const status = watched('status', host);
+    const compact = (targetsOn() && (host === hostNow() || host === cardOpen)) || (showing('status') && !status && shownIn('status').includes(host));
+    const all = Date.now() - listsAt >= LISTS_EVERY;
+    const parts = new Set(all ? LISTS : onScreen(host) ? TAB_LISTS[openSide()] || [] : []);
+    if (status) for (const p of shownParts()) if (!(procTree && p === 'processes')) parts.add(p);
+    if (compact) for (const p of COMPACT_PARTS) parts.add(p);
+    if (!status && !parts.size) return;
+    const run = underway = ++readings;
+    readAgain = false;
+    const h = host;
+    // The reading is nobody's when a fresh one started meanwhile (a host
+    // switch, "Try again"); one of a host the window no longer shows makes
+    // way for the new host's.
+    const gone = () => underway !== run || host !== h;
+    const away = () => { if (underway === run) { underway = 0; poll(); } };
+    try {
+      const s = await invoke('console_snapshot', { host: h, parts: [...parts] });
+      if (gone()) return away();
+      // A monitor that reads every list says nothing of which it read.
+      const read = s.readParts || LISTS;
+      if (snap) for (const k of LISTS) if (!read.includes(k)) for (const f of LIST_FIELDS[k]) s[f] = snap[f];
+      if (status || compact) {
+        const at = Date.now() / 1000;
+        if (s.cpuTicks && prevTicks) {
+          const dt = s.cpuTicks.total - prevTicks.total;
+          if (dt > 0) cpuPercent = (s.cpuTicks.busy - prevTicks.busy) / dt * 100;
+        } else if (s.cpuPercent !== null) cpuPercent = s.cpuPercent;
+        if (s.cpuTicks) prevTicks = s.cpuTicks;
+        // An interface's rate: the bytes since the reading before, over the
+        // time between the two.
+        const rates = {};
+        for (const i of s.network) {
+          if (i.received === null) continue;
+          const p = prevNet[i.name];
+          if (p && at > p.at) rates[i.name] = { down: Math.max(0, (i.received - p.received) / (at - p.at)), up: Math.max(0, (i.sent - p.sent) / (at - p.at)) };
+          prevNet[i.name] = { received: i.received, sent: i.sent, at };
+        }
+        netRates = rates;
+        if (!status && snap) for (const f of CARD_FIELDS) if (!COMPACT_FIELDS.includes(f)) s[f] = snap[f];
+      } else if (snap) for (const f of CARD_FIELDS) s[f] = snap[f];
+      snap = s;
+      error = null;
+      if (all) listsAt = Date.now();
+      if (status && procTree && shows('processes')) {
+        const got = await readTree();
+        if (gone()) return away();
+        tree = got;
+      }
+    } catch (e) {
+      if (gone()) return away();
+      error = String(e);
+      stop();
+    }
+    underway = 0;
+    procPending = false;
+    const again = readAgain && !error;
+    readAgain = false;
+    if (watched('ports', host)) { const drawn = await ports.refresh(); if (!drawn) renderSide(); }
+    else renderSide();
+    renderLeft();
+    if (again) poll();
+  }
 
-// A session's actions act on the host it was listed on, whatever the
-// window shows by the time the question is answered.
-async function rename(kind, id, current, after) {
-  const h = host;
-  const r = await dialog({ title: t('Rename session'), preset: current, input: true, action: t('Rename') });
-  if (!r.ok || r.value === current) return;
-  try {
-    await invoke('console_rename', { host: h, kind, id, name: r.value });
-    const open = tabOf(kind, id, h);
-    if (open) { open.name = after(r.value); renderTerms(); }
+  function start() { stop(); poll(); timer = setInterval(poll, interval * 1000); }
+  function stop() { clearInterval(timer); timer = null; }
+
+  /// Reading afresh, whatever reading is under way, and after an error.
+  function restart() { underway = 0; readAgain = false; error = null; listsAt = 0; start(); }
+
+  /// After a failed reading the host is read again by itself once its
+  /// master comes back up (the state says so), not only on "Try again".
+  const masterUp = s => { const st = s && s.statuses && s.statuses[host]; return host !== LOCAL && !!(st && isUp(st.state)); };
+  let wasUp = null;
+  function watchMaster(s) {
+    const up = masterUp(s);
+    if (up && wasUp === false && error && !quick) { restart(); renderSide(); }
+    wasUp = up;
+  }
+
+  function headCard() {
+    const running = [];
+    if (snap.uptime !== null) running.push(t('up {d}', { d: fmtDuration(snap.uptime) }));
+    if (snap.load) running.push(t('load {a} {b} {c}', { a: snap.load[0].toFixed(2), b: snap.load[1].toFixed(2), c: snap.load[2].toFixed(2) }));
+    const who = [];
+    if (snap.cpus !== null) who.push(t('{n} cores', { n: snap.cpus }));
+    if (snap.users !== null) who.push(t('{n} logged in', { n: snap.users }));
+    return el('div.card', el('div.crow.head',
+      // The name it has for itself, where that is not the one on the head.
+      snap.hostname && snap.hostname !== host ? el('div.name', snap.hostname) : null,
+      el('div.caption', [snap.os, snap.kernel !== snap.os ? snap.kernel : null].filter(Boolean).join(' · ')),
+      running.length ? el('div.caption', running.join(' · ')) : null,
+      who.length ? el('div.caption', who.join(' · ')) : null));
+  }
+
+  // Which cards the tab shows, kept per host on this machine: a card
+  // switched off is not read either, which spares the host its commands
+  // (`top`'s second on macOS, `nvidia-smi`, a `df` that waits on a dead
+  // network mount, `ps` and its sort).
+  const PARTS = [
+    { key: 'cpu', title: () => t('CPU') },
+    { key: 'memory', title: () => t('Memory and swap') },
+    { key: 'gpu', title: () => t('GPUs') },
+    { key: 'disks', title: () => t('Disks') },
+    { key: 'network', title: () => t('Network') },
+    { key: 'processes', title: () => t('Processes') },
+    { key: 'logins', title: () => t('Logged in') }];
+  const partsKey = () => `console-parts-${host}`;
+  function shownParts() {
+    try { const v = localStorage.getItem(partsKey()); if (v !== null) return new Set(JSON.parse(v)); } catch {}
+    return new Set(PARTS.map(p => p.key));
+  }
+  const shows = key => shownParts().has(key);
+  function togglePart(key) {
+    const set = shownParts();
+    if (set.has(key)) set.delete(key); else set.add(key);
+    try { localStorage.setItem(partsKey(), JSON.stringify([...set])); } catch {}
+    if (!set.has('cpu')) { prevTicks = null; cpuPercent = null; }
+    if (!set.has('network')) { prevNet = {}; netRates = {}; }
+    if (!error) poll();
+  }
+
+  /// The menu of cards: a check on each that is read; a click toggles it
+  /// and the menu stays, for the next.
+  function partsMenu(anchor) {
+    const m = el('div.menu.checks');
+    for (const p of PARTS) {
+      const item = el('div.item', { onclick: () => { togglePart(p.key); item.firstChild.replaceChildren(...(shows(p.key) ? [icon('check')] : [])); renderSide(); } },
+        el('span.check', shows(p.key) ? icon('check') : null), p.title());
+      m.append(item);
+    }
+    popup(anchor, m);
+  }
+
+  function usageCard() {
+    const rows = [];
+    if (shows('cpu')) rows.push(gauge(t('CPU'), cpuPercent === null ? 0 : cpuPercent / 100, cpuPercent === null ? '—' : `${cpuPercent.toFixed(0)}%`));
+    if (shows('memory')) {
+      if (snap.memory) rows.push(gauge(t('Memory'), snap.memory.used / snap.memory.total, ofTotal(snap.memory, true)));
+      rows.push(...swapRows());
+    }
+    const title = el('div.card-title', t('Usage'), el('div.spacer'),
+      el('button.act', { title: t('Which cards are shown, and read'), onclick: e => partsMenu(e.currentTarget) }, icon('eye')));
+    return el('div', title, rows.length ? el('div.card', rows.map(r => el('div.crow', r))) : null);
+  }
+
+  /// The Swap gauge, with a button that adds a swap file where the host
+  /// takes one (Linux: `/proc/swaps` is there), and under it the files the
+  /// Console added, each with a button that removes it.
+  function swapRows() {
+    const rows = [];
+    const files = snap.swapFiles;
+    const add = files !== null ? act(t('Add a swap file until the next boot…'), 'plus', () => swapDialog()) : null;
+    if (snap.swap) rows.push(gauge(t('Swap'), snap.swap.used / snap.swap.total, ofTotal(snap.swap, true), add));
+    else if (add) rows.push(el('div.gauge', el('div.row', el('span.k', t('Swap')), el('span.v', t('none')), add)));
+    for (const f of (files || []).filter(f => f.temporary)) {
+      rows.push(el('div.gauge', el('div.row', el('span.caption.k', { title: f.path }, f.path), el('span.caption.v', t('{size}, until the next boot', { size: fmtBytes(f.size, true) })),
+        act(t('Switch this swap file off and remove it'), 'trash', () => removeSwap(f)))));
+    }
+    return rows;
+  }
+
+  /// Remove a swap file the Console added, after asking: what is in it
+  /// goes back into memory first.
+  async function removeSwap(f) {
+    const h = host;
+    const r = await dialog({ title: t('Remove the swap file {path}?', { path: f.path }),
+      message: t('What is in it ({size}) goes back into memory, then the file is deleted.', { size: fmtBytes(f.size, true) }),
+      action: t('Remove'), destructive: true });
+    if (r.ok) swapAction(h, 'remove', f.path, 0);
+  }
+
+  /// Ask for a swap file: its size and where it goes. The name offered is
+  /// the first of `/shellder.swap`, `/shellder.swap2`, … that is
+  /// not on as swap already (the host numbers it again if the file is
+  /// there all the same).
+  async function swapDialog() {
+    const h = host;
+    const taken = new Set((snap.swapFiles || []).map(f => f.path));
+    let free = `/${SWAP_MARK}.swap`;
+    for (let n = 2; taken.has(free); n++) free = `/${SWAP_MARK}.swap${n}`;
+    const gib = v => Number(v.replace(',', '.'));
+    const r = await dialog({ title: t('Add swap on {host}', { host: hostName(h) }),
+      message: t('A swap file, made and switched on now, gone at the next boot (nothing is written to fstab). Its name carries “{mark}”, which is how the Status tab tells it from the host\'s own swap and offers to remove it. The host wants root for it: through sudo, or a password it asks you for.', { mark: SWAP_MARK }),
+      fields: [{ name: 'size', label: `${t('Size')} (GiB)`, value: '4' }, { name: 'path', label: t('File'), value: free }],
+      action: t('Add'),
+      validate: ({ size, path }) => {
+        if (!(gib(size) > 0) || gib(size) > 1024) return t('The size is a number of GiB, up to 1024.');
+        if (!path.startsWith('/') || !/^[A-Za-z0-9\/_.+-]+$/.test(path) || path.includes('..') || !path.split('/').pop().includes(SWAP_MARK)) return t('An absolute path with plain characters, its name carrying “{mark}”.', { mark: SWAP_MARK });
+        return null;
+      } });
+    if (r.ok) swapAction(h, 'add', r.values.path, Math.round(gib(r.values.size) * 1024));
+  }
+
+  const SWAP_MARK = 'shellder';
+
+  /// Add or remove a swap file on the host, the way a disk action goes:
+  /// at once where the account may, after a password where the host wants
+  /// one (`diskAction`).
+  async function swapAction(h, action, path, size) {
+    try {
+      const r = await invoke('console_swap', { host: h, action, path, size });
+      if (r.cancelled) return;
+      toast(r.said.split('\n')[0] || (action === 'add' ? t('{path} added as swap', { path }) : t('{path} removed', { path })));
+    } catch (e) { toast(String(e), true); }
     poll();
-  } catch (e) { toast(String(e), true); }
+  }
+
+  function gpuCard() {
+    if (!shows('gpu') || !snap.gpus.length) return null;
+    return card(t('GPUs'), ...snap.gpus.map(g => el('div.gauges',
+      el('div.caption', `${g.index} · ${g.name}`),
+      gauge(t('Load'), (g.utilization ?? 0) / 100, g.utilization === null ? '—' : `${g.utilization.toFixed(0)}%`),
+      g.memory ? gauge(t('Memory'), g.memory.used / g.memory.total, ofTotal(g.memory, true)) : null)));
+  }
+
+  /// Mount or unmount a volume, or eject a drive, on the host; the host's
+  /// own words (where udisks put it) or `said` in a toast, and a reading
+  /// right after. A host that wants a password for it (udisks asks polkit,
+  /// which over ssh has nobody to ask; sudo) is run again on a terminal of
+  /// the app's, where its question is answered from the vault or in the
+  /// prompt window, like ssh's own; a question cancelled there ends it,
+  /// with nothing to say.
+  async function diskAction(action, device, said) {
+    try {
+      const r = await invoke('console_disk', { host, action, device });
+      if (r.cancelled) return;
+      toast(r.said.split('\n')[0] || said);
+    } catch (e) { toast(String(e), true); }
+    poll();
+  }
+
+  /// The buttons of a volume on a removable drive: mount or unmount it,
+  /// and eject the drive it is on.
+  function diskButtons(device, drive, mounted) {
+    const out = [mounted
+      ? act(t('Unmount {device}', { device }), 'unplug', () => diskAction('unmount', device, t('{device} unmounted', { device })))
+      : act(t('Mount {device}', { device }), 'plug', () => diskAction('mount', device, t('{device} mounted', { device })))];
+    if (drive) out.push(act(t('Eject {drive}: unmount everything on it and power it off', { drive }), 'eject', () => diskAction('eject', drive, t('{drive} ejected', { drive }))));
+    return out;
+  }
+
+  function diskCard() {
+    if (!shows('disks') || (!snap.disks.length && !snap.volumes.length)) return null;
+    // A double click on a mounted disk opens it in the Files panel.
+    const rows = snap.disks.map(d => el('div.gauge', { title: t('Double click: show its files'), ondblclick: () => showInFiles(d.mount, host) },
+      el('div.row', el('span.k', d.mount), el('span.v', t('{free} free', { free: fmtBytes(d.total - d.used) })), d.removable ? diskButtons(d.filesystem, d.drive, true) : null),
+      bar(d.used / d.total),
+      el('div.row', el('span.caption.k', d.filesystem), el('span.caption.v', ofTotal(d)))));
+    // Volumes on removable drives that are not mounted: a mount button, no bar.
+    for (const v of snap.volumes) rows.push(el('div.gauge',
+      el('div.row', el('span.k', v.label || v.device), el('span.v', t('not mounted')), diskButtons(v.device, v.drive, false)),
+      el('div.row', el('span.caption.k', [v.device, v.fstype].filter(Boolean).join(' · ')), el('span.caption.v', fmtBytes(v.size)))));
+    return card(t('Disks'), ...rows);
+  }
+
+  /// The interfaces with an address: what comes in and goes out per
+  /// second since the reading before (nothing to say at the first), and
+  /// the addresses under the name.
+  function networkCard() {
+    if (!shows('network') || !snap.network.length) return null;
+    const rate = r => fmtBytes(r) + '/s';
+    return card(t('Network'), ...snap.network.map(i => {
+      const r = netRates[i.name];
+      const text = i.received === null ? t('no counters') : r ? `↓ ${rate(r.down)} · ↑ ${rate(r.up)}` : '—';
+      return el('div.gauge', { title: i.received === null ? '' : t('{down} received, {up} sent since boot', { down: fmtBytes(i.received), up: fmtBytes(i.sent) }) },
+        el('div.row', el('span.k', i.name), el('span.v', text)),
+        i.addresses.length ? el('div.row', el('span.caption.k.selectable', i.addresses.join(' · '))) : null);
+    }));
+  }
+
+  // What a click on a process offers.
+  const SIGNALS = [
+    { name: 'TERM', title: () => t('Terminate (SIGTERM)'), what: () => t('Asks it to end, with the chance to clean up.'), destructive: true },
+    { name: 'KILL', title: () => t('Kill (SIGKILL)'), what: () => t('Ends it at once, with no chance to save anything.'), destructive: true },
+    { name: 'INT', title: () => t('Interrupt (SIGINT)'), what: () => t('What ⌃C does in its terminal.') },
+    { name: 'HUP', title: () => t('Hang up (SIGHUP)'), what: () => t('What closing its terminal does; a daemon reads its configuration again.') },
+    { name: 'STOP', title: () => t('Stop (SIGSTOP)'), what: () => t('Pauses it until SIGCONT; it cannot refuse.') },
+    { name: 'CONT', title: () => t('Continue (SIGCONT)'), what: () => t('Goes on after a SIGSTOP.') }];
+  function sortProcesses(key) {
+    procSort = procSort.key === key ? { key, up: !procSort.up } : { key, up: key === 'user' || key === 'command' || key === 'pid' };
+    try { localStorage.setItem('console-proc-sort', JSON.stringify(procSort)); } catch {}
+    renderSide();
+  }
+
+  function sortedProcesses() {
+    const { key, up } = procSort;
+    const cmp = (a, b) => typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]));
+    return [...snap.processes].sort((a, b) => (up ? 1 : -1) * cmp(a, b) || a.pid - b.pid);
+  }
+
+  /// Send a signal to a process of `h`, after asking: as this account, or
+  /// through sudo for another user's, the password answered as for a disk
+  /// action (`diskAction`). The host is the one the process was read on,
+  /// whatever the window shows by the time the question is answered.
+  async function signalProcess(h, p, sig) {
+    const r = await dialog({ title: t('Send {signal} to {command} ({pid})?', { signal: 'SIG' + sig.name, command: p.command, pid: p.pid }), message: sig.what(), action: t('Send'), destructive: sig.destructive });
+    if (!r.ok) return;
+    try {
+      const out = await invoke('console_signal', { host: h, pid: p.pid, signal: sig.name });
+      if (out.cancelled) return;
+      toast(t('{signal} sent to {command} ({pid})', { signal: 'SIG' + sig.name, command: p.command, pid: p.pid }));
+    } catch (e) { toast(String(e), true); }
+    setTimeout(poll, 500);
+  }
+
+  function signalMenu(e, p, h) {
+    e.preventDefault();
+    menuAt(e.clientX, e.clientY, SIGNALS.map(s => ({ title: s.title(), run: () => signalProcess(h, p, s) })));
+  }
+
+  /// A click on a cell of the process table copies what the cell holds,
+  /// whole: the command line that the column cuts short, not the row.
+  /// (`data-copy` is the cell's value; the right button is the signals'.)
+  async function copyCell(e) {
+    const td = e.target.closest('td');
+    if (!td || td.dataset.copy === undefined) return;
+    const text = td.dataset.copy;
+    try {
+      await clipboardWrite(text);
+      toast(t('Copied: {text}', { text: text.length > 60 ? text.slice(0, 60) + '…' : text }));
+    } catch (err) { toast(String(err), true); }
+  }
+  const PROC_TIP = () => t('Click: copy the cell. Right click: send it a signal');
+
+  let tree = null;          // the last tree read: {host, kind, name, rows, error}
+  let procPending = false;  // the view was just switched: the reading that shows it is on its way
+  const TREE_KINDS = ['tmux', 'screen', 'docker', 'podman'];
+
+  /// What the tree is rooted at: the session of the host's tab (`tabOn`)
+  /// where it has one, the ssh logins of this account otherwise.
+  function treeWanted() {
+    const x = tabOn(host);
+    const kind = x && x.term && TREE_KINDS.includes(x.kind) ? x.kind : 'logins';
+    return { host, kind, name: kind === 'logins' ? '' : x.name };
+  }
+
+  async function readTree() {
+    const w = treeWanted();
+    try { return { ...w, rows: (await invoke('console_tree', w)).rows, error: null }; } catch (e) { return { ...w, rows: [], error: String(e) }; }
+  }
+
+  function toggleProcTree() {
+    procTree = !procTree;
+    try { localStorage.setItem('console-proc-tree', procTree ? '1' : '0'); } catch {}
+    tree = null;
+    procPending = true;
+    renderSide();
+    poll();
+  }
+
+  function processCard() {
+    if (!shows('processes')) return null;
+    const toggle = el('button.act', { title: procTree ? t('Show the busiest processes') : t('Show the process tree of the active tab: its tmux or screen session, its container, or the ssh logins of this account'), onclick: toggleProcTree },
+      icon(procTree ? 'list' : 'tree'));
+    // The headings sort the busiest; a tree keeps its order, and has no
+    // user column (`treeCmd` says where a process is another user's).
+    const th = (key, label, cls) => procTree ? el('th', { class: cls }, label)
+      : el('th', { class: cls + (procSort.key === key ? ' sorted' : ''), title: t('Sort by this column'), onclick: () => sortProcesses(key) },
+        label, procSort.key === key ? el('span.dir', procSort.up ? ' ▲' : ' ▼') : null);
+    const head = el('tr', th('pid', t('PID'), 'pid'), procTree ? null : th('user', t('User'), 'user'), th('cpu', t('CPU %'), 'num'), th('memory', t('Mem %'), 'num'), th('command', t('Cmd'), 'cmd'));
+    const table = rows => el('div.crow.procsrow', el('table.procs', head, rows));
+    // A cell shows `text` (or `shown`, the text with its decorations) and copies `text`.
+    const cell = (spec, text, attrs = {}, shown = null) => el(spec, { dataset: { copy: text }, ...attrs }, shown ?? text);
+    const reading = el('div.crow', el('div.caption', t('Reading…')));
+    if (!procTree) {
+      if (!snap.processes.length && !procPending) return null;
+      const h = host;
+      const rows = sortedProcesses().map(p => el('tr.proc', { title: PROC_TIP(), onclick: copyCell, oncontextmenu: e => signalMenu(e, p, h) },
+        cell('td.num', String(p.pid)), cell('td', p.user), cell('td.num', p.cpu.toFixed(1)), cell('td.num', p.memory.toFixed(1)), cell('td.cmd', p.command, { title: p.command })));
+      return el('div', el('div.card-title', t('Processes'), el('div.spacer'), toggle), el('div.card', snap.processes.length ? table(rows) : reading));
+    }
+    // What the tree is rooted at is the title's tooltip.
+    const w = tree || treeWanted();
+    const what = w.kind === 'logins' ? t('the ssh logins of this account') : `${w.kind}: ${w.name}`;
+    const num = v => v === null ? '—' : v.toFixed(1);
+    let body;
+    if (!tree) body = reading;
+    else if (tree.error) body = el('div.crow', el('div.red.selectable', tree.error));
+    else if (!tree.rows.length) body = el('div.crow', el('div.caption', t('Nothing found: the session is gone, or its processes are not in the process list of this host.')));
+    else {
+      const users = new Map(tree.rows.map(p => [p.pid, p.user]));
+      body = table(tree.rows.map(p => el('tr.proc', { title: [p.args, [p.user, p.tty ? t('on {tty}', { tty: p.tty }) : null].filter(Boolean).join(' · '), PROC_TIP()].join('\n'), onclick: copyCell, oncontextmenu: e => signalMenu(e, p, tree.host) },
+        cell('td.num', String(p.pid)), cell('td.num', num(p.cpu)), cell('td.num', num(p.memory)), cell('td.cmd', p.args, {}, treeCmd(p, users)))));
+    }
+    return el('div', el('div.card-title', { title: what }, t('Process tree'), el('div.spacer'), toggle),
+      el('div.card', body));
+  }
+
+  /// What a tree's command cell shows, stepped in under its parent: the
+  /// program by its name rather than its directory (`/usr/bin/zsh -l` is
+  /// `zsh -l`), after the user it runs as where that is not its parent's
+  /// (a sudo, a setuid program). The cell copies the command line whole.
+  function treeCmd(p, users) {
+    const args = p.args.startsWith('/') ? p.args.replace(/^\S*\//, '') : p.args;
+    const other = users.has(p.ppid) && users.get(p.ppid) !== p.user;
+    return [el('span.indent', { style: `margin-left:${p.depth * 10}px` }, p.depth ? '└ ' : ''),
+      other ? el('span.who', p.user) : null, args];
+  }
+
+  // One line a login, as small as the processes': the columns as wide as
+  // what they hold, where it came from taking the rest.
+  function loginCard() {
+    if (!shows('logins') || !snap.logins.length) return null;
+    const rows = snap.logins.map(l => el('tr',
+      el('td', l.user), el('td', l.tty), el('td', l.since), el('td.from', { title: l.from || null }, l.from || '')));
+    return el('div', el('div.card-title', t('Logged in')), el('div.card', el('div.crow.procsrow', el('table.procs.logins', rows))));
+  }
+
+  function renderStatus(into) {
+    const body = el('div.stats');
+    if (error) {
+      body.append(el('div', el('div.card-title', t('Could not read {host}', { host: hostName(host) })), el('div.card', el('div.crow',
+        el('div.red.selectable', error),
+        el('div', { style: 'margin-top:8px' }, el('button', { onclick: () => { restart(); renderSide(); } }, t('Try again')))))));
+    } else if (!snap) {
+      body.append(el('div.caption', t('Reading {host}…', { host: hostName(host) })));
+    } else {
+      append(body, [headCard(), usageCard(), gpuCard(), diskCard(), networkCard(), processCard(), loginCard()]);
+    }
+    into.append(body);
+  }
+
+  // MARK: the session rows
+
+  /// The buttons of a row that has directories (a session's, a job's, the
+  /// host side of a container's bind mounts): show one in the Files tab,
+  /// open a shell in it. Several make a menu of them.
+  function dirActs(paths) {
+    if (!paths.length) return [];
+    const pick = (anchor, run) => paths.length === 1 ? run(paths[0]) : menu(anchor, paths.map(p => ({ title: p, run: () => run(p) })));
+    return [act(t('Show its files'), 'folder', anchor => pick(anchor, p => showInFiles(p, host))),
+      act(t('A shell in this directory'), 'terminal', anchor => pick(anchor, p => shellAt(p, host)))];
+  }
+
+  /// A row that opens something in a terminal tab when clicked (or brings
+  /// up the tab it is already open in). `shown` is the name on the row when
+  /// it is not the id; `rename` a function that asks for another name;
+  /// `paths` the directories it is in (`dirActs`). With `look` (a tmux or screen session,
+  /// which a hang-up only detaches) a click attaches it in the temporary
+  /// tab and a double click keeps the tab, the way the Files tab shows a
+  /// file (`openSession`).
+  function row(kind, id, command, title, caption, { shown, rename, end, paths = [], extra, look } = {}) {
+    const open = tabOf(kind, id, host);
+    return el('div.session', { class: open ? 'current' : '', title: open ? t('Show its tab') : title,
+      onclick: () => look ? openSession(kind, id, command, false, host) : open ? select(open) : openTab(kind, id, command, false, { host }),
+      ondblclick: look ? () => openSession(kind, id, command, true, host) : null },
+      icon(open ? 'play' : 'terminal', open ? 'accent' : ''),
+      el('div.text',
+        el('div.row', el('span.name', shown ?? id), el('div.spacer'),
+          dirActs(paths),
+          rename ? act(t('Rename this session'), 'pencil', rename) : null,
+          end ? act(t('End this session and everything in it'), 'xcircle', end) : null),
+        caption ? el('div.caption', caption) : null,
+        paths.map(p => el('div.path', { title: p }, p)),
+        extra));
+  }
+
+  /// A row for something that cannot be entered (a job still queued); its
+  /// directories still are.
+  function inertRow(name, caption, title, paths = []) {
+    return el('div.session.inert', { title }, icon('clock'),
+      el('div.text', el('div.row', el('span.name', name), el('div.spacer'), dirActs(paths)), el('div.caption', caption), paths.map(p => el('div.path', { title: p }, p))));
+  }
+
+  // A session's actions act on the host it was listed on, whatever the
+  // window shows by the time the question is answered.
+  async function rename(kind, id, current, after) {
+    const h = host;
+    const r = await dialog({ title: t('Rename session'), preset: current, input: true, action: t('Rename') });
+    if (!r.ok || r.value === current) return;
+    try {
+      await invoke('console_rename', { host: h, kind, id, name: r.value });
+      const open = tabOf(kind, id, h);
+      if (open) { open.name = after(r.value); renderTerms(); }
+      poll();
+    } catch (e) { toast(String(e), true); }
+  }
+
+  async function endSession(kind, id, name) {
+    const h = host;
+    const r = await dialog({ title: t('End the {kind} session “{name}”?', { kind, name }), message: t('Everything running in it ends with it.'), action: t('End'), destructive: true });
+    if (!r.ok) return;
+    try { await invoke('console_kill', { host: h, kind, id }); poll(); } catch (e) { toast(String(e), true); }
+  }
+
+  function tmuxRow(s) {
+    const facts = ['tmux', s.windows.length === 1 ? t('1 window') : t('{n} windows', { n: s.windows.length }), s.attached ? t('{n} attached', { n: s.attached }) : null,
+      s.activity ? t('active {when}', { when: fmtFileDate(s.activity) }) : null].filter(Boolean).join(' · ');
+    const windows = el('div.windows', s.windows.map(w => el('span.win', { class: w.active ? 'active' : '', title: [w.path, w.panes > 1 ? t('{n} panes', { n: w.panes }) : null].filter(Boolean).join(' · ') }, `${w.index}:${w.name}${w.command && w.command !== w.name ? ' (' + w.command + ')' : ''}`)));
+    return row('tmux', s.name, `tmux attach-session -t ${shellWord('=' + s.name)}`, t('Open this session in a tab: a click for a look, a double click keeps the tab'), facts,
+      { paths: s.path ? [s.path] : [], extra: windows, look: true, rename: () => rename('tmux', s.name, s.name, v => v), end: () => endSession('tmux', s.name, s.name) });
+  }
+
+  function screenRow(s) {
+    return row('screen', s.id, `screen -x ${shellWord(s.id)}`, t('Open this session in a tab: a click for a look, a double click keeps the tab'), ['screen', t('pid {pid}', { pid: s.pid }), s.attached ? t('attached') : t('detached')].join(' · '),
+      { shown: s.name, paths: s.path ? [s.path] : [], look: true, rename: () => rename('screen', s.id, s.name, v => `${s.pid}.${v}`), end: () => endSession('screen', s.id, s.name) });
+  }
+
+  function containerRow(c) {
+    const tool = snap.docker.tool;
+    const shell = shellWord('command -v bash >/dev/null 2>&1 && exec bash || exec sh');
+    return row(tool, c.name, `${tool} exec -it ${shellWord(c.name)} sh -c ${shell}`, t('Open a shell in this container ({tool} exec)', { tool }), [c.image, c.status, c.ports].filter(Boolean).join(' · '), { paths: c.mounts });
+  }
+
+  const nodesText = n => n ? (n === 1 ? t('1 node') : t('{n} nodes', { n })) : null;
+
+  function slurmRow(j) {
+    const facts = ['Slurm', j.state, j.time !== '0:00' ? j.time : null, nodesText(j.nodes), j.reason, j.partition].filter(Boolean).join(' · ');
+    const paths = j.path ? [j.path] : [];
+    if (j.state !== 'RUNNING') return inertRow(`${j.id} ${j.name}`, facts, t('Only a running job can be entered'), paths);
+    return row('slurm', j.id, `srun --jobid=${shellWord(j.id)} --overlap --pty bash`, t('Open a shell on the nodes of this job (srun --jobid --overlap --pty)'), facts, { shown: `${j.id} ${j.name}`, paths });
+  }
+
+  function pbsRow(j) {
+    const facts = ['PBS', j.state, j.time, nodesText(j.nodes), j.node, j.queue].filter(Boolean).join(' · ');
+    const paths = j.path ? [j.path] : [];
+    if (j.state !== 'R' || !j.node) return inertRow(`${j.id} ${j.name}`, facts, t('Only a running job can be entered'), paths);
+    return row('pbs', j.id, `ssh -t ${shellWord(j.node)}`, t('Open a shell on the first node of this job (ssh from the login node)'), facts, { shown: `${j.id} ${j.name}`, paths });
+  }
+
+  // MARK: the Ports tab
+
+  // The forwards and the host's ports (ports.js), with what the readings
+  // say listens on the host.
+  const makePorts = () => createPorts(host, { listeners: () => snap ? snap.listeners : [], vncServers: () => snap ? snap.vnc : [], onChange: () => { if (watched('ports', host)) renderSide(true); } });
+  let ports = makePorts();
+
+  /// The dialog a new tmux or screen session is made with: its name (or
+  /// none, and the tool numbers it), the directory it starts in (its home
+  /// when empty; the folder button picks one from a tree of the host's
+  /// folders, or this machine's own dialog for Local) and a command to
+  /// run in it instead of the shell, which the session ends with.
+  async function newSession(kind) {
+    const h = host;
+    const r = await dialog({ title: t('New {kind} session', { kind }), action: t('Open'), fields: [
+      { name: 'name', label: t('Name'), placeholder: t('Optional') },
+      { name: 'dir', label: t('Directory'), placeholder: t('Home'), button: { icon: 'folder', title: t('Choose a folder on {host}', { host: hostName(h) }), run: (anchor, field) => pickDirectory(anchor, field, h) } },
+      { name: 'cmd', label: t('Command'), placeholder: t('Shell') }] });
+    if (!r.ok) return;
+    const { name, dir, cmd } = r.values;
+    // tmux takes the directory and the command as options of its own;
+    // screen starts where the shell is and runs the command in place of
+    // it, so the directory is a `cd` before it and the command goes
+    // through `sh -c`, one word to screen.
+    const make = (flags, tool) => tool === 'tmux'
+      ? ['tmux new-session', flags, dir ? `-c ${shellPath(dir)}` : '', cmd ? shellWord(cmd) : ''].filter(Boolean).join(' ')
+      : [dir ? `cd ${shellPath(dir)} &&` : '', 'screen', flags, cmd ? `sh -c ${shellWord(cmd)}` : ''].filter(Boolean).join(' ');
+    const command = make(name ? `-${kind === 'tmux' ? 's' : 'S'} ${shellWord(name)}` : '', kind);
+    // Brought back, the session is attached, or made again when it is gone;
+    // one that named itself cannot be found again.
+    const again = !name ? null : make(kind === 'tmux' ? `-A -s ${shellWord(name)}` : `-R ${shellWord(name)}`, kind);
+    openTab(kind, name || t('new session'), command, false, { restore: !!name, again, host: h });
+    setTimeout(poll, 1500);
+  }
+
+  /// The Sessions tab: a part per tool the host has, tmux then screen,
+  /// each with its head (a + for a new session) and its sessions, or a
+  /// word when there is none.
+  function sessionRows() {
+    if (!snap) return [];
+    const out = [];
+    if (snap.tmux !== null) {
+      out.push(head('tmux', t('A new tmux session (it survives this window)'), [{ run: () => newSession('tmux') }]));
+      if (snap.tmux.length) out.push(...snap.tmux.map(tmuxRow)); else out.push(el('div.note', t('No tmux session is running.')));
+    }
+    if (snap.screen !== null) {
+      out.push(head('screen', t('A new screen session (it survives this window)'), [{ run: () => newSession('screen') }]));
+      if (snap.screen.length) out.push(...snap.screen.map(screenRow)); else out.push(el('div.note', t('No screen session is running.')));
+    }
+    return out;
+  }
+
+  /// The head of the Jobs tab: a + for an interactive job.
+  function jobsHead() {
+    const items = [];
+    if (snap && snap.slurm !== null) items.push({ title: t('Interactive Slurm job (srun --pty bash)'), run: () => openTab('slurm', t('interactive'), 'srun --pty bash -l', false, { restore: false, host }) });
+    if (snap && snap.pbs !== null) items.push({ title: t('Interactive PBS job (qsub -I)'), run: () => openTab('pbs', t('interactive'), 'qsub -I', false, { restore: false, host }) });
+    return head(t('Jobs'), t('An interactive job, in a tab'), items);
+  }
+
+  /// A column tab's head: its name and, with anything to start, a +.
+  function head(title, tip, items) {
+    return el('div.sect.tabhead', title, el('div.spacer'),
+      items.length ? act(tip, 'plus', anchor => items.length === 1 ? items[0].run() : menu(anchor, items)) : null);
+  }
+
+  // MARK: the host's panels
+
+  /// The panels of rows the readings give this host: Sessions, Jobs and
+  /// Containers where the host has them, and Ports. Sessions is there
+  /// before the first reading and when one fails: the Status panel's
+  /// trouble is its own.
+  function panels() {
+    const out = [{ key: 'sessions', rows: sessionRows,
+      empty: !snap ? (error ? t('Could not read {host}: {error}', { host: hostName(host), error }) : t('Reading {host}…', { host: hostName(host) }))
+        : t('Neither tmux nor screen is installed on {host}.', { host: hostName(host) }) }];
+    if (snap && (snap.slurm !== null || snap.pbs !== null)) {
+      const jobs = [...(snap.slurm || []).map(x => ({ kind: 'slurm', x })), ...(snap.pbs || []).map(x => ({ kind: 'pbs', x }))];
+      out.push({ key: 'jobs', head: jobsHead, rows: () => jobs.map(j => j.kind === 'slurm' ? slurmRow(j.x) : pbsRow(j.x)), empty: t('No job of yours is queued or running. The + above starts an interactive one.') });
+    }
+    if (snap && snap.docker !== null) {
+      out.push({ key: 'containers', rows: () => snap.docker.list.map(containerRow), empty: t('No container is running, or {tool} is not usable by this account.', { tool: snap.docker.tool }) });
+    }
+    out.push({ key: 'ports', rows: ports.rows });
+    return out;
+  }
+
+  /// What the panel `key` would be drawn from, of this host.
+  function inputs(key) {
+    const open = () => terms.filter(x => x.term && !x.ended && x.host === host).map(x => [x.kind, x.name]);
+    switch (key) {
+      case 'status': return [error, snap, cpuPercent, netRates, tree, procPending, procTree && !tree ? treeWanted() : null, [...shownParts()]];
+      case 'sessions': return [error, snap && [snap.tmux, snap.screen], open()];
+      case 'jobs': return [error, snap && [snap.slurm, snap.pbs], open()];
+      case 'containers': return [error, snap && [snap.docker], open()];
+      case 'ports': return [snap && [snap.listeners, snap.vnc]];
+    }
+    return null;
+  }
+
+  /// The panel `key` of this host, drawn into `into`.
+  function draw(key, into) {
+    if (key === 'status') { renderStatus(into); return; }
+    const p = panels().find(x => x.key === key);
+    if (!p) { into.append(el('div.note', snap ? t('None') : error || t('Reading…'))); return; }
+    if (p.head) into.append(p.head());
+    const rows = p.rows();
+    if (!rows.length) into.append(el('div.note', p.empty || ''));
+    else append(into, rows);
+  }
+
+  /// The Status panel in a line, for a part folded to its head.
+  function brief() {
+    if (error) return el('span.brief.red', { title: error }, t('Failed'));
+    if (!snap) return null;
+    const mem = snap.memory && snap.memory.total ? 100 * snap.memory.used / snap.memory.total : null;
+    const one = (name, p) => p === null ? null : el('span', { class: level(p / 100) }, `${name} ${p.toFixed(0)}%`);
+    return el('span.brief', one(t('CPU'), cpuPercent), one(t('Mem'), mem));
+  }
+
+  return { host, poll, start, stop, restart, watchMaster, inputs, draw, shows, brief,
+    get snap() { return snap; }, get error() { return error; }, get cpu() { return cpuPercent; },
+    get running() { return timer !== null; }, get underway() { return !!underway; }, get ports() { return ports; },
+    get has() { return snap ? [snap.slurm !== null || snap.pbs !== null, snap.docker !== null] : null; } };
 }
 
-async function endSession(kind, id, name) {
-  const h = host;
-  const r = await dialog({ title: t('End the {kind} session “{name}”?', { kind, name }), message: t('Everything running in it ends with it.'), action: t('End'), destructive: true });
-  if (!r.ok) return;
-  try { await invoke('console_kill', { host: h, kind, id }); poll(); } catch (e) { toast(String(e), true); }
+/// The readings by host, each made when first asked for and kept; the
+/// one of the host selected.
+const watches = new Map();
+function watchOf(h) {
+  let w = watches.get(h);
+  if (!w) { w = watchFor(h); watches.set(h, w); }
+  return w;
+}
+const cur = () => watchOf(host);
+const hostNow = () => host;
+/// A host read again in a moment, when it is being read: after what
+/// changed its lists (a session's tab closed, a shell gone).
+const pollSoon = h => setTimeout(() => { const w = watches.get(h); if (w && w.running) w.poll(); }, 500);
+/// The watches that read: every one, or the ones a panel on screen shows.
+const live = () => [...watches.values()].filter(w => w.running);
+
+// MARK: the parts of a panel
+
+// Every panel of the right side bar is a list of hosts, a part each, and
+// every part is the same: a head with its host (a click chooses another),
+// a pin and, when there are several, a chevron that folds it and a button
+// that takes it out; under it what the panel says of that host. The + at
+// the panel's top adds a host.
+//
+// A part's host is pinned, or the part follows the tab with the keyboard
+// (the host selected): at most one part does. No host is in a panel
+// twice, so when the host selected has a part of its own already the one
+// that follows stays as it was, and nothing jumps; the part of the host
+// selected has its name lit. What of a panel depends on a tab (the Diff
+// panel's tree, the process tree) is, in every part, that of the tab
+// last used on its host (`tabOn`).
+//
+// `slots` is a panel's list by its key: {host, pin, shut (folded), size
+// (its share of the height)}, kept on this machine, without the host of
+// the part that follows.
+const PANELS = ['status', 'sessions', 'ports', 'diff', 'files', 'jobs', 'containers'];
+const SLOTS_KEY = 'console-side-hosts';
+const slots = {};
+(() => {
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(SLOTS_KEY)); } catch {}
+  for (const key of PANELS) {
+    const list = (kept && Array.isArray(kept[key]) ? kept[key] : []).filter(o => o && typeof o === 'object' && (o.pin ? typeof o.host === 'string' : true))
+      .map(o => ({ host: o.pin ? o.host : null, pin: !!o.pin, shut: !!o.shut, size: o.size > 0 ? Number(o.size) : 1 }));
+    slots[key] = list.length ? list : [{ host: null, pin: false, shut: false, size: 1 }];
+  }
+})();
+
+function saveSlots() {
+  const out = {};
+  for (const key of PANELS) out[key] = slots[key].map(o => ({ ...o, host: o.pin ? o.host : null }));
+  try { localStorage.setItem(SLOTS_KEY, JSON.stringify(out)); } catch {}
 }
 
-function tmuxRow(s) {
-  const facts = ['tmux', s.windows.length === 1 ? t('1 window') : t('{n} windows', { n: s.windows.length }), s.attached ? t('{n} attached', { n: s.attached }) : null,
-    s.activity ? t('active {when}', { when: fmtFileDate(s.activity) }) : null].filter(Boolean).join(' · ');
-  const windows = el('div.windows', s.windows.map(w => el('span.win', { class: w.active ? 'active' : '', title: [w.path, w.panes > 1 ? t('{n} panes', { n: w.panes }) : null].filter(Boolean).join(' · ') }, `${w.index}:${w.name}${w.command && w.command !== w.name ? ' (' + w.command + ')' : ''}`)));
-  return row('tmux', s.name, `tmux attach-session -t ${shellWord('=' + s.name)}`, t('Open this session in a tab: a click for a look, a double click keeps the tab'), facts,
-    { paths: s.path ? [s.path] : [], extra: windows, look: true, rename: () => rename('tmux', s.name, s.name, v => v), end: () => endSession('tmux', s.name, s.name) });
+/// The part that follows goes to the host selected, in every panel,
+/// unless that host has a part there.
+function settle() {
+  for (const key of PANELS) {
+    const free = slots[key].find(o => !o.pin);
+    if (free && !slots[key].some(o => o.host === host)) free.host = host;
+  }
 }
 
-function screenRow(s) {
-  return row('screen', s.id, `screen -x ${shellWord(s.id)}`, t('Open this session in a tab: a click for a look, a double click keeps the tab'), ['screen', t('pid {pid}', { pid: s.pid }), s.attached ? t('attached') : t('detached')].join(' · '),
-    { shown: s.name, paths: s.path ? [s.path] : [], look: true, rename: () => rename('screen', s.id, s.name, v => `${s.pid}.${v}`), end: () => endSession('screen', s.id, s.name) });
+/// The parts of the panel `key` as they are shown: the ones whose host
+/// the ssh config still has.
+function partsOf(key) {
+  const s = currentState();
+  const known = h => h === LOCAL || h === host || !s || s.hosts.some(o => o.alias === h);
+  const list = slots[key].filter(o => o.host !== null && known(o.host));
+  return list.length ? list : [{ host, pin: false, shut: false, size: 1 }];
+}
+const shownIn = key => partsOf(key).map(o => o.host);
+/// The hosts whose parts are unfolded, all that a part alone is.
+const hostsOf = key => { const all = partsOf(key); return all.filter(o => all.length < 2 || !o.shut).map(o => o.host); };
+/// The side bar is on screen with `h` unfolded in the panel open;
+/// `watched`, in the panel `key`.
+const onScreen = h => columnOn() && hostsOf(openSide()).includes(h);
+const watched = (key, h) => showing(key) && hostsOf(key).includes(h);
+
+function setParts(key, list) {
+  slots[key] = list;
+  settle();
+  saveSlots();
+  syncWatches();
+  renderSide(true);
 }
 
-function containerRow(c) {
-  const tool = snap.docker.tool;
-  const shell = shellWord('command -v bash >/dev/null 2>&1 && exec bash || exec sh');
-  return row(tool, c.name, `${tool} exec -it ${shellWord(c.name)} sh -c ${shell}`, t('Open a shell in this container ({tool} exec)', { tool }), [c.image, c.status, c.ports].filter(Boolean).join(' · '), { paths: c.mounts });
+/// A host pinned in the panel `key`, at its end; one it has already is
+/// unfolded.
+function addPart(key, h) {
+  asked.add(h);
+  const has = partsOf(key).find(o => o.host === h);
+  if (has) has.shut = false;
+  setParts(key, has ? slots[key] : [...slots[key], { host: h, pin: true, shut: false, size: 1 }]);
 }
 
-const nodesText = n => n ? (n === 1 ? t('1 node') : t('{n} nodes', { n })) : null;
-
-function slurmRow(j) {
-  const facts = ['Slurm', j.state, j.time !== '0:00' ? j.time : null, nodesText(j.nodes), j.reason, j.partition].filter(Boolean).join(' · ');
-  const paths = j.path ? [j.path] : [];
-  if (j.state !== 'RUNNING') return inertRow(`${j.id} ${j.name}`, facts, t('Only a running job can be entered'), paths);
-  return row('slurm', j.id, `srun --jobid=${shellWord(j.id)} --overlap --pty bash`, t('Open a shell on the nodes of this job (srun --jobid --overlap --pty)'), facts, { shown: `${j.id} ${j.name}`, paths });
+/// The panel `key` brought up with a part for `h`.
+function showPart(key, h) {
+  side = key;
+  try { localStorage.setItem(sideKey(), side); } catch {}
+  if (immersive) enterSide(); else if (sideHidden) setSideHidden(false);
+  addPart(key, h);
+  renderSideNow();
 }
 
-function pbsRow(j) {
-  const facts = ['PBS', j.state, j.time, nodesText(j.nodes), j.node, j.queue].filter(Boolean).join(' · ');
-  const paths = j.path ? [j.path] : [];
-  if (j.state !== 'R' || !j.node) return inertRow(`${j.id} ${j.name}`, facts, t('Only a running job can be entered'), paths);
-  return row('pbs', j.id, `ssh -t ${shellWord(j.node)}`, t('Open a shell on the first node of this job (ssh from the login node)'), facts, { shown: `${j.id} ${j.name}`, paths });
+/// A part's host chosen: `h` pinned there, or (null) the part following
+/// the tab from now on, which one part does at a time.
+function givePart(key, part, h) {
+  let list = slots[key].includes(part) ? slots[key] : [part];
+  if (h === null) {
+    list = list.filter(o => o.pin || o.host !== null);
+    for (const o of list) o.pin = o !== part;
+  } else { asked.add(h); part.host = h; part.pin = true; }
+  setParts(key, list);
 }
 
-// MARK: the Ports tab
+// The hosts read in this run because the user went there: selected, or
+// given a part. A part kept from the last run on a host that is not
+// connected waits for its button instead of logging in at the start,
+// with ssh's questions coming up for a host nobody has looked at.
+const asked = new Set();
+const mayRead = h => h === LOCAL || h === host || asked.has(h) || rowUp(currentState(), h);
 
-// The forwards and the host's ports (ports.js), with what the readings
-// say listens on the host.
-const makePorts = () => createPorts(host, { listeners: () => snap ? snap.listeners : [], vncServers: () => snap ? snap.vnc : [], onChange: () => { if (side === 'ports') renderSide(true); } });
-let ports = makePorts();
+/// The hosts read are the one selected and the ones the panel on screen
+/// shows: their readings start, the others' stop and keep what they had.
+/// A folded part is read for the line the Status panel has there.
+function syncWatches() {
+  if (quick) return;
+  const want = new Set([host]);
+  if (columnOn()) for (const h of openSide() === 'status' ? shownIn('status') : hostsOf(openSide())) if (mayRead(h)) want.add(h);
+  for (const [h, w] of watches) if (!want.has(h)) w.stop();
+  if (document.hidden) return;
+  for (const h of want) { asked.add(h); const w = watchOf(h); if (!w.running && !w.error) w.restart(); }
+}
 
-// MARK: the recent directories and their files
+const label = h => h === LOCAL ? t('Local') : h;
 
-// Every host's file tree the window has made, by host: {box, copies (its
-// copies' line), view, ready (the first listing, once asked for), scroll
-// (where the tree was scrolled to when it left the page), root and home
-// (the model's)}. Made when a directory of the host is first opened.
-const filesTabs = new Map();
+/// The hosts to choose from for the panel `key`, the ones it has left
+/// out; for a part, its own ticked and first the tab's.
+function hostMenu(anchor, key, part) {
+  const s = currentState();
+  const taken = new Set(shownIn(key));
+  const item = (h, name) => part && h === part.host && part.pin ? { title: label(h), icon: 'check', run: () => {} }
+    : taken.has(h) && !(part && h === part.host) ? null : { title: label(h), icon: name, run: () => part ? givePart(key, part, h) : addPart(key, h) };
+  menu(anchor, [
+    part ? { title: t('Active tab'), icon: part.pin ? 'terminal' : 'check', run: () => givePart(key, part, null) } : null,
+    { sep: true },
+    item(LOCAL, 'laptop'),
+    ...(s ? s.hosts : []).map(h => item(h.alias, 'server'))]);
+}
+
+/// A part's head, the same in every panel and every part.
+function partHead(key, part, count) {
+  const s = currentState(), h = part.host;
+  const several = count > 1, shut = several && part.shut;
+  const fold = () => { part.shut = !part.shut; setParts(key, slots[key]); };
+  const small = (cls, title, name, run) => el('button.rowbtn', { class: cls, title, 'aria-label': title, onclick: run }, icon(name));
+  return el('div.parthead', { class: several && h === host ? 'now' : '', ondblclick: e => { if (several && !e.target.closest('button')) fold(); } },
+    several ? el('button.rowbtn.fold', { class: shut ? '' : 'open', title: shut ? t('Unfold') : t('Fold'), 'aria-label': shut ? t('Unfold') : t('Fold'), 'aria-expanded': String(!shut), onclick: fold }, icon('chevron')) : null,
+    el('button.who', { title: h === LOCAL ? t('This machine') : `${h}\n${statusSummary(s && s.statuses[h])}`, onclick: e => hostMenu(e.currentTarget, key, part) },
+      h === LOCAL ? icon('laptop') : el('span.dot', { class: hostColor(s && s.statuses[h], !!s && s.locked.includes(h)) }),
+      el('span.label', label(h)), icon('chevrondown')),
+    shut && key === 'status' && watches.has(h) ? watchOf(h).brief() : null,
+    el('div.spacer'),
+    small(part.pin ? 'pin on' : 'pin', part.pin ? t('Follow the active tab') : t('Stay on this host'), 'pin', () => givePart(key, part, part.pin ? null : h)),
+    several ? small('', t('Remove'), 'close', () => setParts(key, slots[key].filter(o => o !== part))) : null);
+}
+
+// In hundreds: shares that come to less than one leave room unfilled.
+const grow = o => o.size * 100;
+
+/// Several parts are none of them higher than what is in them, so that
+/// the next one, folded or not, is right under it; the ones there is no
+/// room for in full share the rest of the column. Measured, at every
+/// drawing and whenever a content or a body changes its height: WebKit
+/// takes a `max-height: max-content` here from the box as it is squeezed.
+/// Under a file tree's last row there is room to press for its folder.
+const TREE_FOOT = 28, PART_LEAST = 110;
+const partSizes = new ResizeObserver(() => fitParts());
+let partsSeen = new Set();   // what `partSizes` watches
+function fitParts() {
+  const boxes = [...sideBody.children], several = boxes.length > 1;
+  const height = x => x.getBoundingClientRect().height;
+  const full = boxes.map(box => {
+    const view = box.querySelector('.pane .tree, .partbody:not(.fill)');
+    if (!view) return null;
+    const inner = view.firstElementChild;
+    for (const x of [view, inner]) if (!partsSeen.has(x)) { partsSeen.add(x); partSizes.observe(x); }
+    return Math.ceil(height(box) - height(view) + height(inner)) + (view.matches('.tree') ? TREE_FOOT : 0);
+  });
+  boxes.forEach((box, i) => {
+    const most = several && full[i] ? `${full[i]}px` : '', least = most ? `${Math.min(full[i], PART_LEAST)}px` : '';
+    if (box.style.maxHeight !== most) { box.style.maxHeight = most; box.style.minHeight = least; }
+  });
+}
+
+/// How much of a part is out of sight, scrolled away: none of one that
+/// is as high as what is in it, which gets no higher.
+const partHidden = box => Math.max(...[...box.querySelectorAll('.partbody, .tree')].map(x => x.scrollHeight - x.clientHeight));
+
+/// The line between two unfolded parts, which drags: the two share their
+/// height anew, neither getting more than what is in it takes.
+function partDivider(key, above, below) {
+  const boxOf = o => [...sideBody.children].find(b => b.dataset.host === o.host);
+  // The pixels a size of one comes to, which a part shown whole falls
+  // short of and one at its least height exceeds; none while every part
+  // is shown whole, when there is nothing to share.
+  const unit = () => Math.min(...partsOf(key).filter(o => !o.shut && partHidden(boxOf(o)) > 0).map(o => boxOf(o).offsetHeight / o.size));
+  return el('div.partline', { onmouseenter: e => { e.target.style.cursor = unit() < Infinity ? '' : 'default'; }, onmousedown: e => {
+    e.preventDefault();
+    const px = unit();
+    if (px === Infinity) return;
+    const boxes = [above, below].map(boxOf);
+    const [a, b] = boxes.map(x => x.offsetHeight), [moreA, moreB] = boxes.map(partHidden), from = e.clientY;
+    const least = Math.min(PART_LEAST, a, b);
+    const lo = Math.max(least, a - moreB), hi = Math.min(a + b - least, a + moreA);
+    const move = m => {
+      const top = Math.max(lo, Math.min(hi, a + m.clientY - from));
+      above.size = top / px; below.size = (a + b - top) / px;
+      boxes[0].style.flexGrow = grow(above); boxes[1].style.flexGrow = grow(below);
+    };
+    const up = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); saveSlots(); };
+    window.addEventListener('mousemove', move, true);
+    window.addEventListener('mouseup', up, true);
+  }, ondblclick: () => { above.size = below.size = (above.size + below.size) / 2; setParts(key, slots[key]); } });
+}
+
+/// The tab of `h` that what depends on one is read from: the active one
+/// when it runs there, else the one last looked at there.
+const lastOn = new Map();
+function tabOn(h) {
+  const x = activeTab();
+  if (x && x.host === h) return x;
+  const y = lastOn.get(h);
+  return y && y.host === h && terms.includes(y) ? y : terms.filter(z => z.host === h).pop() || null;
+}
+
+// MARK: the recent directories
 
 // The recent directories of a card are the ones opened by their path in
 // the Files window, or a task was begun in (*Open here*): filesview.js
@@ -734,148 +1072,170 @@ const filesTabs = new Map();
 // the shells do, and home is never in it.
 function remember(h, path) { if (!isHome(h, path)) { rememberDir(h, path); renderLeft(); } }
 
-/// The directory open in a host's card, by host, or none.
-const openDirs = new Map();
 /// The home directory of a host, once its Files model has said it.
 const homes = new Map();
 const homeOf = h => homes.get(h) || null;
 const isHome = (h, p) => homeOf(h) ? p === homeOf(h) : /^(\/root|\/(home|Users)\/[^/]+)$/.test(p);
 const shortDir = (h, p) => { const home = homeOf(h) || (/^(\/root|\/(home|Users)\/[^/]+)(?=\/|$)/.exec(p) || [])[0]; return !home ? p : p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p; };
 
-/// The directories a card lists: the recent ones, and the one open
-/// before them when it is none of them (home, a path clicked in a
-/// terminal).
-function dirsShown(h) {
-  const list = openedDirs(h), open = openDirs.get(h);
-  return open && !list.includes(open) ? [open, ...list] : list;
-}
-
-/// `path` open in the card of `h`, its files under its row, or the one
-/// open shut (null).
-async function openDir(path, h = host) {
-  if (path) openDirs.set(h, path); else openDirs.delete(h);
-  renderLeft();
-  if (!path) return;
-  const f = filesTabOf(h);
-  await f.ready;
-  if (openDirs.get(h) !== path) return;
-  try { await invoke('files_set_root', { host: h, pane: TAB, path }); }
-  catch (e) { openDirs.delete(h); renderLeft(); throw e; }
-}
-
 /// A task begun from the Targets panel: a shell on `h`, in `path` or at
-/// home; a file's preview. The keyboard goes with it.
+/// home. The keyboard goes with it.
 function shellTask(h, path = '') {
   if (path) remember(h, path);
   leaveLeft(false);
   openTask();
   openTab('shell', path, null, false, { host: h });
 }
-function fileTask(h, r) {
-  leaveLeft(false);
-  // A task that is this file and nothing else is gone to.
-  const k = tasks.find(o => { const all = tabsOf(o); return all.length === 1 && all[0].kind === 'preview' && all[0].name === r.path && all[0].host === h; });
-  if (k) { goTask(k); return; }
-  openTask();
-  openPreviewIn(task.focused, r, true, true, h);
+
+/// *Open here* in the Files window: the directories the window was told
+/// to open (windows.rs `open_dir`), each a task; how many there were.
+/// The page takes them once it has started, and from then on when it
+/// hears `open-dir`.
+async function openDirs() {
+  const dirs = await invoke('dirs_to_open').catch(() => null) || [];
+  for (const d of dirs) shellTask(d.host, d.path);
+  return dirs.length;
 }
 
-/// The same into the task shown: a shell in the group with the keyboard,
-/// a file next to the shell it is wanted beside, in the group that shows
-/// one already or a new one to the right.
+/// The same into the task shown: a shell in the group with the keyboard.
 function addDir(h, path) { leaveLeft(false); openTab('shell', path, null, false, { host: h }); }
-function addFile(h, r) {
-  leaveLeft(false);
-  const g = task.focused;
-  const to = !g.active || !g.active.term ? g : groups().find(o => o.active && !o.active.term) || splitGroup(g, 'row');
-  openPreviewIn(to, r, true, true, h);
-}
 
-function dirRow(h, path, open) {
-  const home = isHome(h, path);
-  const above = path === '/' || home ? '' : shortDir(h, path.replace(/\/[^/]*$/, '') || '/');
+/// A recent directory in a card: a click begins a task in it, a double
+/// click the same one. Its files are the Files panel's or the Files
+/// window's: a card has no tree.
+function dirRow(h, path) {
+  const above = path === '/' ? '' : shortDir(h, path.replace(/\/[^/]*$/, '') || '/');
   const menuOf = e => {
     e.preventDefault();
     menuAt(e.clientX, e.clientY, [
       { title: t('Open here'), icon: 'terminal', run: () => shellTask(h, path) },
       { title: t('Add to this task'), icon: 'plus', run: () => addDir(h, path) },
       { sep: true },
+      { title: t('Open in Files'), icon: 'folder', run: () => showInFiles(path, h) },
       { title: t('Open in the Files window'), icon: 'link', run: () => filesWindow(h, path) },
       { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(path).catch(err => toast(String(err), true)) },
-      ...(openedDirs(h).includes(path) ? [{ sep: true }, { title: t('Remove from list'), icon: 'close', run: () => { if (openDirs.get(h) === path) openDirs.delete(h); saveOpenedDirs(h, openedDirs(h).filter(p => p !== path)); renderLeft(); } }] : [])]);
+      { sep: true },
+      { title: t('Remove from list'), icon: 'close', run: () => { saveOpenedDirs(h, openedDirs(h).filter(p => p !== path)); renderLeft(); } }]);
   };
-  return el('div.wdir', { class: open ? 'open' : '', title: path, onclick: () => openDir(open ? null : path, h).catch(e => toast(String(e), true)), oncontextmenu: menuOf },
-    el('span.disclosure', { class: open ? 'open' : '' }, icon('chevron')), el('span.label', home ? '~' : lastPart(path)), el('span.where', above));
+  return el('div.wdir', { title: path, onclick: e => { if (e.detail < 2) shellTask(h, path); }, oncontextmenu: menuOf },
+    icon('folder'), el('span.label', isHome(h, path) ? '~' : lastPart(path)), el('span.where', above));
 }
 
-/// The heading over a card's directories, with the Files window's button:
-/// any other directory is looked for there.
+/// A task begun with a file: its preview.
+function fileTask(h, path) {
+  leaveLeft(false);
+  openTask();
+  openPreviewIn(task.focused, { path, name: lastPart(path), size: null }, true, true, h);
+}
+
+/// The heading over a card's directories, with the button that begins a
+/// task anywhere else on the host.
 const dirsHead = h => el('div.thead', el('span.k', t('Recent')),
-  el('button.rowbtn', { title: t('Files window'), 'aria-label': t('Files window'), onclick: () => filesWindow(h, openDirs.get(h) || null) }, icon('folder')));
+  el('button.rowbtn', { title: t('Open a directory or a file…'), 'aria-label': t('Open a directory or a file…'), onclick: e => pickTask(e.currentTarget, h) }, icon('folder')));
 
-/// The directories in a card: a row each, the files of the one open
-/// under it, a click on it shutting them. The tree's box stays in the
-/// page between the rows above it and the ones below across the panel's
-/// redraws (every reading): one taken out and put back would start at
-/// the top again. The host's copies are at the card's foot.
-function dirsPanel(h, into) {
-  if (!into.firstChild) into.append(el('div.dlist'), el('div.dbox'), el('div.dlist'), el('div.dcopies'));
-  const [above, box, below, foot] = into.children;
-  const f = filesTabs.get(h);
-  const list = dirsShown(h), open = openDirs.get(h) || null;
-  const at = open ? list.indexOf(open) + 1 : list.length;
-  above.replaceChildren(...list.slice(0, at).map(p => dirRow(h, p, p === open)));
-  below.replaceChildren(...list.slice(at).map(p => dirRow(h, p, false)));
-  if (!f) return;
-  // Shut until the model shows the directory asked for, not the one before.
-  f.box.classList.toggle('shut', !open || f.root !== open);
-  if (f.copies.parentElement !== foot) foot.replaceChildren(f.copies);
-  if (f.box.parentElement !== box) { box.replaceChildren(f.box); putFilesScroll(f); }
+/// The keyboard back in the tab that had it, a popup put away with Esc.
+function focusTab() {
+  const x = activeTab();
+  if (x && x.term) x.term.focus(); else if (x && x.preview) x.preview.focus();
 }
 
-function putFilesScroll(f) {
-  for (const tree of f.box.querySelectorAll('.pane .tree')) { const k = tree.closest('.pane').dataset.pane; if (f.scroll[k]) tree.scrollTop = f.scroll[k]; }
+/// What a new task on `h` begins with, picked in a tree of its files
+/// under the button: a directory is a shell in it, a file its preview.
+/// A path typed is asked about: what cannot be listed but is there is a
+/// file.
+async function pickTask(anchor, h) {
+  const source = sourceOf(h);
+  const list = path => invoke('files_entries', { host: h, pane: TAB, path, source });
+  let home;
+  anchor.disabled = true;
+  try { home = await homeFor(h); } catch (e) { toast(String(e), true); return; } finally { anchor.disabled = false; }
+  if (!anchor.isConnected) return;
+  folderPicker(anchor, { where: hostName(h), root: home, home, files: { dir: t('Shell'), file: t('Preview') },
+    list: async path => (await list(path)).map(i => ({ title: i.name, path: i.path, dir: i.isDir })),
+    pick: async (path, dir) => {
+      if (dir === null) {
+        try { await list(path); dir = true; }
+        catch (e) {
+          if (!await invoke('files_exists', { source, path }).catch(() => false)) { toast(String(e), true); return; }
+          dir = false;
+        }
+      }
+      if (dir) shellTask(h, path); else fileTask(h, path);
+    },
+    leave: focusTab });
 }
 
-/// The file tree of `h`, made when it has none yet, out of the page: a
-/// preview's download goes through it, its copy listed under the tree
-/// and its question about a taken name asked, whether or not the panel
-/// was ever shown. `root` and `home` are what the model last said.
-function filesTabOf(h) {
-  let f = filesTabs.get(h);
-  if (!f) {
-    const box = el('div.filesbox'), copies = el('div.copies');
-    // On this machine the tree is its own: nothing to upload to it or
-    // download from it.
-    const local = h === LOCAL;
-    // Each action is for this view's host, whatever the window shows by
-    // the time a menu's item is picked.
-    const view = createFilesView(box, { host: h, single: true, copiesIn: copies, transferHeight: 120, onUpload: local ? null : dir => upload(h, dir), onDownload: local ? null : paths => download(h, paths),
-      onOpen: (r, keep) => { if (keep) fileTask(h, r); }, onShell: path => shellTask(h, path), onAdd: r => r.isDir ? addDir(h, r.path) : addFile(h, r), dropOutside,
-      onWindow: dir => filesWindow(h, dir) });
-    f = { box, copies, view, ready: null, scroll: {}, root: null, home: null };
-    filesTabs.set(h, f);
-    const drawn = s => {
-      const p = s.panes[TAB];
-      if (p.home) homes.set(h, p.home);
-      if (p.root !== f.root || p.home !== f.home) { f.root = p.root; f.home = p.home || null; renderLeft(); }
-      view.render(s);
-    };
-    listen(`files:${hostKey(h)}`, drawn);
-    f.ready = invoke('files_open', { host: h, tab: true }).then(s => { drawn(s); view.nativeDrops(); });
-    f.ready.catch(e => toast(String(e), true));
-  }
+// MARK: the Files panel
+
+// A host's Files panel: its tree (the model's `tab` pane, the Console's
+// own) under a head that says where it is. One a host, made when first
+// asked for and kept, shown in the part of the right side bar's Files
+// panel that is its host's; a preview's download goes through it whether
+// or not it was ever shown.
+const filesPanels = new Map();
+
+function filesPanelOf(h) {
+  let f = filesPanels.get(h);
+  if (f) return f;
+  const local = h === LOCAL;
+  const head = el('div.phead'), box = el('div.filesbox'), copies = el('div.copies');
+  const view = createFilesView(box, { host: h, single: true, copiesIn: copies, transferHeight: 120,
+    onUpload: local ? null : dir => upload(h, dir), onDownload: local ? null : paths => download(h, paths),
+    onOpen: (r, keep) => openPreviewIn(task.focused, r, keep, true, h), onShell: path => { remember(h, path); openTabIn(task.focused, 'shell', path, null, false, { host: h }); }, dropOutside,
+    onWindow: dir => filesWindow(h, dir) });
+  f = { el: el('div.fpanel', head, box, copies), head, box, copies, view, ready: null, scroll: {}, root: null, home: null, back: false };
+  filesPanels.set(h, f);
+  const drawn = s => {
+    const p = s.panes[TAB];
+    if (p.home) homes.set(h, p.home);
+    if (p.root !== f.root || (p.home || null) !== f.home || p.canGoBack !== f.back) { f.root = p.root; f.home = p.home || null; f.back = p.canGoBack; panelHead(h, f); }
+    view.render(s);
+    if (f.el.isConnected) fitParts();
+  };
+  listen(`files:${hostKey(h)}`, drawn);
+  f.ready = invoke('files_open', { host: h, tab: true }).then(s => { drawn(s); view.nativeDrops(); });
+  f.ready.catch(e => toast(String(e), true));
+  panelHead(h, f);
   return f;
 }
 
-/// The file trees leave the page: where they were scrolled to is kept
-/// for when they come back.
-function keepFilesScroll() {
-  for (const f of filesTabs.values()) {
-    if (!f.box.isConnected) continue;
-    f.scroll = {};
-    for (const tree of f.box.querySelectorAll('.pane .tree')) f.scroll[tree.closest('.pane').dataset.pane] = tree.scrollTop;
+/// A panel's head: the folder shown (a click picks another, in a tree
+/// under it), back, up, home and the Files window.
+function panelHead(h, f) {
+  const said = e => toast(String(e), true);
+  const nav = action => invoke('files_nav', { host: h, pane: TAB, action }).catch(said);
+  const go = path => invoke('files_set_root', { host: h, pane: TAB, path }).catch(said);
+  const ask = e => folderPicker(e.currentTarget, { where: hostName(h), root: f.root, home: f.home || '/', files: { dir: t('Open') },
+    list: path => invoke('files_subdirectories', { host: h, pane: TAB, path, source: sourceOf(h) }), pick: go, leave: focusTab });
+  f.head.replaceChildren(
+    el('button.path', { title: f.root || '', disabled: !f.root, onclick: ask }, el('span.label', f.root ? shortDir(h, f.root) : '…')),
+    el('button.rowbtn', { title: t('Back'), 'aria-label': t('Back'), disabled: !f.back, onclick: () => nav('back') }, icon('arrowleft')),
+    el('button.rowbtn', { title: t('Up one directory'), 'aria-label': t('Up one directory'), disabled: !f.root || f.root === '/', onclick: () => nav('up') }, icon('arrowup')),
+    el('button.rowbtn', { title: t('Home'), 'aria-label': t('Home'), disabled: !f.home || f.root === f.home, onclick: () => go(f.home) }, icon('home')),
+    el('button.rowbtn', { title: t('Directory of the tab'), 'aria-label': t('Directory of the tab'), onclick: () => { const d = tabDir(h); if (d) go(d); else toast(t('No directory')); } }, icon('terminal')),
+    el('button.rowbtn', { title: t('Files window'), 'aria-label': t('Files window'), onclick: () => filesWindow(h, f.root || null) }, icon('link')));
+}
+
+/// Where a panel's tree is scrolled to, kept before it leaves the page
+/// and put back when it is there again.
+function putPanelScroll(f) {
+  for (const tree of f.box.querySelectorAll('.pane .tree')) { const k = tree.closest('.pane').dataset.pane; if (f.scroll[k]) tree.scrollTop = f.scroll[k]; }
+}
+function keepPanelScroll(f) {
+  if (!f.el.isConnected) return;
+  f.scroll = {};
+  for (const tree of f.box.querySelectorAll('.pane .tree')) f.scroll[tree.closest('.pane').dataset.pane] = tree.scrollTop;
+}
+
+/// The panel of `h` in `into`, its part of the side bar.
+function mountFiles(h, into) {
+  const f = filesPanelOf(h);
+  if (f.el.parentElement !== into) {
+    for (const o of filesPanels.values()) if (o === f || o.el.parentElement === into) keepPanelScroll(o);
+    into.replaceChildren(f.el);
+    putPanelScroll(f);
   }
+  return f;
 }
 
 const picker = () => window.__TAURI__.dialog;
@@ -907,13 +1267,13 @@ async function upload(h, dir) {
 /// says so when that tab is not in sight.
 async function download(h, paths, name = null) {
   if (!paths.length) return;
-  const f = filesTabOf(h);
+  const f = filesPanelOf(h);
   try { await f.ready; } catch { return; }
   const folder = await picker().open({ directory: true, title: t('Download to') });
   if (!folder) return;
   try {
     await invoke('files_download', { host: h, paths, folder });
-    if (name && !(f.box.isConnected && targetsOn())) toast(t('Downloading {name} to {folder}', { name, folder }));
+    if (name && !watched('files', h)) toast(t('Downloading {name} to {folder}', { name, folder }));
   } catch (e) { toast(String(e), true); }
 }
 
@@ -959,7 +1319,7 @@ async function readRow(alias) {
 /// The open card's host read (`fresh`: only when it has not been yet, a
 /// host that just came up); one that went down forgotten.
 function readCard(fresh = false) {
-  if (quick || document.hidden || !targetsOn() || !cardOpen || cardOpen === host) return;
+  if (quick || document.hidden || !targetsOn() || !cardOpen || (watches.has(cardOpen) && watchOf(cardOpen).running)) return;
   if (!rowUp(currentState(), cardOpen)) { rowReads.delete(cardOpen); return; }
   if (!(fresh && rowReads.has(cardOpen))) readRow(cardOpen);
 }
@@ -967,7 +1327,7 @@ function readCard(fresh = false) {
 /// The Targets panel came on screen: its host and its open card's read now.
 function targetsShown() {
   if (!targetsOn()) return;
-  if (timer && !underway) poll();
+  for (const w of live()) if (!w.underway) w.poll();
   readCard(true);
 }
 
@@ -1001,6 +1361,7 @@ function targetRow(s, alias) {
     e.preventDefault();
     menuAt(e.clientX, e.clientY, [
       { title: t('New task'), icon: 'plus', run: open },
+      { title: t('Add to the side bar'), icon: 'pin', run: () => showPart(openSide(), alias) },
       { sep: true },
       running ? { title: t('Reconnect'), icon: 'refresh', run: () => invoke('host_action', { host: alias, action: 'reconnect' }) } : null,
       running || on ? { title: t('Disconnect'), icon: 'stop', run: () => invoke('host_action', { host: alias, action: 'disconnect' }) } : null,
@@ -1012,18 +1373,23 @@ function targetRow(s, alias) {
     el('div.text',
       el('div.name', alias),
       bad ? el('div.sub', { class: bad === 'red' ? 'bad' : '' }, sub) : null),
-    kind === 'foreign' ? el('button.rowbtn', { title: t('Take over: close the external master and start one owned by shellder. Switches the host on.'), 'aria-label': t('Take over'), onclick: act('takeover') }, icon('hand'))
+    kind === 'foreign' ? el('button.rowbtn', { title: t('Take over: close the external master and start one owned by shellder.'), 'aria-label': t('Take over'), onclick: act('takeover') }, icon('hand'))
       : on && (kind === 'waiting' || kind === 'error') ? el('button.rowbtn', { title: t('Retry now'), 'aria-label': t('Retry now'), onclick: act('retry') }, icon('refresh')) : null,
     lockable ? el('button.rowbtn.lock', { class: locked ? 'on' : '', 'aria-label': locked ? t('Unlock') : t('Lock'),
-      title: locked ? t('Locked: shellder reconnects this host after a drop and switches it on again when it starts. Switching it off, or a failed attempt, unlocks it.')
-                    : t('Lock: switch the host on if it is off, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. The lock goes with the switch: off, or a failed attempt, unlocks it.'),
+      title: locked ? t('Locked: shellder reconnects this host after a drop and connects it again when it starts. Disconnecting it, or a failed attempt, unlocks it.')
+                    : t('Lock: connect the host if it is not connected, then keep it connected. A drop is reconnected with back-off and the host comes back at the next launch. Disconnecting it, or a failed attempt, unlocks it.'),
       onclick: stay(() => invoke('set_locked', { host: alias, on: !locked })) }, icon(locked ? 'lock' : 'unlock')) : null,
     plus);
 }
 
-/// What a card's summary is drawn from: the readings of the host selected,
-/// a row's own of another.
-const cardReading = h => h === host ? { snap, cpu: cpuPercent, error } : rowReads.get(h) || { snap: null, cpu: null, error: null };
+/// What a card's summary is drawn from: the host's readings while they
+/// are taken (the host selected, one a panel shows), a row's own
+/// otherwise.
+const cardReading = h => {
+  const w = watches.get(h);
+  if (w && (w.running || h === host)) return { snap: w.snap, cpu: w.cpu, error: w.error };
+  return rowReads.get(h) || { snap: w ? w.snap : null, cpu: w ? w.cpu : null, error: null };
+};
 
 /// A host in short, in its card: a line with its address (IPv4 first),
 /// cores and memory, and a row of meters, the CPU, the memory, the GPUs
@@ -1070,14 +1436,12 @@ function toggleCard(h) {
 /// The Targets panel: its head, with the Host Settings window's button
 /// at its right, and the list: this machine, then the hosts, each a card,
 /// its row and, open, under it its summary and the directories opened
-/// last. A card's elements stay
-/// in the page across the panel's redraws, and with them where a tree is
-/// scrolled; only the rows are drawn anew.
+/// last.
 let tgt = null;
-const cards = new Map();   // by alias: {el, body: {el, stat, files} or null}
+const cards = new Map();   // by alias: {el, body: {el, stat, dirs} or null}
 function cardBody(h) {
-  const stat = el('div.tstat'), files = el('div.tfiles');
-  return { stat, files, el: el('div.tbody', stat, dirsHead(h), files) };
+  const stat = el('div.tstat'), dirs = el('div.tdirs');
+  return { stat, dirs, el: el('div.tbody', stat, dirsHead(h), dirs) };
 }
 
 function targetsPanel() {
@@ -1089,7 +1453,11 @@ function targetsPanel() {
   }
   const s = currentState();
   const hosts = s ? s.hosts : [];
-  tgt.head.replaceChildren(el('span', t('Targets')), el('button.rowbtn', { title: `${t('Host Settings')} (${keyName('host-settings')})`, 'aria-label': t('Host Settings'), onclick: hostSettings }, icon('servercog')));
+  const reload = t('Reload ~/.ssh/config'), edit = t('Edit ~/.ssh/config');
+  tgt.head.replaceChildren(el('span', t('Targets')),
+    el('button.rowbtn', { title: reload, 'aria-label': reload, disabled: !s || s.reloading, onclick: () => invoke('reload_config') }, icon('refresh')),
+    el('button.rowbtn', { title: edit, 'aria-label': edit, disabled: !s, onclick: () => invoke('open_path', { path: s.paths.sshConfig, editor: true }) }, icon('doc')),
+    el('button.rowbtn', { title: `${t('Host Settings')} (${keyName('host-settings')})`, 'aria-label': t('Host Settings'), onclick: hostSettings }, icon('servercog')));
   const all = [LOCAL, ...hosts.map(h => h.alias)].map(a => {
     let c = cards.get(a);
     if (!c) cards.set(a, c = { el: el('div.tcard'), body: null });
@@ -1102,14 +1470,14 @@ function targetsPanel() {
       const put = c.body.el.parentElement !== c.el;
       if (put) c.el.append(c.body.el);
       c.body.stat.replaceChildren(...compactStatus(a));
-      dirsPanel(a, c.body.files);
-    } else if (c.body && c.body.el.parentElement) { keepFilesScroll(); c.body.el.remove(); }
+      const dirs = openedDirs(a).map(p => dirRow(a, p));
+      c.body.dirs.replaceChildren(...dirs.length ? dirs : [el('div.note', t('None'))]);
+    } else if (c.body) c.body.el.remove();
     return c.el;
   });
   if (!hosts.length) all.push(el('div.note', t('No Host entries in ~/.ssh/config')));
   if (all.length !== tgt.list.children.length || all.some((e, i) => e !== tgt.list.children[i])) tgt.list.replaceChildren(...all);
   if (back) { leftBody.scrollTop = tgt.top; }
-  for (const [a, f] of filesTabs) if (a === cardOpen && f.box.isConnected && (back || f.away)) { putFilesScroll(f); f.away = false; } else if (!f.box.isConnected) f.away = true;
 }
 
 /// The Host Settings window, on the page of the host shown.
@@ -1150,27 +1518,20 @@ function hostTroubleMark() {
 
 /// The hosts' states changed: the Targets panel and its button's dot, and
 /// a host that came up is read for its row.
-function watchHosts() { renderLeft(); renderSide(); readCard(true); }
+function watchHosts() { syncWatches(); renderLeft(); renderSide(); readCard(true); }
 
 /// The host selected is `h` from now on: the tab with the keyboard runs
-/// there, or its card was opened. The right side bar shows it. What it
-/// keeps per host (the readings, the ports) is the new host's; whatever reading of the host before is
-/// under way, its answer is nobody's: the new host's is taken now.
+/// there, or its card was opened. The parts of the right side bar's
+/// panels that follow it show it, and its readings start; the host left
+/// is read on only where a part shows it.
 function follow(h) {
   if (quick || !h || h === host) return;
-  stop();
-  // The card of the host left goes on from its last reading.
-  if (snap) rowReads.set(host, { snap, cpu: cpuPercent, ticks: prevTicks, error: null, busy: false });
   host = h;
   setTitle(hostTitle());
-  snap = null; prevTicks = null; cpuPercent = null; prevNet = {}; netRates = {}; error = null; listsAt = 0;
-  wasUp = masterUp(currentState());
-  diffLog = null;
-  ports.dispose();
-  ports = makePorts();
+  settle();
+  syncWatches();
   renderSide();
   renderLeft();
-  restart();
 }
 
 /// The quick terminal on `h` (a host picked in its palette): its shells
@@ -1816,27 +2177,19 @@ const sideKey = () => 'console-side';
 const savedSide = () => { try { return localStorage.getItem(sideKey()) || 'status'; } catch { return 'status'; } };
 let side = savedSide();
 
-/// The panels of the right side bar, the host's: Status, Sessions, then
-/// Jobs and Containers where the host has them, Ports and Diff (the
-/// host's files are the Targets panel's). Ports and Diff need no
-/// reading, and Sessions is
-/// there before the first one and when a reading fails: the Status
-/// panel's trouble is its own.
+/// The panels of the right side bar, in places that do not change: Jobs
+/// and Containers, which not every host has, come last, while a host of
+/// theirs or the one selected has any, or they are open.
 function sideTabs() {
-  const out = [{ key: 'status', title: t('Status'), icon: 'gauge' }];
-  out.push({ key: 'sessions', title: t('Sessions'), icon: 'terminal', rows: sessionRows,
-    empty: !snap ? (error ? t('Could not read {host}: {error}', { host: hostName(host), error }) : t('Reading {host}…', { host: hostName(host) }))
-      : t('Neither tmux nor screen is installed on {host}.', { host: hostName(host) }) });
-  if (snap && (snap.slurm !== null || snap.pbs !== null)) {
-    const jobs = [...(snap.slurm || []).map(x => ({ kind: 'slurm', x })), ...(snap.pbs || []).map(x => ({ kind: 'pbs', x }))];
-    out.push({ key: 'jobs', title: t('Jobs'), icon: 'clock', head: jobsHead, rows: () => jobs.map(j => j.kind === 'slurm' ? slurmRow(j.x) : pbsRow(j.x)), empty: t('No job of yours is queued or running. The + above starts an interactive one.') });
-  }
-  if (snap && snap.docker !== null) {
-    out.push({ key: 'containers', title: t('Containers'), icon: 'box', rows: () => snap.docker.list.map(containerRow), empty: t('No container is running, or {tool} is not usable by this account.', { tool: snap.docker.tool }) });
-  }
-  out.push({ key: 'ports', title: t('Ports'), icon: 'network', rows: ports.rows });
-  out.push({ key: 'diff', title: t('Diff'), icon: 'gitcompare' });
-  return out;
+  const has = (key, at) => openSide() === key || [host, ...shownIn(key)].some(h => { const w = watches.get(h), v = w && w.has; return !!(v && v[at]); });
+  return [
+    { key: 'status', title: t('Status'), icon: 'gauge' },
+    { key: 'sessions', title: t('Sessions'), icon: 'terminal' },
+    { key: 'ports', title: t('Ports'), icon: 'network' },
+    { key: 'diff', title: t('Diff'), icon: 'gitcompare' },
+    { key: 'files', title: t('Files'), icon: 'folder' },
+    has('jobs', 0) ? { key: 'jobs', title: t('Jobs'), icon: 'clock' } : null,
+    has('containers', 1) ? { key: 'containers', title: t('Containers'), icon: 'box' } : null].filter(Boolean);
 }
 
 // The column folds away to its strip of tabs and the terminals take the
@@ -1895,7 +2248,12 @@ function applyKbdRow() {
 /// Where the keyboard goes in the column: the body (its lists walked by
 /// the keys below, the Status tab scrolled).
 function focusSideContent() {
-  sideBody.focus({ preventScroll: true });
+  // The part of the host selected, or the first.
+  const all = [...sideBody.querySelectorAll('.partbody')];
+  const at = all.find(b => b.dataset.host === host) || all[0] || sideBody;
+  const tree = openSide() === 'files' ? at.querySelector('.pane .tree') : null;
+  (tree || at).focus({ preventScroll: true });
+  if (tree) return;
   applyKbdRow();
 }
 
@@ -1907,8 +2265,8 @@ function enterSide() {
   if (immersive && !sideVisit) { sideVisit = true; document.body.classList.add('sidevisit'); renderSide(); }
   sideKbd = true;
   sideEl.classList.add('kbd');
-  if (side === 'ports') ports.refresh();
   renderSideNow();
+  refreshPorts();
   focusSideContent();
 }
 
@@ -1931,7 +2289,7 @@ function stepSideTab(step) {
   side = all[(i + step + all.length) % all.length].key;
   try { localStorage.setItem(sideKey(), side); } catch {}
   renderSideNow();
-  if (side === 'ports') ports.refresh();
+  refreshPorts();
   focusSideContent();
 }
 
@@ -1988,7 +2346,13 @@ function shownNow() {
   const k = columnOn() ? openSide() : null;
   if (k === lastShown) return;
   lastShown = k;
-  if (k && k !== 'diff' && timer) poll();
+  syncWatches();
+  if (k === 'diff') readDiffs(); else if (k) for (const w of live()) w.poll();
+}
+
+/// The Ports panel's forwards asked for again, of every host it shows.
+function refreshPorts() {
+  if (openSide() === 'ports') for (const h of hostsOf('ports')) watchOf(h).ports.refresh();
 }
 
 function sideBusy() {
@@ -1999,24 +2363,19 @@ function sideBusy() {
   return !!(sel && !sel.isCollapsed && (sideBody.contains(sel.anchorNode) || sideBody.contains(sel.focusNode)));
 }
 
-/// What the column shows, as a string: the tab open and what it draws
-/// from, so that a reading that changed nothing there (the Sessions tab
-/// while only the load moved) draws nothing.
+/// What the column shows, as a string: the panel open and what its parts
+/// draw from, so that a reading that changed nothing there (the Sessions
+/// panel while only the load moved) draws nothing.
 function sideInputs() {
-  const has = snap ? [snap.slurm !== null || snap.pbs !== null, snap.docker !== null] : null;
   const key = openSide();
-  const open = () => terms.filter(x => x.term && !x.ended).map(x => [x.kind, x.name, x.host]);
-  let shown = null;
-  if (!sideHidden) switch (key) {
-    case 'status': shown = [error, snap, cpuPercent, netRates, tree, procTree, procPending, procTree && !tree ? treeWanted() : null, procSort, interval, [...shownParts()]]; break;
-    case 'sessions': shown = [error, snap && [snap.tmux, snap.screen], open()]; break;
-    case 'jobs': shown = [snap && [snap.slurm, snap.pbs], open()]; break;
-    case 'containers': shown = [snap && snap.docker, open()]; break;
-    case 'ports': shown = [snap && [snap.listeners, snap.vnc]]; break;
-    case 'diff': shown = diffInputs(); break;
-  }
   const s = currentState();
-  return JSON.stringify([host, key, sideHidden, has, shown, s && s.statuses[host], s && s.locked.includes(host)]);
+  const parts = partsOf(key), all = parts.length;
+  const shown = sideHidden ? null : parts.map(o => {
+    const shut = all > 1 && o.shut, may = mayRead(o.host), w = shut && key !== 'status' ? null : watches.get(o.host);
+    return [o, may, s && s.statuses[o.host], s && s.locked.includes(o.host),
+      key === 'files' || !may ? null : key === 'diff' ? (shut ? null : diffInputs(o.host)) : w ? (shut ? w.brief()?.textContent : w.inputs(key)) : null];
+  });
+  return JSON.stringify([host, key, sideHidden, sideTabs().map(x => x.key), s && s.hosts.map(h => h.alias), shown, procTree, procSort, interval]);
 }
 
 /// Watch for the end of what holds the column's drawing back.
@@ -2039,59 +2398,83 @@ function watchSideHold() {
   document.addEventListener('selectionchange', flush);
 }
 
+/// The panel's head: its name, what is of all its parts (how often a
+/// host is read, a reading now), and the + for another host.
+function drawSideHead(key, title) {
+  const s = currentState();
+  const more = [LOCAL, ...(s ? s.hosts.map(h => h.alias) : [])].some(h => !shownIn(key).includes(h));
+  const again = t('Read it again now ({key})', { key: keyName('refresh') });
+  sideHead.replaceChildren(
+    el('span.label', { 'data-tauri-drag-region': true }, title),
+    key !== 'status' ? '' : el('select', { title: t('How often the readings are taken'), onchange: e => {
+      interval = Number(e.target.value);
+      try { localStorage.setItem('console-interval', String(interval)); } catch {}
+      for (const w of live()) w.start();
+    } }, INTERVALS.map(n => el('option', { value: n, selected: n === interval }, t('every {n}s', { n })))),
+    el('button.rowbtn', { title: again, 'aria-label': again, onclick: () => runAction('refresh') }, icon('refresh')),
+    el('button.addhost', { title: t('Add a host'), disabled: !more, onclick: e => hostMenu(e.currentTarget, key, null) }, icon('plus'), t('Host')));
+}
+
 function drawSide(now = false) {
+  if (quick) return;
   if (!now && sideBusy()) { sideHeld = true; return; }
   sideHeld = false;
   const inputs = sideInputs();
   if (inputs === sideDrawn) return;
   sideDrawn = inputs;
   sideEl.classList.toggle('collapsed', sideHidden);
-  clear(tabsBox);
-  const all = sideTabs();
+  // The strip down the window's edge, a button per panel, as the left
+  // side bar has: the open panel's folds the side bar away, and the strip
+  // stays where it is.
   const key = openSide();
-  const current = all.find(x => x.key === key);
-  // The head: the host, then a button per panel. The open panel's button
-  // folds the side bar away, to its buttons down the window's edge.
-  const s = currentState();
-  const name = el('div.sidehost', { title: host === LOCAL ? t('This machine') : `${host}\n${statusSummary(s && s.statuses[host])}`, 'data-tauri-drag-region': true },
-    host === LOCAL ? icon('laptop') : el('span.dot', { class: hostColor(s && s.statuses[host], !!s && s.locked.includes(host)) }),
-    el('span.label', hostTitle()));
-  const buttons = el('div.sidetabs');
-  for (const x of all) {
-    const open = x === current && !sideHidden;
-    buttons.append(el('button.tab', { class: open ? 'active' : '', title: x.title, 'aria-label': x.title, 'data-key': x.key, onclick: () => {
-      if (open) { setSideHidden(true); return; }
-      side = x.key;
-      try { localStorage.setItem(sideKey(), side); } catch {}
-      if (sideHidden) setSideHidden(false); else renderSide();
-      if (x.key === 'ports') ports.refresh();
-    } }, icon(x.icon)));
-  }
-  tabsBox.append(name, buttons);
+  const all = sideTabs();
+  tabsBox.replaceChildren(...all.map(x => {
+    const open = x.key === key && !sideHidden;
+    return el('button.tab', { class: open ? 'active' : '', title: x.title, 'aria-label': x.title, 'data-key': x.key,
+      onclick: () => { if (open) setSideHidden(true); else showSideTab(x.key); } }, icon(x.icon));
+  }));
   if (sideHidden) return;
-  // The column is drawn again when a reading changed it: the same
-  // scroll position afterwards, not the top (an emptied column is
-  // scrolled to the top by itself).
-  const top = sideBody.scrollTop;
+  drawSideHead(key, all.find(x => x.key === key).title);
+  // A body scrolls by itself and is where it was after the drawing (a
+  // Files tree taken out of the page and put back would start at the
+  // top: `mountFiles`).
+  const parts = partsOf(key), several = parts.length > 1;
+  const tops = new Map([...sideBody.querySelectorAll('.partbody')].map(b => [b.dataset.host, b.scrollTop]));
+  for (const f of filesPanels.values()) if (f.el.isConnected) keepPanelScroll(f);
   clear(sideBody);
-  sideBody.classList.remove('fill');
-  if (current.key === 'status') renderStatus();
-  else if (current.key === 'diff') append(sideBody, diffPanel());
-  else {
-    if (current.head) sideBody.append(current.head());
-    const rows = current.rows();
-    if (!rows.length) sideBody.append(el('div.note', current.empty || ''));
-    else append(sideBody, rows);
+  partSizes.disconnect();
+  partsSeen = new Set();
+  let above = null;
+  for (const part of parts) {
+    const h = part.host, shut = several && part.shut;
+    const box = el('div.part', { class: shut ? 'shut' : '', 'data-host': h, style: shut ? '' : `flex-grow:${grow(part)}` });
+    if (above && !shut) box.append(partDivider(key, above, part));
+    box.append(partHead(key, part, parts.length));
+    sideBody.append(box);
+    if (shut) continue;
+    above = part;
+    const body = el('div.partbody', { tabindex: '-1', 'data-host': h });
+    box.append(body);
+    if (key === 'files' && mayRead(h)) { body.classList.add('fill'); mountFiles(h, body); continue; }
+    const into = el('div.partin');
+    body.append(into);
+    if (!mayRead(h)) into.append(el('div.offer', el('button', { onclick: () => { asked.add(h); syncWatches(); renderSide(true); } }, t('Connect'))));
+    else if (key === 'diff') append(into, diffPanel(h));
+    else watchOf(h).draw(key, into);
   }
-  if (top) sideBody.scrollTop = top;
+  // Where each was, once all of them have their heights.
+  fitParts();
+  for (const b of sideBody.querySelectorAll('.partbody:not(.fill)')) if (tops.get(b.dataset.host)) b.scrollTop = tops.get(b.dataset.host);
+  for (const f of filesPanels.values()) if (f.el.isConnected) putPanelScroll(f);
   applyKbdRow();
 }
 
 // MARK: the Diff panel
 
-// The git tree the tab with the keyboard is in, on its host: a shell's
-// directory (the shell integration says it), a preview's file's folder,
-// a diff tab's tree. Read while the panel is up, every few seconds and
+// The git tree the host's tab is in (`tabOn`: the one with the keyboard,
+// or the last used there): a shell's directory (the shell integration
+// says it), a preview's file's folder, a diff tab's tree. Read while the
+// panel is up, every few seconds and
 // when a command ends, through the host's master or session (git_status:
 // no lock taken). Changes lists what the next commit takes (Staged) and
 // what it does not (Changes), a file a row with its lines added and taken
@@ -2099,45 +2482,53 @@ function drawSide(now = false) {
 // next one clicked takes over (italics); a double click keeps it.
 const DIFF_EVERY = 4000;
 let diffView = (() => { try { return localStorage.getItem('console-diff-view') === 'history' ? 'history' : 'changes'; } catch { return 'changes'; } })();
-let diffState = null;   // {key, dir, status} or {key, dir, error}: the last reading
-let diffLog = null;     // {root, commits} or {root, error}
-let diffReading = null; // the key being read
-let diffDue = false;    // another reading asked for while one is under way
+// What the panel has read of a host, by host: {state: {key, dir, status}
+// or {key, dir, error}, the last reading; log: {root, commits} or {root,
+// error}; reading, the key being read; due, another reading asked for
+// while one is under way}.
+const diffs = new Map();
+function diffOf(h) {
+  let d = diffs.get(h);
+  if (!d) diffs.set(h, d = { state: null, log: null, reading: null, due: false });
+  return d;
+}
 
-/// The directory the Diff panel reads: the tab with the keyboard's, when
-/// it runs on the host shown.
-function tabDir() {
-  const x = activeTab();
-  if (!x || x.host !== host) return null;
+/// The directory of the tab of `h`.
+function tabDir(h) {
+  const x = tabOn(h);
+  if (!x) return null;
   if (x.term) return x.cwd || null;
   if (x.kind === 'preview') return x.name.replace(/\/[^/]*$/, '') || '/';
   if (x.kind === 'diff') return x.root;
   return null;
 }
-const diffKey = () => `${host}\n${tabDir() || ''}`;
+const diffKey = h => `${h}\n${tabDir(h) || ''}`;
 
-function diffInputs() {
-  const key = diffKey();
-  if (!diffState || diffState.key !== key) setTimeout(readDiff);
-  return [diffView, key, diffState, diffView === 'history' ? diffLog : null];
+function diffInputs(h) {
+  const key = diffKey(h), d = diffOf(h);
+  if (!d.state || d.state.key !== key) setTimeout(() => readDiff(h));
+  return [diffView, key, d.state, diffView === 'history' ? d.log : null];
 }
 
-/// The tree read again, and its history when that is shown: the panel
-/// drawn with what came, and the diff tabs on screen of that tree read
-/// again when anything changed.
-async function readDiff() {
-  if (!showing('diff')) return;
-  const key = diffKey(), dir = tabDir(), h = host;
-  if (diffReading === key) { diffDue = true; return; }
-  if (!dir) { diffState = { key, dir: null }; renderSide(); return; }
-  diffReading = key;
+/// The trees of every part on screen read again.
+function readDiffs() { if (showing('diff')) for (const h of hostsOf('diff')) readDiff(h); }
+
+/// The tree of `h` read again, and its history when that is shown: the
+/// panel drawn with what came, and the diff tabs on screen of that tree
+/// read again when anything changed.
+async function readDiff(h) {
+  if (!watched('diff', h) || !mayRead(h)) return;
+  const d = diffOf(h), key = diffKey(h), dir = tabDir(h);
+  if (d.reading === key) { d.due = true; return; }
+  if (!dir) { d.state = { key, dir: null }; renderSide(); return; }
+  d.reading = key;
   let next;
   try { next = { key, dir, status: await invoke('git_status', { host: h, dir }) }; } catch (e) { next = { key, dir, error: String(e) }; }
-  diffReading = null;
-  if (diffKey() === key) {
-    const changed = JSON.stringify(next) !== JSON.stringify(diffState);
-    diffState = next;
-    if (next.status && diffView === 'history' && (changed || !diffLog || diffLog.root !== next.status.root)) readLog(h, next.status.root);
+  if (d.reading === key) d.reading = null;
+  if (diffKey(h) === key) {
+    const changed = JSON.stringify(next) !== JSON.stringify(d.state);
+    d.state = next;
+    if (next.status && diffView === 'history' && (changed || !d.log || d.log.root !== next.status.root)) readLog(h, next.status.root);
     if (changed) {
       renderSide();
       if (next.status) for (const g of groups()) {
@@ -2146,21 +2537,20 @@ async function readDiff() {
       }
     }
   }
-  if (diffDue) { diffDue = false; readDiff(); }
+  if (d.due) { d.due = false; readDiff(h); }
 }
 
 async function readLog(h, root) {
   let next;
   try { next = { root, commits: await invoke('git_log', { host: h, root }) }; } catch (e) { next = { root, error: String(e) }; }
-  if (h !== host) return;
-  diffLog = next;
+  diffOf(h).log = next;
   renderSide();
 }
 
 function setDiffView(v) {
   diffView = v;
   try { localStorage.setItem('console-diff-view', v); } catch {}
-  if (v === 'history' && diffState && diffState.status) readLog(host, diffState.status.root);
+  if (v === 'history') for (const h of hostsOf('diff')) { const st = diffOf(h).state; if (st && st.status) readLog(h, st.status.root); }
   renderSide();
 }
 
@@ -2172,22 +2562,22 @@ function diffPath(path) {
 
 const DIFF_CODE = () => ({ M: t('Modified'), A: t('Added'), D: t('Deleted'), R: t('Renamed'), C: t('Copied'), T: t('Type changed'), U: t('Conflict'), '?': t('Untracked') });
 
-function changeRow(st, c, which) {
-  const spec = { host, root: st.root, path: c.path, which: c.code === '?' ? 'untracked' : which, title: c.path.split('/').pop() };
+function changeRow(h, st, c, which) {
+  const spec = { host: h, root: st.root, path: c.path, which: c.code === '?' ? 'untracked' : which, title: c.path.split('/').pop() };
   const full = `${st.root.replace(/\/$/, '')}/${c.path}`;
   const counts = c.added === null || c.added === undefined ? null : el('span.dcount', el('span.add', `+${c.added}`), ' ', el('span.del', `−${c.deleted}`));
   return el('div.drow', { title: `${DIFF_CODE()[c.code] || c.code}: ${c.orig ? `${c.orig} → ` : ''}${c.path}`,
     onclick: () => openDiff(spec, false), ondblclick: () => openDiff(spec, true),
     oncontextmenu: e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
       { title: t('Open the diff'), icon: 'gitcompare', run: () => openDiff(spec, true) },
-      c.code === 'D' ? null : { title: t('Open the file'), icon: 'doc', run: () => openPreviewIn(task.focused, { path: full, name: spec.title, size: null }, true, true, host) },
-      c.code === 'D' ? null : { title: t('Open in Files'), icon: 'folder', run: () => revealInFiles(full) },
+      c.code === 'D' ? null : { title: t('Open the file'), icon: 'doc', run: () => openPreviewIn(task.focused, { path: full, name: spec.title, size: null }, true, true, h) },
+      c.code === 'D' ? null : { title: t('Open in Files'), icon: 'folder', run: () => revealInFiles(full, h) },
       { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(full).catch(() => {}) }]); } },
     el('span.dcode', { class: `c${c.code === '?' ? 'q' : c.code}` }, c.code), diffPath(c.path), counts);
 }
 
-function commitRow(st, c) {
-  const spec = { host, root: st.root, commit: c.hash, title: `${c.short} ${c.subject}` };
+function commitRow(h, st, c) {
+  const spec = { host: h, root: st.root, commit: c.hash, title: `${c.short} ${c.subject}` };
   return el('div.drow.commit', { title: `${c.short} ${c.subject}\n${c.author}`, onclick: () => openDiff(spec, false), ondblclick: () => openDiff(spec, true),
     oncontextmenu: e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
       { title: t('Open the diff'), icon: 'gitcompare', run: () => openDiff(spec, true) },
@@ -2197,9 +2587,10 @@ function commitRow(st, c) {
       el('div.where', `${c.short} · ${c.author} · ${t('{time} ago', { time: ageOf(c.time * 1000, Date.now()) })}`)));
 }
 
-function diffPanel() {
+function diffPanel(h) {
   const out = [];
-  if (!diffState || diffState.key !== diffKey()) return [el('div.dpanel', el('div.note', t('Reading…')))];
+  const { state: diffState, log: diffLog } = diffOf(h);
+  if (!diffState || diffState.key !== diffKey(h)) return [el('div.dpanel', el('div.note', t('Reading…')))];
   if (!diffState.dir) return [el('div.dpanel', el('div.note', t('No directory')))];
   if (diffState.error) return [el('div.dpanel', el('div.dhead', icon('folder'), el('span.dpath.mono', { title: diffState.dir }, diffState.dir)), el('div.note', t(diffState.error)))];
   const st = diffState.status;
@@ -2210,8 +2601,7 @@ function diffPanel() {
     st.ahead ? el('span.dab', { title: t('{n} commits ahead of {upstream}', { n: st.ahead, upstream: st.upstream }) }, `↑${st.ahead}`) : null,
     st.behind ? el('span.dab', { title: t('{n} commits behind {upstream}', { n: st.behind, upstream: st.upstream }) }, `↓${st.behind}`) : null,
     el('span.spacer'),
-    el('span.dpath.mono', { title: st.root }, st.root.split('/').filter(Boolean).pop() || '/'),
-    el('button.rowbtn', { title: t('Read again'), 'aria-label': t('Read again'), onclick: () => { readDiff(); if (diffView === 'history') readLog(host, st.root); } }, icon('refresh'))));
+    el('span.dpath.mono', { title: st.root }, st.root.split('/').filter(Boolean).pop() || '/')));
   out.push(el('div.seg',
     el('button', { class: diffView === 'changes' ? 'on' : '', onclick: () => setDiffView('changes') }, t('Changes'), n ? el('span.n', String(n)) : null),
     el('button', { class: diffView === 'history' ? 'on' : '', onclick: () => setDiffView('history') }, t('History'))));
@@ -2219,18 +2609,18 @@ function diffPanel() {
     if (!n) out.push(el('div.note', t('No changes')));
     if (st.staged.length) {
       out.push(el('div.sect', t('Staged'), el('span.n', String(st.staged.length))));
-      for (const c of st.staged) out.push(changeRow(st, c, 'staged'));
+      for (const c of st.staged) out.push(changeRow(h, st, c, 'staged'));
     }
     if (st.changes.length) {
       out.push(el('div.sect', t('Changes'), el('span.n', String(st.changes.length))));
-      for (const c of st.changes) out.push(changeRow(st, c, 'unstaged'));
+      for (const c of st.changes) out.push(changeRow(h, st, c, 'unstaged'));
     }
     if (st.cut) out.push(el('div.note', t('Cut short')));
   } else {
     if (!diffLog || diffLog.root !== st.root) out.push(el('div.note', t('Reading…')));
     else if (diffLog.error) out.push(el('div.note', t(diffLog.error)));
     else if (!diffLog.commits.length) out.push(el('div.note', t('No commit yet')));
-    else for (const c of diffLog.commits) out.push(commitRow(st, c));
+    else for (const c of diffLog.commits) out.push(commitRow(h, st, c));
   }
   return [el('div.dpanel', ...out)];
 }
@@ -2312,8 +2702,8 @@ function renderLeft() {
 
 /// What the open card would be drawn from.
 function cardInputs(h) {
-  const { snap: s, cpu, error: bad } = cardReading(h), f = filesTabs.get(h);
-  return [s && [s.os, s.uptime === null ? null : fmtDuration(s.uptime), s.cpus, s.memory, s.gpus, s.disks, s.network], cpu === null ? null : Math.round(cpu), bad, dirsShown(h), openDirs.get(h), homeOf(h), f && [f.root, f.home]];
+  const { snap: s, cpu, error: bad } = cardReading(h);
+  return [s && [s.os, s.uptime === null ? null : fmtDuration(s.uptime), s.cpus, s.memory, s.gpus, s.disks, s.network], cpu === null ? null : Math.round(cpu), bad, openedDirs(h), homeOf(h)];
 }
 
 /// What the left side bar would be drawn from: nothing is drawn while
@@ -2322,7 +2712,7 @@ function leftInputs() {
   const s = currentState();
   const shown = !leftOn() ? null : leftTab === 'activity'
     ? [taskItems(Date.now()), activityAll.filter(i => i.window !== MY_WINDOW), detachedList(), Math.floor(Date.now() / 5000)]
-    : [s && s.hosts, s && s.statuses, s && s.locked, s && s.enabled, s && s.platform, error,
+    : [s && s.hosts, s && s.statuses, s && s.locked, s && s.enabled, s && s.platform, s && s.reloading, s && s.paths.sshConfig, cur().error,
        cardOpen, cardOpen && cardInputs(cardOpen)];
   return JSON.stringify([leftTab, leftHidden, host, shown, waitingCount(), hostTroubleMark(), leftKbd]);
 }
@@ -2350,7 +2740,7 @@ function drawLeft() {
   if (!leftOn()) return;
   if (leftTab === 'activity') {
     const was = !!(tgt && tgt.list.parentElement === leftBody);
-    if (was) { keepFilesScroll(); tgt.top = leftBody.scrollTop; }
+    if (was) tgt.top = leftBody.scrollTop;
     const top = was ? 0 : leftBody.scrollTop;
     clear(leftBody);
     leftBody.append(el('div.lhead', el('span', t('Tasks')), el('button.rowbtn', { title: `${t('New task')} (${keyName('new-task')})`, 'aria-label': t('New task'), onclick: () => runAction('new-task') }, icon('plus'))));
@@ -2400,8 +2790,7 @@ function leaveLeft(focus = true) {
 
 function leftKeys(e) {
   if (!leftKbd) return;
-  // The file tree has its own keys.
-  if (e.target.closest && e.target.closest('.filesbox, input') && e.key !== 'Escape') return;
+  if (e.target.closest && e.target.closest('input') && e.key !== 'Escape') return;
   if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); leftBack = null; showLeftTab(leftTab === 'activity' ? 'targets' : 'activity'); leftDrawn = null; drawLeft(); return; }
   if (e.key === 'Escape') { e.preventDefault(); leaveLeft(); return; }
   const rows = leftRows();
@@ -2431,32 +2820,13 @@ function watchLeft() {
 /// for the shell to expand.
 function shellPath(p) { return p === '~' ? '~' : p.startsWith('~/') ? '~/' + shellWord(p.slice(2)) : shellWord(p); }
 
-/// The dialog a new tmux or screen session is made with: its name (or
-/// none, and the tool numbers it), the directory it starts in (its home
-/// when empty; the folder button picks one from a tree of the host's
-/// folders, or this machine's own dialog for Local) and a command to
-/// run in it instead of the shell, which the session ends with.
-async function newSession(kind) {
-  const h = host;
-  const r = await dialog({ title: t('New {kind} session', { kind }), action: t('Open'), fields: [
-    { name: 'name', label: t('Name'), placeholder: t('Optional') },
-    { name: 'dir', label: t('Directory'), placeholder: t('Home'), button: { icon: 'folder', title: t('Choose a folder on {host}', { host: hostName(h) }), run: (anchor, field) => pickDirectory(anchor, field, h) } },
-    { name: 'cmd', label: t('Command'), placeholder: t('Shell') }] });
-  if (!r.ok) return;
-  const { name, dir, cmd } = r.values;
-  // tmux takes the directory and the command as options of its own;
-  // screen starts where the shell is and runs the command in place of
-  // it, so the directory is a `cd` before it and the command goes
-  // through `sh -c`, one word to screen.
-  const make = (flags, tool) => tool === 'tmux'
-    ? ['tmux new-session', flags, dir ? `-c ${shellPath(dir)}` : '', cmd ? shellWord(cmd) : ''].filter(Boolean).join(' ')
-    : [dir ? `cd ${shellPath(dir)} &&` : '', 'screen', flags, cmd ? `sh -c ${shellWord(cmd)}` : ''].filter(Boolean).join(' ');
-  const command = make(name ? `-${kind === 'tmux' ? 's' : 'S'} ${shellWord(name)}` : '', kind);
-  // Brought back, the session is attached, or made again when it is gone;
-  // one that named itself cannot be found again.
-  const again = !name ? null : make(kind === 'tmux' ? `-A -s ${shellWord(name)}` : `-R ${shellWord(name)}`, kind);
-  openTab(kind, name || t('new session'), command, false, { restore: !!name, again, host: h });
-  setTimeout(poll, 1500);
+/// The home directory of `h`, asked for when no pane that has found it
+/// shows the host. No pane is opened for it.
+async function homeFor(h) {
+  const source = sourceOf(h);
+  const s = await invoke('files_state', { host: h });
+  const shown = Object.values(s.panes).find(p => p.source.kind === source.kind && p.source.host === source.host && p.root && p.home);
+  return shown ? shown.home : invoke('files_home', { source });
 }
 
 /// The folder button of the session dialog: on this machine, its own
@@ -2471,48 +2841,12 @@ async function pickDirectory(anchor, field, h) {
     return;
   }
   // The host's folders, whatever its panes show now: the listings go to
-  // the host itself, and its home is asked for when no pane that has
-  // found it shows the host. No pane is opened for it.
-  const source = { kind: 'host', host: h };
+  // the host itself.
+  const source = sourceOf(h);
   let home;
-  try {
-    const s = await invoke('files_state', { host: h });
-    const shown = Object.values(s.panes).find(p => p.source.kind === 'host' && p.source.host === h && p.root && p.home);
-    home = shown ? shown.home : await invoke('files_home', { source });
-  } catch (e) { toast(String(e), true); return; }
+  try { home = await homeFor(h); } catch (e) { toast(String(e), true); return; }
   folderPicker(anchor, { where: hostName(h), root: field.value.trim() || home, home, above: true,
     list: path => invoke('files_subdirectories', { host: h, pane: TAB, path, source }), pick: path => { field.value = path; field.focus(); } });
-}
-
-/// The Sessions tab: a part per tool the host has, tmux then screen,
-/// each with its head (a + for a new session) and its sessions, or a
-/// word when there is none.
-function sessionRows() {
-  if (!snap) return [];
-  const out = [];
-  if (snap.tmux !== null) {
-    out.push(head('tmux', t('A new tmux session (it survives this window)'), [{ run: () => newSession('tmux') }]));
-    if (snap.tmux.length) out.push(...snap.tmux.map(tmuxRow)); else out.push(el('div.note', t('No tmux session is running.')));
-  }
-  if (snap.screen !== null) {
-    out.push(head('screen', t('A new screen session (it survives this window)'), [{ run: () => newSession('screen') }]));
-    if (snap.screen.length) out.push(...snap.screen.map(screenRow)); else out.push(el('div.note', t('No screen session is running.')));
-  }
-  return out;
-}
-
-/// The head of the Jobs tab: a + for an interactive job.
-function jobsHead() {
-  const items = [];
-  if (snap && snap.slurm !== null) items.push({ title: t('Interactive Slurm job (srun --pty bash)'), run: () => openTab('slurm', t('interactive'), 'srun --pty bash -l', false, { restore: false }) });
-  if (snap && snap.pbs !== null) items.push({ title: t('Interactive PBS job (qsub -I)'), run: () => openTab('pbs', t('interactive'), 'qsub -I', false, { restore: false }) });
-  return head(t('Jobs'), t('An interactive job, in a tab'), items);
-}
-
-/// A column tab's head: its name and, with anything to start, a +.
-function head(title, tip, items) {
-  return el('div.sect.tabhead', title, el('div.spacer'),
-    items.length ? act(tip, 'plus', anchor => items.length === 1 ? items[0].run() : menu(anchor, items)) : null);
 }
 
 // MARK: the terminal tabs
@@ -3188,12 +3522,28 @@ function clearDropMarks() {
   for (const r of leftBody.querySelectorAll('.ktask.droptarget')) r.classList.remove('droptarget');
 }
 
-/// A tab dropped on a task of the Tasks panel goes into that task.
+/// A tab dropped on a task of the Tasks panel goes into that task, the
+/// group with the keyboard there.
 function markTask(row) { clearDropMarks(); row.classList.add('droptarget'); }
-function dropOnTask(x, row) {
+function dropOnTask(x, row, node) {
   clearDropMarks();
   const k = tasks.find(o => String(o.id) === row.dataset.task);
-  if (k && k !== x.group.task) moveTab(x, k.focused);
+  if (!k) return;
+  // On a tab's row of the task: into that tab's group, right after it.
+  const onto = node && node.closest && node.closest('[data-tab]');
+  const y = onto && terms.find(o => String(o.uid) === onto.dataset.tab);
+  if (y && y !== x && y.group.task === k) { moveTab(x, y.group, y.group.tabs.filter(o => o !== x).indexOf(y) + 1); return; }
+  if (k !== x.group.task) moveTab(x, k.focused);
+}
+
+/// A tab's row of the Tasks panel is dragged as its tab is: onto another
+/// task, or onto a tab's row there.
+function dragsTab(row, x) {
+  row.draggable = true;
+  row.dataset.tab = String(x.uid);
+  row.ondragstart = e => { clearTimeout(dragForgets); dragged = x; e.dataTransfer.setData(TABDRAG, String(x.uid)); e.dataTransfer.effectAllowed = 'move'; };
+  row.ondragend = () => { clearDropMarks(); clearTimeout(dragForgets); dragForgets = setTimeout(() => { dragged = null; }, 1000); };
+  return row;
 }
 
 /// Where a drop at (px, py) in `g` would go: {at} among the row's tabs,
@@ -3257,7 +3607,7 @@ function nativeTabDrops() {
     const { x: px, y: py } = dropPoint(p.position);
     const node = document.elementFromPoint(px, py);
     const row = node && node.closest('.ktask');
-    if (row) { if (p.type === 'over') markTask(row); else { const x = takeDragged(); if (x) dropOnTask(x, row); } return; }
+    if (row) { if (p.type === 'over') markTask(row); else { const x = takeDragged(); if (x) dropOnTask(x, row, node); } return; }
     const g = node && groups().find(h => h.el.contains(node));
     if (!g) { clearDropMarks(); return; }
     if (p.type === 'over') markDrop(g, node, px, py);
@@ -3340,24 +3690,24 @@ function openPreviewIn(g, r, keep, sel, h = host, asleep = false) {
 /// detaches, the session lives on); `keep` (a double click) gives it a
 /// tab of its own, or keeps the one it is in. A session already in a
 /// tab is brought up wherever it is.
-function openSession(kind, id, command, keep) {
-  let x = tabOf(kind, id);
+function openSession(kind, id, command, keep, h = host) {
+  let x = tabOf(kind, id, h);
   if (!x && !keep) x = task.focused.tabs.find(y => y.temporary && y.term);
-  if (x && (x.kind !== kind || x.name !== id || x.host !== host)) {
+  if (x && (x.kind !== kind || x.name !== id || x.host !== h)) {
     // The temporary tab, attached to another session (on any host): hang
     // up on that one and attach this one in the same tab. Its id is
     // dropped first, so the old ssh's last bytes and its exit are nobody's.
     if (!x.ended && x.id !== null) invoke('term_close', { id: x.id }).catch(() => {});
     x.id = null;
-    x.host = host;
+    x.host = h;
     x.kind = kind;
     x.name = id;
     x.command = command;
     x.again = null;
     x.restore = true;
     connect(x);
-    setTimeout(poll, 500);
-  } else if (!x) x = openTab(kind, id, command, !keep);
+    setTimeout(() => watchOf(h).poll(), 500);
+  } else if (!x) x = openTab(kind, id, command, !keep, { host: h });
   if (keep) x.temporary = false;
   select(x);
 }
@@ -3779,9 +4129,8 @@ function openPathLink(e, x, p) {
   revealOnHost(x.host, path, p.endsWith('/'));
 }
 
-/// `path` on `h` in the Targets panel, which shows the host selected; on
-/// another host (this machine, for a path of ssh's own), in the Files
-/// window of `h`.
+/// `path` on `h` in the Files panel, whose part for `h` is added when it
+/// has none (this machine's, for a path of ssh's own).
 async function revealOnHost(h, path, isDir) {
   // Not on the host: ssh's own words name this machine's files (its
   // ControlSocket, its config), so the path is looked for here next.
@@ -3790,16 +4139,15 @@ async function revealOnHost(h, path, isDir) {
     if (h !== LOCAL && await there(LOCAL)) { toast(t('Not on {host}: {path} is on this machine', { host: hostName(h), path })); h = LOCAL; }
     else { toast(t('{path} is not on {host}', { path, host: hostName(h) }), true); return; }
   }
-  if (h !== host) { filesWindow(h, isDir ? path.replace(/\/+$/, '') || '/' : path.replace(/\/[^/]*$/, '') || '/'); return; }
-  if (isDir) { showInFiles(path.replace(/\/+$/, '') || '/'); return; }
-  revealInFiles(path);
+  if (isDir) { showInFiles(path.replace(/\/+$/, '') || '/', h); return; }
+  revealInFiles(path, h);
 }
 
-/// The file's directory open in the Targets panel, the file selected.
-async function revealInFiles(path) {
+/// The file's directory open in the Files panel, the file selected.
+async function revealInFiles(path, h = host) {
   const dir = path.replace(/\/[^/]*$/, '') || '/';
   try {
-    if (await showInFiles(dir)) await invoke('files_select', { host, pane: TAB, paths: [path] });
+    if (await showInFiles(dir, h)) await invoke('files_select', { host: h, pane: TAB, paths: [path] });
   } catch (e) { toast(String(e), true); }
 }
 
@@ -4155,7 +4503,7 @@ function commandDone(x, m, told = false) {
   const up = onTop(x);
   const watched = up && document.hasFocus() && !document.hidden;
   // A command may have changed the tree the Diff panel shows.
-  if (x.host === host && showing('diff')) setTimeout(readDiff, 300);
+  if (watched('diff', x.host)) setTimeout(() => readDiff(x.host), 300);
   // For the Activity list: a failure, or the end of a command that took
   // a while, in a tab nobody was looking at.
   if (!seen(x) && (failed || secs >= longCommand())) { x.finished = { ok: !failed, exit: m.exit, cmd: m.cmd, at: Date.now() }; activitySoon(); }
@@ -4606,12 +4954,13 @@ function taskTab(i) {
   const x = i.window === MY_WINDOW ? terms.find(y => y.uid === i.tab) : null;
   const progress = i.state === 'working' && i.progress !== null && i.progress !== undefined;
   const age = i.state === 'idle' || !i.since ? null : ageOf(i.since, Date.now());
-  return el('div.arow', { class: i.state + (i.shown ? ' at' : ''), title: i.title, onclick: () => activityGo(i), oncontextmenu: e => x && !x.term ? tabMenu(e, x) : activityMenu(e, i) },
+  const row = el('div.arow', { class: i.state + (i.shown ? ' at' : ''), title: i.title, onclick: () => activityGo(i), oncontextmenu: e => x && !x.term ? tabMenu(e, x) : activityMenu(e, i) },
     icon(i.state === 'idle' ? i.icon || 'terminal' : ACTIVITY_ICON[i.state]),
     el('div.what', el('div.title', i.title), i.message ? el('div.msg', i.message) : null,
       progress ? el('div.bar', el('div', { style: `width:${i.progress}%` })) : null),
     i.watched ? icon('bell', 'watched') : null,
     age ? el('span.age', progress ? `${i.progress}% · ${age}` : age) : null);
+  return x ? dragsTab(row, x) : row;
 }
 
 /// The Tasks panel, the left side bar's first: the window's tasks, the
@@ -4632,12 +4981,15 @@ function tasksPanel() {
       { title: t('Close'), icon: 'close', run: () => closeTask(real) }]); };
     const card = el('div.ktask', { class: k.current ? 'current' : '', dataset: { task: String(k.id) },
       ondragover: e => { if (!dragged) return; e.preventDefault(); markTask(card); }, ondragleave: () => card.classList.remove('droptarget'),
-      ondrop: e => { if (!dragged) return; e.preventDefault(); const x = takeDragged(); if (x) dropOnTask(x, card); } },
+      ondrop: e => { if (!dragged) return; e.preventDefault(); const x = takeDragged(); if (x) dropOnTask(x, card, e.target); } },
       el('div.krow', { title: k.name, onclick: () => { leaveLeft(false); goTask(real); }, oncontextmenu: menuOf },
         only ? icon(only.state === 'idle' ? only.icon : ACTIVITY_ICON[only.state]) : null,
         el('span.name', k.name), waits ? el('span.dot') : null, k.where ? el('span.where', k.where) : null,
         el('button.rowbtn.shut', { title: t('Close'), 'aria-label': t('Close'), onclick: e => { e.stopPropagation(); closeTask(real); } }, icon('close'))),
       only ? null : k.items.map(taskTab));
+    // A task of one line is its tab's row too.
+    const one = only && terms.find(y => y.uid === only.tab);
+    if (one) dragsTab(card.firstChild, one);
     box.append(card);
   }
   const others = new Map();
@@ -4792,7 +5144,7 @@ function showSideTab(key) {
   side = key;
   try { localStorage.setItem(sideKey(), side); } catch {}
   if (sideHidden) setSideHidden(false); else renderSide();
-  if (key === 'ports') ports.refresh();
+  refreshPorts();
 }
 
 /// What the palette offers now, in the order it lists them untyped.
@@ -5120,6 +5472,8 @@ function duplicateInto(x, g) {
   if (!x || (x.term && !x.restore && !x.wheel)) return openTabIn(g, 'shell', '', null);
   if (x.term) return openTabIn(g, x.kind, x.kind === 'shell' && x.cwd ? x.cwd : x.name, x.again || x.command, false, { again: x.again, host: x.host });
   if (x.kind === 'diff') { const f = task.focused; task.focused = g; openDiff(x.spec, true); task.focused = f; return g.active; }
+  // A host has one Files panel: it moves into the new group, or stays
+  // with a shell of its host beside it when it is all its group has.
   return openPreviewIn(g, { path: x.name, name: x.title, size: x.size }, true, true, x.host);
 }
 
@@ -5303,7 +5657,7 @@ function termExit(x, code) {
   x.term.write(`\r\n\x1b[2m[${t('{name} is closed (exit status {code}). Return connects again.', { name: titleOf(x), code })}]\x1b[0m\r\n`);
   renderTerms();
   renderSide();
-  setTimeout(poll, 500);
+  pollSoon(x.host);
 }
 
 /// Bring the tab up, its group taking the keyboard; `focus` false leaves
@@ -5328,7 +5682,7 @@ function select(x, focus = true) {
   else if (x.fit) requestAnimationFrame(() => x.fit.fit());
   renderSide();
   // The process tree follows the active tab.
-  if (procTree && showing('status') && shows('processes')) poll();
+  if (procTree && showing('status')) for (const w of live()) if (w.shows('processes')) w.poll();
 }
 
 // MARK: back and forward
@@ -5440,7 +5794,7 @@ async function closeTab(x, force = false, leave = false) {
   else if (!g.tabs.length && tasks.length > 1) removeTask(g.task);
   else if (g.active && g.task === task && task.focused === g) select(g.active);
   else { showActive(g); renderTerms(); renderSide(); }
-  if (x.term) setTimeout(poll, 500);
+  if (x.term) pollSoon(x.host);
 }
 
 /// ⌘W: the tab with the keyboard goes; with no tab open, the window.
@@ -5576,7 +5930,7 @@ function renderTerms(save = true) {
   // Targets panel stays until then.
   const cur = activeTab();
   const was = followedTab;
-  if (cur) followedTab = `${cur.uid}\n${cur.host}`;
+  if (cur) { followedTab = `${cur.uid}\n${cur.host}`; lastOn.set(cur.host, cur); }
   if (cur && followedTab !== was) follow(cur.host);
   for (const g of groups()) {
     clear(g.tabsEl);
@@ -5737,6 +6091,8 @@ function restoreTask(saved) {
       const h = tab.host || host;   // a layout saved before tabs had hosts: the window's
       let x;
       if (tab.kind === 'preview') x = openPreviewIn(g, { path: tab.path, name: tab.name, size: tab.size }, !tab.temporary, false, h, true);
+      // (A layout saved while a panel could be a tab: the side bar has it.)
+      else if (tab.kind === 'panel') return;
       else x = openTabIn(g, tab.kind, tab.name, tab.command, !!tab.temporary, { select: false, host: h, keep: KEEP_NAME.test(tab.keep || '') ? tab.keep : null, asleep: true });
       if (x.term && typeof tab.cwd === 'string') x.was = tab.cwd;
       if (x.bellBtn && !!tab.bell !== x.armed) armBell(x, !!tab.bell);
@@ -5800,7 +6156,14 @@ function runAction(a, e) {
     case 'snap-fill': snapWindow('full', 'full'); break;
     case 'screen-prev': if (!quick) invoke('window_screen', { step: -1 }).catch(err => toast(String(err), true)); break;
     case 'screen-next': if (!quick) invoke('window_screen', { step: 1 }).catch(err => toast(String(err), true)); break;
-    case 'refresh': if (error) restart(); else poll(); break;
+    case 'refresh':
+      syncWatches();
+      for (const w of live()) w.poll();
+      for (const h of new Set([host, ...shownIn(openSide())])) if (mayRead(h) && watchOf(h).error) watchOf(h).restart();
+      refreshPorts();
+      if (showing('files')) for (const h of hostsOf('files')) if (mayRead(h)) invoke('files_nav', { host: h, pane: TAB, action: 'reload' }).catch(err => toast(String(err), true));
+      if (showing('diff')) { readDiffs(); if (diffView === 'history') setDiffView('history'); }
+      break;
     case 'toggle-side': toggleSide(); break;
     case 'toggle-left': toggleLeft(); break;
     case 'side-focus': if (sideKbd) leaveSide(); else enterSide(); break;
@@ -5836,7 +6199,7 @@ async function init() {
   invoke('activity_list').then(items => { activityAll = items || []; drawActivity(); }).catch(() => {});
   // The panel's ages move on with it.
   setInterval(() => { reportActivity(); if (leftOn() && leftTab === 'activity') renderLeft(); }, 1000);
-  setInterval(() => { if (!document.hidden) readDiff(); }, DIFF_EVERY);
+  setInterval(() => { if (!document.hidden) readDiffs(); }, DIFF_EVERY);
   await listen('files-renamed', ({ source, from, to }) => previewsRenamed(source, from, to));
   // A theme file written or deleted (the settings window, an editor):
   // the colours read again, the terminals redrawn.
@@ -5856,10 +6219,10 @@ async function init() {
     const x = terms.find(y => y.id === id);
     if (x) termExit(x, code); else heldBack(id).exit = code;
   });
-  // No narrower than the Usage card's title (the interval and its
-  // buttons) on one line, the Files tab's buttons, and the processes'
-  // columns with their last one's head.
-  resizableWidth(sideEl, 'console-side-width', 280, 640, { collapse: setSideHidden, collapsed: () => sideHidden, edge: 'left' });
+  // No narrower than a panel's head (the interval and the buttons) on
+  // one line, the Files panel's buttons, and the processes' columns with
+  // their last one's head, beside the strip.
+  resizableWidth(sideEl, 'console-side-width', 300, 640, { collapse: setSideHidden, collapsed: () => sideHidden, edge: 'left' });
   resizableWidth(leftCol, 'console-left-width', 180, 420, { collapse: setLeftHidden, collapsed: () => leftHidden });
   leftBody.tabIndex = -1;
   leftEl.classList.toggle('collapsed', leftHidden);
@@ -5877,7 +6240,7 @@ async function init() {
     if (!a || runAction(a, e) === false) return;
     e.preventDefault();
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (!error) start(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) for (const w of watches.values()) w.stop(); else syncWatches(); });
   // The window coming back to front: the terminal with the keyboard has
   // it again, so a light left for it goes out.
   window.addEventListener('focus', () => { for (const g of groups()) if (g !== task.focused) lookedAt(g.active); bellSeen(task.focused && task.focused.active); if (task.focused && task.focused.active && inSight(task.focused.active)) wake(task.focused.active); });
@@ -5895,7 +6258,7 @@ async function init() {
   sideEl.addEventListener('mousedown', () => { if (sideKbd) { sideKbd = false; sideEl.classList.remove('kbd'); for (const r of sideBody.querySelectorAll('.kbd')) r.classList.remove('kbd'); sidePeek = false; } });
   watchState(applyTerminalSettings);
   watchState(watchStored);
-  watchState(watchMaster);
+  watchState(st => { for (const w of watches.values()) w.watchMaster(st); });
   watchState(watchHosts);
   // Closing the window with a command running in a tab asks first, the
   // way closing the tab does (Settings).
@@ -5926,16 +6289,20 @@ async function init() {
     window.addEventListener('storage', e => { if (e.key === LAST_THEME) followLastTheme(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) followLastTheme(); });
   }
+  settle();
   renderLayout();
   renderSide();
   renderLeft();
   pageReady();
-  if (!quick) start();
+  syncWatches();
   // Whatever a page before this one left in the window goes first, and
   // before a tab of this page opens: a reset after that would take it.
   await invoke('term_reset').catch(() => {});
-  // As the window was closed, or a shell.
-  if (!restoreLayout()) { restoring = false; openTab('shell', '', null); }
+  // As the window was closed, what it was opened for in front; or a shell.
+  const restored = restoreLayout();
+  restoring = false;
+  await listen('open-dir', openDirs);
+  if (!await openDirs() && !restored) openTab('shell', '', null);
 }
 
 init();
