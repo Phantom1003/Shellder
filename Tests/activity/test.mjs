@@ -1,7 +1,7 @@
 // ui/activity.js on facts made here: see Tests/activity.sh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { statusOf, quieted, grouped, busy, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER, LONG_MS, QUIET_MS } from '../../ui/activity.js';
+import { statusOf, quieted, grouped, busy, parseReport, applyReport, dropLive, dropSeen, commandSaid, afterPrompt, REPORT_ANSWER, LONG_MS, QUIET_MS } from '../../ui/activity.js';
 
 const T = 1_700_000_000_000;   // now
 const none = { question: null, attention: null, records: new Map(), progress: null, running: null, full: false, lastOut: null, ended: null };
@@ -232,4 +232,28 @@ test('records: what was at work goes with the prompt, what ended stays to be see
   // Idle is at rest: nothing to list.
   applyReport(records, parseReport('state=idle'), T);
   assert.equal(statusOf(facts({ records }), T), null);
+});
+
+test('the command is what the shell says it is', () => {
+  const said = text => commandSaid([`cmdline_url=${encodeURIComponent(text)}`]);
+  assert.equal(said('mill -i Top.Sim.run --help'), 'mill -i Top.Sim.run --help');
+  assert.equal(said(`echo 'a;b' # 中文 100%`), `echo 'a;b' # 中文 100%`);
+  // On one line, and nothing in it that is no text.
+  assert.equal(said('for i in 1 2; do\n  echo $i\ndone'), 'for i in 1 2; do echo $i done');
+  assert.equal(said('ls \u001b[31m\u202ecod.exe'), 'ls [31mcod.exe');
+  // Cut in the middle of a character; a sign that is no escape.
+  assert.equal(commandSaid(['cmdline_url=echo%20%E4%B8']), 'echo');
+  assert.equal(commandSaid(['cmdline_url=100%']), '100%');
+  // Not said: read off the screen then.
+  assert.equal(commandSaid([]), null);
+  assert.equal(commandSaid(['cmdline_url=']), null);
+  assert.equal(commandSaid(['aid=7']), null);
+});
+
+test('the command in a line of the screen is all of it, not its last word', () => {
+  assert.equal(afterPrompt('❯ mill -i Top.Sim.run'), 'mill -i Top.Sim.run');
+  assert.equal(afterPrompt('~/work ❯ cd ../..'), 'cd ../..');
+  assert.equal(afterPrompt('t@box:~/work$ ls -la > out.txt'), 'ls -la > out.txt');
+  assert.equal(afterPrompt('100% ❯ make all'), 'make all');
+  assert.equal(afterPrompt('make all'), 'make all');
 });

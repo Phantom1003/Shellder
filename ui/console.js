@@ -36,7 +36,7 @@ import { createTrail } from './trail.js';
 import { createPorts } from './ports.js';
 import { createDiffView } from './diffview.js';
 import { ranked, used } from './palette.js';
-import { statusOf, quieted, grouped, busy, ageOf, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER } from './activity.js';
+import { statusOf, quieted, grouped, busy, ageOf, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER, commandSaid, afterPrompt } from './activity.js';
 
 let host = new URLSearchParams(location.search).get('host');   // the host of the tab with the keyboard: the right side bar's, new tabs'
 // The host the window opened on: its layout is kept under it, and a tab
@@ -3946,8 +3946,9 @@ function closeSearch(x) {
 /// after it, C as the command starts, D with its exit status as it ends;
 /// OSC 7 its directory. Every A is a marker on its line (`x.marks`,
 /// moved by xterm as the buffer scrolls, gone with the line), which ⌘↑
-/// and ⌘↓ jump between; the command is read off the screen between B
-/// and C, for the question before closing the tab and the word when it
+/// and ⌘↓ jump between; the command is what C says it is (ours, fish's
+/// and kitty's do), else read off the screen between B and C, for the
+/// Tasks panel, the question before closing the tab and the word when it
 /// is done. A prompt also ends what a program said of its progress.
 function shellMarks(x) {
   const term = x.term;
@@ -3969,8 +3970,9 @@ function shellMarks(x) {
         while (x.marks.length > 1000) dropMark(x.marks[0]);
         break;
       }
-      case 'B': { const m = current(); if (m && !m.b) { m.b = term.registerMarker(0); m.bCol = term.buffer.active.cursorX; } break; }
-      case 'C': { const m = current(); if (m) { m.cmd = commandText(x, m); if (m.b) { m.b.dispose(); m.b = null; } m.c = term.registerMarker(0); m.start = Date.now(); m.typedAt = null; x.running = m; activitySoon(); } break; }
+      // (A prompt drawn anew says it again, where it ends now.)
+      case 'B': { const m = current(); if (m && !m.c) { if (m.b) m.b.dispose(); m.b = term.registerMarker(0); m.bCol = term.buffer.active.cursorX; } break; }
+      case 'C': { const m = current(); if (m) { m.cmd = commandSaid(rest) || commandText(x, m); if (m.b) { m.b.dispose(); m.b = null; } m.c = term.registerMarker(0); m.start = Date.now(); m.typedAt = null; x.running = m; activitySoon(); } break; }
       case 'D': {
         const m = x.running;
         x.running = null;
@@ -4125,16 +4127,17 @@ function commandText(x, m) {
   const b = x.term.buffer.active;
   let last = b.baseY + b.cursorY;
   if (b.cursorX === 0) last--;
-  const first = m.b && !m.b.isDisposed ? m.b.line : m.marker.line;
+  const from = m.b && !m.b.isDisposed ? m.b : null;
+  const first = (from || m.marker).line;
   if (first < 0) return null;
   let text = '';
   for (let r = first; r <= Math.max(first, last); r++) {
     const line = b.getLine(r);
     if (!line) continue;
     const str = line.translateToString(true);
-    text += r === first && m.b ? str.slice(m.bCol) : str;
+    text += r === first && from ? str.slice(m.bCol) : str;
   }
-  if (!m.b) text = text.replace(/^.*[$%#>❯» ] ?(?=\S)/, '');
+  if (!from) text = afterPrompt(text);
   text = text.trim();
   return text || null;
 }

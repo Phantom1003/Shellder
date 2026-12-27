@@ -108,6 +108,34 @@ export function ageOf(since, now) {
 /// menu bar and the Dock show: every one but those at rest.
 export const busy = items => items.filter(i => i.state !== 'idle');
 
+// MARK: the command a tab runs, by its words
+
+/// The command in what follows `133;C`, which the shell integration says
+/// it with (`cmdline_url`, kitty's and fish's word for it, percent-encoded
+/// UTF-8): one line, no control characters, nothing that turns the text's
+/// direction around. Null when the shell did not say.
+export function commandSaid(params) {
+  const said = params.find(p => p.startsWith('cmdline_url='));
+  if (!said) return null;
+  const raw = [];
+  const text = said.slice('cmdline_url='.length);
+  for (let i = 0; i < text.length; i++) {
+    const hex = text[i] === '%' && /^[0-9A-Fa-f]{2}$/.test(text.slice(i + 1, i + 3));
+    if (hex) { raw.push(parseInt(text.slice(i + 1, i + 3), 16)); i += 2; } else raw.push(...new TextEncoder().encode(text[i]));
+  }
+  // A character cut in two at the end (the integration sends a thousand at
+  // most, a shell that counts bytes may end in the middle of one) goes.
+  return new TextDecoder().decode(Uint8Array.from(raw)).replace(/\ufffd+$/, '')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim() || null;
+}
+
+/// The command in a prompt's line as the screen has it, for a shell that
+/// marks neither its prompt's end nor the command: what comes after the
+/// first sign a prompt ends with that has a blank after it, and after any
+/// more of them right there (`100% ❯ `). A sign further on is the
+/// command's own.
+export const afterPrompt = line => line.replace(/^.*?[$%#>❯»]\s+(?:[$%#>❯»]\s+)*(?=\S)/, '');
+
 // MARK: OSC 7501, a program's own word on its state
 
 const STATES = ['idle', 'working', 'done', 'blocked', 'error', 'clear'];

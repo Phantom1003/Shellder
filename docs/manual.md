@@ -766,7 +766,9 @@ task, *Open here*, not a tmux or screen session, whose shell was started
 before) gets a few lines of ours in its startup, for bash, zsh and
 fish, which mark the prompt, the command and its end with its exit
 status (OSC 133, what iTerm2, VS Code and Ghostty speak too: a shell
-that already has one of theirs is understood as well) and report the
+that already has one of theirs is understood as well), say what the
+command is (`cmdline_url`, as kitty and fish do; read off the screen
+where the shell does not say) and report the
 shell's directory (OSC 7). The Console then names the tab after the
 directory (unless the shell sets a title itself), opens a new shell
 (⌘T, +) in the directory of the shell with the keyboard, scrolls to the

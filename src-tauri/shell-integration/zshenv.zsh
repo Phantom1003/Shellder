@@ -3,7 +3,8 @@
 # first, so that zsh goes on with the account's own files, reads the
 # account's .zshenv itself, and in an interactive shell hooks the prompt
 # once the account's .zshrc has run: the prompt, the command and its end
-# are marked (OSC 133) and the directory reported (OSC 7) to the Console.
+# are marked (OSC 133), the command by its words, and the directory
+# reported (OSC 7) to the Console.
 if [[ -n ${SHELLDER_ZDOTDIR-} ]]; then ZDOTDIR=$SHELLDER_ZDOTDIR; else unset ZDOTDIR; fi
 unset SHELLDER_ZDOTDIR
 [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && source "${ZDOTDIR:-$HOME}/.zshenv"
@@ -27,7 +28,12 @@ if [[ -o interactive && -z ${SHELLDER_SHELL_INTEGRATION_DONE-} ]]; then
     local st=$?
     printf '\033]133;D;%s\a\033]7;file://%s%s\a\033]133;A\a' "$st" "${HOST-}" "$(__shellder_urlencode "$PWD")"
   }
-  __shellder_preexec() { printf '\033]133;C\a'; }
+  # The command as typed goes with its start: a theme that draws its prompt
+  # anew (powerlevel10k) leaves none of the marks to read it off the screen by.
+  __shellder_preexec() {
+    local c=${1:-$3}
+    printf '\033]133;C;cmdline_url=%s\a' "$(__shellder_urlencode "${c[1,1000]}")"
+  }
   # Last of them, after a theme's own precmd has set the prompt.
   __shellder_mark() {
     [[ $PS1 == *$'%{\033]133;B\a%}'* ]] || PS1="${PS1}"$'%{\033]133;B\a%}'

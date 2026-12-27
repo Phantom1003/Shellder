@@ -1,7 +1,8 @@
 # Shellder's shell integration for bash, the rcfile of the interactive bash a
 # Console tab starts (`bash --rcfile`, see setup.sh). First what a login shell
 # would have read, then the hooks that mark the prompt, the command and its
-# end (OSC 133) and report the directory (OSC 7) to the Console.
+# end (OSC 133), the command by its words, and report the directory
+# (OSC 7) to the Console.
 # The files are of no further use (a shell on this machine keeps them):
 # gone first, since a profile may end in an `exec zsh` and never come back.
 [ -n "${SHELLDER_SI_KEEP-}" ] || rm -rf -- "${SHELLDER_SI_DIR:?}"
@@ -35,6 +36,17 @@ if [ -z "${SHELLDER_SHELL_INTEGRATION_DONE-}" ]; then
   __shellder_precmd() {
     local st=$?
     printf '\033]133;D;%s\a\033]7;file://%s%s\a\033]133;A\a' "$st" "${HOSTNAME-}" "$(__shellder_urlencode "$PWD")"
+    __shellder_last=$(HISTTIMEFORMAT='' history 1)
+  }
+  # The command as typed, for its start: the history's last entry, when
+  # that is a new one. A command the history does not take (a blank before
+  # it, the same one again, no history) is left to be read off the screen.
+  __shellder_cmdline() {
+    local c
+    c=$(HISTTIMEFORMAT='' history 1)
+    [ -n "$c" ] && [ "$c" != "${__shellder_last-}" ] || return 0
+    c=${c#*[0-9][ \*] }
+    printf ';cmdline_url=%s' "$(__shellder_urlencode "${c:0:1000}")"
   }
   # Last of PROMPT_COMMAND, after anything that sets PS1 anew: the prompt's
   # end, where the command starts.
@@ -53,6 +65,6 @@ if [ -z "${SHELLDER_SHELL_INTEGRATION_DONE-}" ]; then
   # command is read, before it runs (bash 4.4 and later; an older bash
   # gets no C, so no end and no exit status either).
   if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 4 ]; }; then
-    PS0='\033]133;C\a'"${PS0-}"
+    PS0='\033]133;C$(__shellder_cmdline)\a'"${PS0-}"
   fi
 fi

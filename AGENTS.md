@@ -204,7 +204,13 @@ at the next start every one is under *Detached*.
   starts the shell, embedded with `include_str!`; a host gets them
   base64 in a one-line `sh -c` ssh command, this machine from the state
   directory; `term::Launch` says whether a terminal runs a command or a
-  shell, in which directory, with or without them).
+  shell, in which directory, with or without them; the command's start
+  carries its words, `133;C;cmdline_url=`, percent-encoded, kitty's and
+  fish's way, since the screen does not tell them under powerlevel10k,
+  which sets the prompt after every hook, our B mark lost, and with its
+  transient prompt draws the line anew as the command starts: every
+  command was once listed by its last word; bash takes them from the
+  history's last entry and says nothing when that is not a new one).
 * `src-tauri/src/app/`: `model` (the state every window draws from, and the
   `PromptHandler` that answers ssh; `TerminalView` spells out the
   terminals' settings with their defaults), `files` (the Files model, one

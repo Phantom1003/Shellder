@@ -94,6 +94,8 @@ mod tests {
         assert!(s.contains("__shellder_precmd() {"), "bash");
         assert!(s.contains("precmd_functions+=(__shellder_init)"), "zsh");
         assert!(s.contains("--on-event fish_prompt"), "fish");
+        // Each says the command by its words as it starts.
+        assert_eq!(s.matches("cmdline_url=%s").count(), 3);
         assert!(!s.contains("@BASH@") && !s.contains("@ZSH@") && !s.contains("@FISH@"));
         // The heredoc's marker must not occur in what it quotes.
         assert_eq!(s.matches("SHELLDER_EOF").count(), 6);

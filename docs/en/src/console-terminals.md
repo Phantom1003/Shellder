@@ -230,6 +230,7 @@ A shell started from the Console (a new tab, a new task, *Open here*) gets a few
 ### What it marks
 
 - The prompt, the command and its end with its exit status (OSC 133). This is what iTerm2, VS Code and Ghostty speak too, so a shell that already has one of their integrations is understood as well.
+- The command's words, its first thousand characters, for the Tasks panel, the notifications and the question before a tab is closed. Where a shell does not say them, they are read off the screen.
 - The shell's directory (OSC 7).
 
 ### What the Console does with it

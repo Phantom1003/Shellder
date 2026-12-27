@@ -1,7 +1,7 @@
 # Shellder's shell integration for fish, a vendor_conf.d file on an
 # XDG_DATA_DIRS entry of its own that a Console tab starts fish with (see
-# setup.sh): the prompt, the command and its end are marked (OSC 133) and
-# the directory reported (OSC 7) to the Console.
+# setup.sh): the prompt, the command and its end are marked (OSC 133), the
+# command by its words, and the directory reported (OSC 7) to the Console.
 if status is-interactive; and not set -q SHELLDER_SHELL_INTEGRATION_DONE
     set -g SHELLDER_SHELL_INTEGRATION_DONE 1
     function __shellder_precmd --on-event fish_prompt
@@ -9,7 +9,7 @@ if status is-interactive; and not set -q SHELLDER_SHELL_INTEGRATION_DONE
         printf '\e]133;D;%s\a\e]7;file://%s%s\a\e]133;A\a' $st (hostname 2>/dev/null) (string escape --style=url -- $PWD | string replace -a '%2F' '/')
     end
     function __shellder_preexec --on-event fish_preexec
-        printf '\e]133;C\a'
+        printf '\e]133;C;cmdline_url=%s\a' (string sub -l 1000 -- "$argv[1]" | string collect | string escape --style=url)
     end
     # The prompt's end: the prompt function, wrapped at the first prompt,
     # when config.fish has set it.
