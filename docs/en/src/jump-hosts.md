@@ -28,3 +28,5 @@ Chains, a `ProxyJump` through a host that itself has one, work the same way.
 A hop that is not a `Host` entry, or one without a `ControlPath`, is left to ssh. Its questions are still answered by Shellder: the hop asks on the same terminal, before the host behind it, see [The prompt window](prompt-window.md#how-questions-are-answered).
 
 Hosts whose jump hosts go round in a loop fail with that error.
+
+A host that only another machine's ssh config names can be reached through that machine without an entry here, see [Hosts behind the task's machine](console-tabs.md#hosts-behind-the-tasks-machine).

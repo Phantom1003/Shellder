@@ -32,10 +32,10 @@ if [ -z "${SHELLDER_SHELL_INTEGRATION_DONE-}" ]; then
   }
   # Before the prompt, first of PROMPT_COMMAND so that $? is the command's:
   # the end of the command before (a D the Console drops when no command
-  # ran), the directory, the prompt's start.
+  # ran), the prompt's start.
   __shellder_precmd() {
     local st=$?
-    printf '\033]133;D;%s\a\033]7;file://%s%s\a\033]133;A\a' "$st" "${HOSTNAME-}" "$(__shellder_urlencode "$PWD")"
+    printf '\033]133;D;%s\a\033]133;A\a' "$st"
     __shellder_last=$(HISTTIMEFORMAT='' history 1)
   }
   # The command as typed, for its start: the history's last entry, when
@@ -48,10 +48,19 @@ if [ -z "${SHELLDER_SHELL_INTEGRATION_DONE-}" ]; then
     c=${c#*[0-9][ \*] }
     printf ';cmdline_url=%s' "$(__shellder_urlencode "${c:0:1000}")"
   }
+  __shellder_runs() {
+    printf '\033]7;file://%s%s#shellder=run\a' "${HOSTNAME-}" "$(__shellder_urlencode "$PWD")"
+  }
   # Last of PROMPT_COMMAND, after anything that sets PS1 anew: the prompt's
-  # end, where the command starts.
+  # end, where the command starts; and the directory, after a hook that
+  # reports it too, with what is on: a tmux keeps the last one said for
+  # whoever asks when no terminal is there to have heard it. Not where the
+  # command's start could not be said (below).
   __shellder_mark() {
     case $PS1 in *'\[\033]133;B\a\]'*) ;; *) PS1="$PS1"'\[\033]133;B\a\]' ;; esac
+    local at=''
+    [ -z "${__shellder_starts-}" ] || { at='#shellder=idle'; [ -z "$(jobs -pr; jobs -ps)" ] || at='#shellder=jobs'; }
+    printf '\033]7;file://%s%s%s\a' "${HOSTNAME-}" "$(__shellder_urlencode "$PWD")" "$at"
   }
   if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
     PROMPT_COMMAND=(__shellder_precmd "${PROMPT_COMMAND[@]}" __shellder_mark)
@@ -65,6 +74,7 @@ if [ -z "${SHELLDER_SHELL_INTEGRATION_DONE-}" ]; then
   # command is read, before it runs (bash 4.4 and later; an older bash
   # gets no C, so no end and no exit status either).
   if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 4 ]; }; then
-    PS0='\033]133;C$(__shellder_cmdline)\a'"${PS0-}"
+    PS0='$(__shellder_runs)\033]133;C$(__shellder_cmdline)\a'"${PS0-}"
+    __shellder_starts=1
   fi
 fi

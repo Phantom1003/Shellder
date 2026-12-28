@@ -402,7 +402,8 @@ const HOSTS_SHOWN: usize = 6;
 /// first, in config order, then the others. The rest beyond
 /// `HOSTS_SHOWN` are folded into an "Other hosts" submenu.
 fn split_hosts(snap: &Snapshot) -> (Vec<&HostEntry>, Vec<&HostEntry>) {
-    fold_hosts(&snap.hosts, |h| {
+    // (One reached through another machine is that machine's.)
+    fold_hosts(snap.hosts.iter().filter(|h| h.via.is_none()), |h| {
         snap.enabled.contains(&h.alias)
             || snap
                 .statuses
@@ -416,13 +417,14 @@ fn split_hosts(snap: &Snapshot) -> (Vec<&HostEntry>, Vec<&HostEntry>) {
 /// into the submenu. Every active host stays on top even beyond
 /// `HOSTS_SHOWN`, and a single host is never folded (a submenu of one
 /// is longer than the item).
-fn fold_hosts(
-    hosts: &[HostEntry],
+fn fold_hosts<'a>(
+    hosts: impl IntoIterator<Item = &'a HostEntry>,
     active: impl Fn(&HostEntry) -> bool,
-) -> (Vec<&HostEntry>, Vec<&HostEntry>) {
-    let mut ordered: Vec<&HostEntry> = hosts.iter().filter(|h| active(h)).collect();
+) -> (Vec<&'a HostEntry>, Vec<&'a HostEntry>) {
+    let (mut ordered, others): (Vec<&HostEntry>, Vec<&HostEntry>) =
+        hosts.into_iter().partition(|h| active(h));
     let cut = HOSTS_SHOWN.max(ordered.len());
-    ordered.extend(hosts.iter().filter(|h| !active(h)));
+    ordered.extend(others);
     if ordered.len() <= cut + 1 {
         return (ordered, Vec::new());
     }
@@ -589,6 +591,7 @@ mod tests {
         names
             .iter()
             .map(|n| HostEntry {
+                via: None,
                 alias: n.to_string(),
                 aliases: Vec::new(),
                 source: String::new(),

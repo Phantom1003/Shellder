@@ -153,27 +153,42 @@ def group(*tabs, active=0):
     return {"tabs": list(tabs), "active": active}
 
 
+def task(id, machine, dir, layout, tag=None, name=None):
+    return {"id": id, "machine": machine, "dir": dir, "tag": tag, "name": name, "layout": layout, "focused": 0}
+
+
 # What a Console finds in its storage as it starts: the window's tasks as
-# it was closed with them, the first one shown, and the directories
-# opened in the card of its host.
+# it was closed with them, the first one shown.
 TASKS = [
-    {"layout": group(shell("gpu-box", "/home/alice/project")), "focused": 0},
-    {"name": "Release 2.4", "layout": group(shell("web-1", "/home/alice/api"), shell("bastion", "/home/alice")), "focused": 0},
-    {"layout": group(shell("web-1", "/etc/nginx")), "focused": 0},
+    task("t1", "gpu-box", "/home/alice/project", group(shell("gpu-box", "/home/alice/project")), tag="Teal Otter"),
+    task("t2", "web-1", "/home/alice/api", group(shell("web-1", "/home/alice/api"), shell("bastion", "/home/alice")), tag="Red Fox", name="Release 2.4"),
+    task("t3", "web-1", "/etc/nginx", group(shell("web-1", "/etc/nginx")), tag="Golden Pear"),
 ]
-OPENED = ["/home/alice/project", "/srv/datasets", "/var/log/slurm"]
+# What the machines say they keep: the window's own, and others.
+KEPT = {
+    "gpu-box": [
+        {"id": t["id"], "by": "doc/console-gpu-box", "task": {k: t[k] for k in ("id", "dir", "tag", "name", "layout", "focused")}}
+        for t in [
+            TASKS[0],
+            task("t4", "gpu-box", "/srv/datasets", group(shell("gpu-box", "/srv/datasets")), tag="Purple Whale"),
+            task("t5", "gpu-box", "/var/log/slurm", group(shell("gpu-box", "/var/log/slurm")), tag="Green Papaya"),
+        ]
+    ],
+    "this machine": [
+        {"id": "t6", "by": "doc/console-this_machine", "task": {"id": "t6", "dir": "/home/alice/notes", "tag": "Silver Deer", "name": None, "layout": group(shell("this machine", "/home/alice/notes")), "focused": 0}},
+    ],
+}
 
 
 def stored(tasks=TASKS, left="targets", **more):
     keep = {
         "console-layout-gpu-box": {"tasks": tasks, "current": 0},
-        "opened-dirs:gpu-box": OPENED,
         **more,
     }
     return "".join(f"localStorage.setItem({json.dumps(k)}, {json.dumps(json.dumps(v))});\n" for k, v in keep.items()) + f"localStorage.setItem('console-left', '{left}');\n"
 
 
-CONSOLE_PAGE = {"page": "console.html", "query": "host=gpu-box", "label": "console-gpu-box", "before": stored()}
+CONSOLE_PAGE = {"page": "console.html", "query": "host=gpu-box", "label": "console-gpu-box", "before": stored(), "tasks": KEPT}
 SIDE = "$('.side')"
 LEFT = "$('#left')"
 # A panel button of the right side bar, by the panel's name.
@@ -285,10 +300,9 @@ TARGETS = {
         ("host card", "$('#left-body .tcard.open')", "ml"),
         ("status dot", "$('#left-body .tcard.open .trow .dot')", "tl"),
         ("lock", "$('#left-body .tcard.open .trow .lock')", "bc"),
-        ("new task", "$('#left-body .tcard.open .trow .add')", "tr", own("+", "Begins a task on the host, with a shell at home.", "+", "在这台主机上新建任务，里面是主目录下的一个 shell。")),
+        ("new task", "$('#left-body .tcard.open .trow .add')", "tr", own("+", "Begins a task on the host, in the directory picked: a folder is a shell in it, a file its preview.", "+", "在这台主机上新建任务，先选目录：选中文件夹就在那里开 shell，选中文件就打开它的预览。")),
         ("host summary", "$('#left-body .tstat')", "tr"),
-        ("recent directories", "$$('#left-body .tcard.open .wdir')", "bl"),
-        ("open elsewhere", "$('#left-body .thead .rowbtn')", "mr", own("Folder button", "Begins a task anywhere else on the host: a folder picked is a shell in it, a file its preview.", "文件夹按钮", "在这台主机的其他地方新建任务：选中文件夹就在那里开 shell，选中文件就打开它的预览。")),
+        ("kept tasks", "$$('#left-body .tcard.open .krow')", "bl"),
     ],
 }
 
@@ -351,7 +365,7 @@ def tab_of(window, tab, state, title, host, place, message=None, ago=0, progress
 # The Tasks panel: this window's three tasks, a tab of the one shown at
 # work and one waiting (their terminals say so, the shell integration's
 # marks around a command), the task of a window that is not there, and a
-# kept shell no tab shows.
+# temporary session no tab shows.
 ACTIVITY = {
     "name": "console-activity",
     **CONSOLE_PAGE,
@@ -359,10 +373,10 @@ ACTIVITY = {
     "crop": LEFT,
     "alt": ("The Tasks panel", "任务面板"),
     "before": stored(
-        [{"layout": {"dir": "row", "sizes": [1, 1], "children": [
+        [task("t1", "gpu-box", "/home/alice/project", {"dir": "row", "sizes": [1, 1], "children": [
             group(shell("gpu-box", "/home/alice/project"), file("/home/alice/project/README.md")),
             group(shell("web-1", "/home/alice", bell=True)),
-        ]}, "focused": 0}] + TASKS[1:],
+        ]}, tag="Teal Otter")] + TASKS[1:],
         left="activity",
         **{"kept-detached": [{"host": "bastion", "name": "k-1a2b3c4d", "title": "rsync -a /srv/backup", "at": int((NOW - 5400) * 1000)}]},
     ),
@@ -379,12 +393,13 @@ ACTIVITY = {
     """,
     "parts": [
         ("panel button", "$('#ltabs .tab.active')", "mr"),
-        ("new task", "$('#left-body .lhead .rowbtn')", "bl", own("+", "Begins a task, with a shell at home.", "+", "新建任务，里面是主目录下的一个 shell。")),
+        ("new task", "$('#left-body .lhead .rowbtn')", "bl", own("+", "Begins a task in the current directory of the tab with the keyboard focus.", "+", "在有键盘焦点的标签页的当前目录新建任务。")),
         ("task", "$('.apanel .ktask.current')", "tr"),
         ("task row", "$('.apanel .ktask.current .krow')", "bl"),
         ("activity row", "$$('.apanel .ktask.current .arow')", "bl"),
         ("other windows", "$$('.apanel .asect')[0]", "tr", own("Other windows", "The tasks of the other Console windows.", "其他窗口", "其他控制台窗口里的任务。")),
-        ("detached", "$$('.apanel .asect')[1]", "tr", own("Detached", "The kept shells that no tab shows.", "已分离", "没有标签页显示的、保持的 shell。")),
+        ("this machine", "$$('.apanel .asect')[1]", "tr", own("This machine", "The tasks this machine keeps that no window has open.", "本机", "本机保存着、没有窗口打开的任务。")),
+        ("detached", "$$('.apanel .asect')[2]", "tr", own("Detached", "The temporary sessions that no tab shows.", "已分离", "没有标签页显示的临时会话。")),
     ],
 }
 
@@ -429,7 +444,7 @@ FILES_PANEL = {
     **CONSOLE_PAGE,
     "size": (1240, 700),
     "alt": ("The Files panel, and a file beside the terminal", "文件面板，以及终端旁边的一个文件"),
-    "before": stored([{"layout": {"dir": "row", "sizes": [1, 1], "children": [
+    "before": stored([{**TASKS[0], "layout": {"dir": "row", "sizes": [1, 1], "children": [
         group(shell("gpu-box", "/home/alice/project")), group(file("/home/alice/project/README.md")),
     ]}, "focused": 0}] + TASKS[1:]),
     "setup": "await sleep(500); press(" + PANEL.format("files") + "); await sleep(1600);",
@@ -452,7 +467,7 @@ PREVIEW = {
     "size": (1240, 620),
     "crop": "$$('.group')[0]",
     "alt": ("A Markdown file in a preview tab", "预览标签页里的一个 Markdown 文件"),
-    "before": stored([{"layout": group(file("/home/alice/project/README.md"), shell("gpu-box", "/home/alice/project")), "focused": 0}] + TASKS[1:]),
+    "before": stored([{**TASKS[0], "layout": group(file("/home/alice/project/README.md"), shell("gpu-box", "/home/alice/project")), "focused": 0}] + TASKS[1:]),
     "setup": """
         await sleep(1500);
         press($('.termbox.preview .top button[title*="⌘F"]'));

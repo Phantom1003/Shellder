@@ -640,6 +640,18 @@
   // MARK: what the pages ask
 
   const forwards = { 'gpu-box': clone(D.forwards) };
+  const kept = new Map();
+  const tasksOf = host => {
+    if (!kept.has(host)) {
+      const shell = (name, h = host) => ({ tabs: [{ host: h, kind: 'shell', name }], active: 0 });
+      const one = (id, tag, dir, layout) => [id, { id, by: 'elsewhere', task: { id, tag, dir, layout, focused: 0 } }];
+      kept.set(host, new Map(host === 'this machine' ? [] : [
+        one('tdemo1', 'Teal Otter', `/home/${USER}/project`, shell(`/home/${USER}/project`)),
+        one('tdemo2', 'Golden Pear', '/var/log', { dir: 'row', sizes: [1, 1], children: [shell('/var/log'), shell('', host === 'gpu-box' ? 'web-1' : 'gpu-box')] }),
+      ]));
+    }
+    return kept.get(host);
+  };
   const sameForward = (a, b) => a.direction === b.direction && a.local === b.local && a.remote === b.remote;
   const paneOf = a => model(a.host).panes[a.pane];
   const andChanged = f => a => { const r = f(a); changed(model(a.host)); return r === undefined ? null : r; };
@@ -720,15 +732,28 @@
     console_cancel_forward: ({ host, forward }) => { forwards[host] = (forwards[host] || []).filter(f => !sameForward(f, forward)); },
     // The demo has no clipboard of the visitor's to read a picture from.
     paste_image: () => null,
-    // The Shellder on a host has one task to show: a shell there, and
-    // one on the next host beside it.
-    tasks_publish: () => {},
-    tasks_cached: ({ host }) => {
-      const other = host === 'gpu-box' ? 'web-1' : 'gpu-box';
-      const shell = (h, name) => ({ tabs: [{ host: h, kind: 'shell', name }], active: 0 });
-      return [{ window: 'this machine', at: Date.now(), tasks: [{ id: `tdemo-${host}`, name: '', title: 'deploy', hosts: [host, other], missing: [],
-        layout: { dir: 'row', sizes: [1, 1], children: [shell(host, '/srv/deploy'), shell(other, '~')] } }] }];
+    // The tasks each machine keeps: two on every host, begun by another
+    // Shellder, and beside them what the visitor's windows write, for as
+    // long as the page is open.
+    tasks_client: () => 'demo',
+    tasks_list: ({ host }) => [...tasksOf(host).values()],
+    task_write: ({ host, by, new: fresh, task }) => {
+      const all = tasksOf(host), have = all.get(task.id);
+      if (!have && !fresh) return 'gone';
+      if (have && have.by !== by) return 'taken';
+      all.set(task.id, { id: task.id, by, task });
+      return 'ok';
     },
+    task_take: ({ host, by, id }) => {
+      const have = tasksOf(host).get(id);
+      if (!have) return null;
+      const was = { ...have };
+      have.by = by;
+      return was;
+    },
+    task_end: ({ host, id }) => { tasksOf(host).delete(id); },
+    hop_names: () => [],
+    hop_ready: () => {},
     notify: ({ title, body }) => { if (api.desk) api.desk.notify(title, body); },
     // The tabs of every window in one list (the app's `activity`): what a
     // page says of its own tabs is sent back to all of them.
@@ -813,6 +838,10 @@
     term_resize: ({ id, cols, rows }) => { const sh = terms.get(id); if (sh) sh.resize(cols, rows); },
     term_close: ({ id }) => { terms.delete(id); },
     kept_end: () => null,
+    kept_shells: () => null,
+    kept_holds: () => null,
+    kept_note: () => null,
+    term_handled: () => null,
     term_reset: (_, label) => { for (const [id, sh] of terms) if (sh.label === label) terms.delete(id); },
     term_type_password: ({ id }) => { const sh = terms.get(id); if (sh) sh.password(); },
     'plugin:clipboard-manager|read_text': () => '',

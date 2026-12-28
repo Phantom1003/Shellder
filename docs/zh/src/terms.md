@@ -99,16 +99,17 @@
 |---|---|---|---|
 | **控制台** | Console | 一台主机的窗口：各项读数和终端。 | Console; 监控台, Console |
 | **命令面板** | command palette | 在控制台里按 ⌘⇧P 打开的搜索框和它下面的列表：这个窗口的标签页和任务、面板、主机和所有动作，输入几个字就能找到。 |  |
-| **任务** | task | 控制台窗口里装标签页的容器，一次显示一个：任何种类、任何主机上的标签页，归在并排的分组里。任务有名称，最后一个标签页关闭时随之消失。 | session (left for tmux and screen); 会话 |
-| **任务面板** | Tasks panel | 左侧栏的一个面板，不属于任何主机：这个窗口的各个任务，每个任务下面是它的标签页和它们在做什么；然后是其他窗口的任务，最后是已分离的 shell。 | Activity panel; 活动面板 |
-| **任务行** | task row | 任务面板里的一个任务：名称和所在的主机。点击就显示这个任务，把标签页拖到上面就移进去。 |  |
+| **任务** | task | 控制台窗口里装标签页的容器，一次显示一个：任何种类、任何主机上的标签页，归在并排的分组里。任务有名称和目录，由目录所在的机器保存。“关闭”把它从窗口收起，“结束”把它删除。 | session (left for tmux and screen); 会话 |
+| **任务面板** | Tasks panel | 左侧栏的一个面板，不属于任何主机：这个窗口的各个任务，每个任务下面是它的标签页和它们在做什么；然后是其他窗口的任务、本机保存着而没有窗口打开的任务，最后是已分离的 shell。 | Activity panel; 活动面板 |
+| **任务行** | task row | 任务面板里的一个任务：名称和目录。点击就显示这个任务，把标签页拖到上面就移进去。 |  |
 | **活动行** | activity row | 任务面板或活动列表里的一个标签页：里面在运行什么、在等什么或怎么结束的、已经多久。点击就转到那个标签页。 |  |
 | **活动列表** | Activity list | 所有控制台窗口里不是空闲的标签页，放在一个菜单里；快捷终端没有侧栏，在那里按 ⌘. 打开它。 |  |
 | **左侧栏** | left side bar | 窗口左侧的区域：红绿灯下方的面板切换条和一个面板（任务面板或目标面板）；可以折叠（⌘B），切换条留着。 | the side bar, the column; 左栏, 侧栏 |
-| **目标面板** | Targets panel | 左侧栏里关于本机和各台主机的面板，每台一张主机卡片。从这里打开的都是新任务。右上角的按钮重新加载 ssh 配置、在编辑器里打开它，以及打开主机设置窗口。 |  |
-| **主机卡片** | host card | 目标面板里的一台主机：一行，带状态点、名字、锁（ssh 支持 ControlMaster 时）和 +（在那里新建任务）。点击这一行就打开卡片，一次一张，下面是主机概要和最近访问的目录。行的右键菜单可以重新连接、断开、打开主机页。 | target row |
+| **目标面板** | Targets panel | 左侧栏里关于本机和各台主机的面板，每台一张主机卡片。从这里打开的都是任务：机器上已有的，或新建的。右上角的按钮重新加载 ssh 配置、在编辑器里打开它，以及打开主机设置窗口。 |  |
+| **主机卡片** | host card | 目标面板里的一台主机：一行，带状态点、名字、锁（ssh 支持 ControlMaster 时）和 +（在那里新建任务）。点击这一行就打开卡片，一次一张，下面是主机概要和它保存的任务。行的右键菜单可以重新连接、断开、打开主机页。 | target row |
 | **主机概要** | host summary | 打开的主机卡片顶部的两行：地址、核数和内存总量；下面是 CPU、内存、GPU 和磁盘各一个小条。 | the compact Status; `tstat` in the code |
-| **最近访问的目录** | recent directories | 打开的主机卡片里“最近访问”下面列出的目录：在文件窗口里用路径打开过的，用“在这里打开”打开过的，或用“最近访问”旁边的文件夹按钮选中过的。点击其中一个，就在那里新建一个任务。 | opened directories; `opened-dirs` in the code |
+| **保存的任务** | kept tasks | 一台机器保存的任务，列在它的主机卡片的“任务”下面：目录在这台机器上的任务，不管是哪台 Shellder 建的。点击就打开。 |  |
+| **机器后面的主机** | host behind a machine | 只在另一台机器的 ssh 配置里有的主机，经由那台机器连接，用的是留在那里的密钥；写作 `gpu-box › node-3`。 | hop; `VIA~NAME` in the code |
 | **设置按钮** | settings button | 左侧栏面板切换条底部的齿轮，打开设置窗口。 | the gear in the top bar; `keysbtn` |
 | **右侧栏** | right side bar | 窗口右侧的区域，与左侧栏对称：窗口边缘的面板切换条和一个面板：状态、会话、端口、差异、文件，主机有的话还有作业和容器。面板就是一列主机，每台主机一个分栏；可以折叠（⌘⇧S），切换条留着。 | the column, the side bar |
 | **分栏** | part | 右侧栏面板里属于一台主机的那一块，在每个面板里都一样：一行标题写着主机，下面是面板对这台主机显示的内容。它要么跟随有键盘焦点的标签页，要么固定在一台主机上。 | section, sub-tab, sub-column |
@@ -118,7 +119,7 @@
 | **面板切换条** | panel switcher | 侧栏贴着窗口边缘的一竖条图标。 | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠所在的侧栏。 | tab; `.tabstrip .tab` |
 | **状态面板** | Status panel | 主机的各项读数，分成卡片。 | the Status tab; 状态页, “状态”标签页 |
-| **会话面板** | Sessions panel | 主机上的 tmux 和 screen 会话。 | the Sessions tab |
+| **会话面板** | Sessions panel | 主机上的 tmux 和 screen 会话，以及临时会话。 | the Sessions tab |
 | **作业面板** | Jobs panel | 你的 Slurm 和 PBS 作业（主机上有调度器时）。 | the Jobs tab |
 | **容器面板** | Containers panel | Docker 或 Podman 容器。 | the Containers tab |
 | **端口面板** | Ports panel | 端口转发、直连和主机自己的端口。 | the Ports tab |
@@ -196,7 +197,7 @@
 | **终端菜单** | terminal menu | 终端的右键菜单。 |  |
 | **路径链接** | path link | 终端文字里的路径：⌘ 点击在文件面板里显示该文件，⌥⌘ 点击在预览标签页里打开。 | Paths are links too |
 | **Shell 集成** | shell integration | 控制台启动的 shell 得到的几行脚本，用来标记提示符并报告当前目录。 | shell integration |
-| **保持的 shell** | kept shell | 在主机上 Shellder 自己的 tmux 会话里运行的 shell 标签页的 shell，不随标签页的连接结束，标签页回来时带着原来的内容；没有标签页显示的叫“已分离”。 | persistent shell, session shell; 持久 shell |
+| **临时会话** | temporary session | 在主机上 Shellder 自己的 tmux 会话里运行的 shell 标签页的 shell，不随标签页的连接结束，标签页回来时带着原来的内容；没有标签页显示的叫“已分离”。 | kept shell, persistent shell; 保持的 shell |
 | **提示符标记** | prompt mark | Shell 集成报告的提示符、命令或输出的起点；⌘↑ 和 ⌘↓ 在它们之间跳转。 | the marks |
 
 ## 控制台的窗口功能

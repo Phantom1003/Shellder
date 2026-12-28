@@ -12,7 +12,8 @@ use tauri::{AppHandle, Emitter};
 
 use crate::core::catalog::{self, HostEntry, ResolvedHost};
 use crate::core::config;
-use crate::core::daemon::{Daemon, HostSpec, HostStatus};
+use crate::core::daemon::{Daemon, HostSpec, HostState, HostStatus};
+use crate::core::hops;
 use crate::core::keychain::{self, SecretKind, VaultRead};
 use crate::core::log;
 use crate::core::prefs;
@@ -138,6 +139,8 @@ pub struct TerminalView {
     pub long_command: u32,
     pub shell_integration: bool,
     pub keep_shells: bool,
+    pub keep_what: String,
+    pub keep_limit: u32,
     pub webgl: bool,
 }
 
@@ -207,6 +210,13 @@ impl TerminalView {
             long_command: t.long_command.unwrap_or(LONG_COMMAND).clamp(1, 3600),
             shell_integration: p.shell_integration(),
             keep_shells: t.keep_shells.unwrap_or(true),
+            keep_what: if p.keeps_idle_shells() {
+                "all"
+            } else {
+                "unfinished"
+            }
+            .into(),
+            keep_limit: p.keep_limit(),
             webgl: t.webgl.unwrap_or(false),
         }
     }
@@ -494,6 +504,7 @@ impl Model {
         // The sessions the Files windows open ask the same questions as a
         // master, and get the same answers.
         session::set_prompt_handler(self.clone());
+        hops::start();
 
         let me = self.clone();
         let on_change: crate::core::daemon::OnChange = Box::new(move |snap| {
@@ -540,6 +551,7 @@ impl Model {
             f.cancel_all();
         }
         super::terminals::close_all();
+        hops::close_all();
         session::close_all();
         crate::core::embedded::close_all();
         if let Some(d) = self.daemon.get() {
@@ -822,6 +834,9 @@ impl Model {
                     if aliases.contains(&hop) && &hop != alias {
                         r.jump_alias = Some(hop);
                     }
+                }
+                if let Some(h) = hops::get(alias) {
+                    r.jump_alias = Some(h.via).filter(|v| aliases.contains(v));
                 }
             }
             let again = {
@@ -1108,6 +1123,101 @@ impl Model {
     pub fn connect(&self, host: &str) {
         self.set_enabled(host, true)
     }
+
+    /// A host reached through another machine (`hops`), ready for a
+    /// terminal or a copy: the machine up, what it says of the host an
+    /// entry here, and the host's own master up, so that whatever opens
+    /// on it goes through one login. Blocks for the logins. Nothing for
+    /// any other host, whose tabs log in as they always have.
+    pub fn reach(self: &Arc<Self>, host: &str) -> Result<(), String> {
+        let Some((via, name)) = hops::split(host) else {
+            return Ok(());
+        };
+        if self
+            .st()
+            .hosts
+            .iter()
+            .any(|h| h.alias == host && h.via.is_none())
+            || self.status(host).is_some_and(|s| s.state.is_up())
+        {
+            return Ok(());
+        }
+        self.reach(via)?;
+        self.bring_up(via)?;
+        match hops::resolve(via, name) {
+            Ok((_, false)) => {}
+            Ok((_, true)) => self.reload_catalog(true),
+            // An entry of an earlier run may still do.
+            Err(e) if hops::get(host).is_none() => return Err(e),
+            Err(e) => log::warn(format!("{host}: {e}")),
+        }
+        self.settle(Duration::from_secs(10), |st| {
+            (!st.reloading && st.resolved.contains_key(host)).then_some(())
+        })
+        .ok_or_else(|| {
+            let st = self.st();
+            st.resolve_errors
+                .get(host)
+                .cloned()
+                .unwrap_or_else(|| format!("{host} was not resolved"))
+        })?;
+        self.bring_up(host)
+    }
+
+    /// Switch the host on and wait for its login to end, one way or the
+    /// other.
+    fn bring_up(self: &Arc<Self>, host: &str) -> Result<(), String> {
+        // Without a socket (or a connection of this process's) nothing
+        // else goes through a master: each tab logs in on its own.
+        let shared = crate::core::platform::embedded_ssh()
+            || crate::core::platform::control_master()
+                && self
+                    .st()
+                    .resolved
+                    .get(host)
+                    .is_some_and(|r| r.control_path.is_some());
+        if !shared || self.status(host).is_some_and(|s| s.state.is_up()) {
+            return Ok(());
+        }
+        self.connect(host);
+        // Its last failure is still what its status says until the daemon
+        // has taken the switch.
+        self.settle(Duration::from_secs(3), |st| {
+            st.statuses
+                .get(host)
+                .filter(|s| s.state != HostState::Off)
+                .map(|_| ())
+        });
+        let state = self.settle(Duration::from_secs(180), |st| {
+            let s = st.statuses.get(host)?;
+            (!matches!(
+                s.state,
+                HostState::Connecting | HostState::WaitingForJump { .. }
+            ))
+            .then(|| s.clone())
+        });
+        match state {
+            Some(s) if s.state.is_up() => Ok(()),
+            Some(s) => Err(s
+                .last_error
+                .unwrap_or_else(|| format!("could not log in to {host}"))),
+            None => Err(format!("{host} did not answer")),
+        }
+    }
+
+    /// Look at the state until `f` finds what it waits for, or `limit`.
+    fn settle<T>(&self, limit: Duration, f: impl Fn(&State) -> Option<T>) -> Option<T> {
+        let until = Instant::now() + limit;
+        loop {
+            if let Some(x) = f(&self.st()) {
+                return Some(x);
+            }
+            if Instant::now() >= until {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    }
     pub fn disconnect(&self, host: &str) {
         self.daemon().disconnect(host)
     }
@@ -1338,6 +1448,8 @@ impl Model {
                     "longCommand" => t.long_command = value.as_u64().map(|n| n as u32),
                     "shellIntegration" => t.shell_integration = value.as_bool(),
                     "keepShells" => t.keep_shells = value.as_bool(),
+                    "keepWhat" => t.keep_what = text(),
+                    "keepLimit" => t.keep_limit = value.as_u64().map(|n| n as u32),
                     "webgl" => t.webgl = value.as_bool(),
                     _ => error = Some(format!("unknown setting {key}")),
                 }

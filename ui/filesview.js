@@ -7,7 +7,7 @@
 // the Console's, so the folder one shows, what is open and selected in
 // it and its order are its own. The copies and their questions are the
 // host's, and both show them.
-import { invoke, listen, t, el, clear, icon, fmtBytes, fmtTime, fmtFileDate, dialog, toast, menu, menuAt, pointAnchor, popup, smoothWheel, dropPoint, hostKey, clipboardWrite, LOCAL } from './shellder.js';
+import { invoke, listen, t, el, clear, icon, fmtBytes, fmtTime, fmtFileDate, dialog, toast, menu, menuAt, pointAnchor, popup, smoothWheel, dropPoint, hostKey, clipboardWrite, LOCAL, hostName } from './shellder.js';
 
 /// The drag type of rows from a tree: `[{source, path}]` as JSON.
 export const DRAG = 'application/x-shellder-rows';
@@ -225,15 +225,6 @@ const FAVOURITES = 'files-favourites:';
 const RECENT = 'files-recent:';
 const RECENT_KEPT = 12;
 const RECENT_SHOWN = 5;
-/// The directories opened by their path, a list per host the latest
-/// first, in localStorage, which every window shares: typed into the
-/// Files window's path bar, or a task begun in one from the Console's
-/// Targets panel, whose cards list them. Home and / are never in it.
-export const OPENED = 'opened-dirs:';
-const OPENED_KEPT = 8;
-export const openedDirs = h => { const v = stored(OPENED + h); return Array.isArray(v) ? v.filter(p => typeof p === 'string') : []; };
-export function saveOpenedDirs(h, list) { try { localStorage.setItem(OPENED + h, JSON.stringify(list.slice(0, OPENED_KEPT))); } catch {} }
-export function rememberDir(h, path, home = null) { if (path !== '/' && path !== home) saveOpenedDirs(h, [path, ...openedDirs(h).filter(p => p !== path)]); }
 const hostOf = source => source.kind === 'local' ? LOCAL : source.host;
 const sideKey = source => source.kind === 'local' ? 'local' : `host:${source.host}`;
 function stored(key) {
@@ -356,7 +347,7 @@ export function createFilesView(root, { host, single = false, copiesIn = null, t
       el('button.source', { title: t('Show another machine in this pane: a host with a master up through it, any other on a login of its own'), onclick: e => menu(e.currentTarget, [
           { title: t('Local'), icon: 'laptop', run: () => call('files_set_source', { pane: key, source: { kind: 'local' } }) },
           ...(snap.hosts.length ? [{ sep: true }] : []),
-          ...snap.hosts.map(h => ({ title: h, icon: 'server', run: () => call('files_set_source', { pane: key, source: { kind: 'host', host: h } }) })),
+          ...snap.hosts.map(h => ({ title: hostName(h), icon: 'server', run: () => call('files_set_source', { pane: key, source: { kind: 'host', host: h } }) })),
         ]) }, icon(local ? 'laptop' : 'server'), el('span.label', p.title), icon('chevrondown')),
       el('button.fav', { title: t('Favourites'), class: isFavourite(p.source, p.root) ? 'on' : '', onclick: e => favouritesPanel(e.currentTarget, key),
         // A folder dragged onto it is kept (where the page gets the drop; `targetAt` otherwise).
@@ -837,9 +828,6 @@ export function createFilesView(root, { host, single = false, copiesIn = null, t
         end();
         v.tree.focus();
         call('files_set_root', { pane: key, path });
-        // One mistyped is not remembered: it has to be there to be listed.
-        const h = hostOf(p.source);
-        call('files_subdirectories', { pane: key, path, source: p.source }).then(() => rememberDir(h, path, p.home), () => {});
       },
       leave: esc => { end(); if (esc) v.tree.focus(); } });
     v.pathEdit = { end, field };

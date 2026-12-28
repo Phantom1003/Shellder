@@ -107,8 +107,6 @@ A click on the bar beside the parts, or *Go to folder…* in the blank's context
 
 A path that begins with `~` starts at the home directory, and one that does not begin with `/` is under the folder shown; `..` is the folder above. While a name is typed, the folders of the directory before it whose names begin that way are listed under the field, the first one marked; after a `/` the list is that directory's folders, none marked. A click on a folder in the list shows it.
 
-A directory whose path was typed here is also listed under *Recent* in the host's card in the Console, see [Recent directories](console.md#recent-directories).
-
 ## Favourites
 
 *Favourites* in the file toolbar opens a panel of folders to go to, for the host or machine the pane shows. A click on a row shows its folder.
@@ -128,7 +126,7 @@ A directory whose path was typed here is also listed under *Recent* in the host'
 
 A folder is also kept without the panel: *Add to Favourites* in a folder row's context menu and in the blank's (for a folder that is kept, *Remove from Favourites*), or a drag of folders from the tree onto the star.
 
-The favourites and the recent folders are kept on this machine, a list for each host and one for this machine, and are the same in every window. The *Recent* of a Console's [host card](console.md#recent-directories) is another list.
+The favourites and the recent folders are kept on this machine, a list for each host and one for this machine, and are the same in every window.
 
 
 ## Context menus
@@ -138,7 +136,7 @@ A right click on a row that is not selected selects it first; on a selected row 
 | Item | Shown for | What it does |
 |---|---|---|
 | *Open* | one folder, or one file of this machine | Enters the folder; opens the file in its application. |
-| *Open here* | one folder, the blank | Begins a [task](console-tabs.md#beginning-a-task) in the Console with a shell in that folder, or in the folder shown, on the machine the pane shows. The Console window used last comes to the front, or one opens. The directory goes to the top of [the recent ones](console.md#recent-directories). |
+| *Open here* | one folder, the blank | Begins a [task](console-tabs.md#beginning-a-task) in the Console with a shell in that folder, or in the folder shown, on the machine the pane shows. The Console window used last comes to the front, or one opens. |
 | *Add to Favourites* / *Remove from Favourites* | one folder, the blank | Keeps the folder among the [favourites](#favourites), or takes it out. |
 | *Copy to …* | any selection | As the copy-across button, see [Copying](#copying). |
 | *New folder…*, *New file…* | a row, the blank | Into the folder clicked, beside the file clicked, or into the folder shown. |

@@ -10,7 +10,6 @@ The Files panel of the Console shows a host's files as a file tree, and a click 
 
 These show a folder in the Files panel, the right side bar coming out for it:
 
-- *Open in Files* in the menu of a [recent directory](console.md#recent-directories);
 - a double click on a disk in [the Status panel](console-status.md);
 - the folder button of a session row, a job row or a container row ([Sessions, jobs and containers](console-sessions.md));
 - a ⌘-click on a path link in a terminal, and *Open in Files* in its menu ([Inside a terminal](console-terminals.md));
@@ -44,7 +43,7 @@ A right click on a row that is not selected selects it first; on a selected row 
 | Item | Shown for | What it does |
 |---|---|---|
 | *Open* | one folder, one file | Shows the folder in the panel; shows the file in a preview tab that is kept. |
-| *Open here* | one folder, the blank | A shell in that folder, or in the folder shown, in the group with the keyboard focus. The directory goes to the top of [the recent ones](console.md#recent-directories). |
+| *Open here* | one folder, the blank | A shell in that folder, or in the folder shown, in the group with the keyboard focus. |
 | *Upload here…* | one folder, the blank | Copies files picked on this machine into the folder. |
 | *Add to Favourites* / *Remove from Favourites* | one folder, the blank | Keeps the folder among the Files window's [favourites](files-window.md#favourites), or takes it out. |
 | *Download…* (*Download n items…*) | any selection | Copies what is selected to a folder picked on this machine. |

@@ -102,6 +102,10 @@ struct Target {
     known_hosts: Vec<PathBuf>,
     strict: String,
     keepalive: u32,
+    /// Reached by this command's stream on the hop, not by a port.
+    command: Option<String>,
+    /// The socket of an agent on the hop that signs for this login.
+    agent: Option<String>,
 }
 
 impl Target {
@@ -142,6 +146,8 @@ impl Target {
             },
             strict: strictness(&r.strict_host_key_checking),
             keepalive: r.server_alive_interval,
+            command: None,
+            agent: None,
         })
     }
 
@@ -378,15 +384,18 @@ impl Connection {
         origin: Origin,
         resolve: Resolver,
     ) -> Result<Connection, String> {
-        if resolved.proxy_command.is_some() {
-            return Err("ProxyCommand is not supported without an ssh binary".into());
-        }
         let asker = Asker {
-            handler,
+            handler: handler.clone(),
             host: host.to_string(),
             origin,
             run_id: next_run_id(),
         };
+        if let Some(h) = super::hops::get(host) {
+            return Connection::through(host, &h, resolved, &asker);
+        }
+        if resolved.proxy_command.is_some() {
+            return Err("ProxyCommand is not supported without an ssh binary".into());
+        }
         let mut hops: Vec<Arc<Connection>> = Vec::new();
         if let Some(list) = &resolved.proxy_jump {
             for spec in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -421,6 +430,36 @@ impl Connection {
         let forwards = Forwards::default();
         let handle = runtime().block_on(login(&target, &asker, via, forwards.clone()))?;
         Ok(Connection::new(handle, hops, host, forwards))
+    }
+
+    /// A host reached through another machine (`hops`): over that
+    /// machine's connection, with the keys an agent there signs with.
+    fn through(
+        host: &str,
+        hop: &super::hops::Hop,
+        resolved: &ResolvedHost,
+        asker: &Asker,
+    ) -> Result<Connection, String> {
+        let via = for_host_asking(&hop.via, asker.handler.clone(), asker.origin)?;
+        // The agent is there for as long as this channel is.
+        let (socket, script) = super::hops::agent_script(hop);
+        let agent = via.open(Some("sh"), None).and_then(|s| {
+            let mut from = s.try_clone_local().map_err(|e| e.to_string())?;
+            io::Write::write_all(&mut from, script.as_bytes()).map_err(|e| e.to_string())?;
+            super::hops::await_agent(host, hop, &socket, from, asker.handler.clone())?;
+            Ok(s)
+        });
+        if let Err(e) = &agent {
+            log::warn(format!("{host}: {e}"));
+        }
+        let mut target = Target::of(resolved)?;
+        target.identity_files.clear();
+        target.command = hop.proxy.clone();
+        target.agent = agent.is_ok().then_some(socket);
+        let forwards = Forwards::default();
+        let handle =
+            runtime().block_on(login(&target, asker, Some(&via.handle), forwards.clone()))?;
+        Ok(Connection::new(handle, vec![via], host, forwards))
     }
 
     fn new(
@@ -1092,6 +1131,14 @@ async fn login(
             .unwrap_or_else(|| e.to_string())
     };
     let connected = match via {
+        Some(hop) if target.command.is_some() => {
+            let e = |e: russh::Error| format!("{}: {e}", target.shown());
+            let ch = hop.channel_open_session().await.map_err(e)?;
+            ch.exec(true, target.command.as_deref().unwrap_or_default())
+                .await
+                .map_err(e)?;
+            client::connect_stream(config, ch.into_stream(), client).await
+        }
         Some(hop) => {
             let ch = hop
                 .channel_open_direct_tcpip(
@@ -1137,7 +1184,11 @@ async fn login(
         }
     };
     let mut handle = connected.map_err(why)?;
-    if authenticate(&mut handle, target, asker).await? {
+    let lent = match (via, &target.agent) {
+        (Some(hop), Some(socket)) => with_agent(&mut handle, target, hop, socket).await,
+        _ => false,
+    };
+    if lent || authenticate(&mut handle, target, asker).await? {
         Ok(handle)
     } else {
         let _ = handle
@@ -1149,6 +1200,53 @@ async fn login(
             target.shown()
         ))
     }
+}
+
+/// The login with the keys of an agent on the hop, which signs over a
+/// channel to its socket. False when there is none of use: what else
+/// there is to log in with is tried then.
+async fn with_agent(
+    handle: &mut Handle<Client>,
+    t: &Target,
+    hop: &Handle<Client>,
+    socket: &str,
+) -> bool {
+    use russh::keys::agent::{client::AgentClient, AgentIdentity};
+    let ch = match hop.channel_open_direct_streamlocal(socket).await {
+        Ok(ch) => ch,
+        Err(e) => {
+            log::warn(format!("{}: no agent on the way: {e}", t.shown()));
+            return false;
+        }
+    };
+    let mut agent = AgentClient::connect(ch.into_stream());
+    for id in agent.request_identities().await.unwrap_or_default() {
+        let AgentIdentity::PublicKey { key, .. } = id else {
+            continue;
+        };
+        let hash = if key.algorithm().is_rsa() {
+            handle
+                .best_supported_rsa_hash()
+                .await
+                .ok()
+                .flatten()
+                .flatten()
+        } else {
+            None
+        };
+        match handle
+            .authenticate_publickey_with(&t.user, key, hash, &mut agent)
+            .await
+        {
+            Ok(r) if r.success() => return true,
+            Ok(_) => {}
+            Err(e) => {
+                log::warn(format!("{}: the agent did not sign: {e}", t.shown()));
+                return false;
+            }
+        }
+    }
+    false
 }
 
 /// The login itself, in OpenSSH's order: the key files, then the

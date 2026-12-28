@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::catalog::{self, ResolvedHost};
 use super::config;
 use super::embedded;
+use super::hops;
 use super::log;
 use super::platform;
 use super::prompt::{Origin, PromptHandler};
@@ -57,8 +58,17 @@ pub fn binary(name: &str) -> String {
 /// later run recognises every one of them by (`kill_orphans`) when this
 /// one ends without hanging them up.
 pub fn base_args() -> Vec<String> {
+    base_args_for(&[])
+}
+
+/// `base_args` for an ssh with these arguments: one that names a host
+/// reached through another machine (`hops`) reads the config those are
+/// in, which includes the user's.
+pub fn base_args_for(rest: &[String]) -> Vec<String> {
     let c = config::get();
-    let mut args = if c.config_overridden {
+    let mut args = if hops::named(rest) {
+        vec!["-F".into(), config::path_str(&hops::config_file())]
+    } else if c.config_overridden {
         vec!["-F".into(), config::path_str(&c.ssh_config_file)]
     } else {
         vec![]
@@ -212,7 +222,7 @@ fn run_binary_fed(
     deadline: Option<Duration>,
 ) -> Output {
     let mut cmd = Command::new(bin);
-    cmd.args(base_args())
+    cmd.args(base_args_for(args))
         .args(args)
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -280,6 +290,9 @@ pub fn run_fed(args: &[&str], input: String, deadline: Option<Duration>) -> Outp
 /// every value in order of appearance (identityfile repeats).
 pub fn config(host: &str) -> Result<HashMap<String, Vec<String>>, String> {
     if !platform::ssh_binary() {
+        if let Some(h) = hops::get(host) {
+            return Ok(h.as_config(host));
+        }
         return Ok(super::sshconfig::resolve(host));
     }
     let r = run(&["-G", host]);
@@ -707,7 +720,8 @@ impl Client {
     /// The ssh to spawn: the binary, `base_args`, then `args`.
     pub fn command(&self) -> Command {
         let mut c = Command::new(binary("ssh"));
-        c.args(base_args()).args(self.args());
+        c.args(base_args_for(std::slice::from_ref(&self.host)))
+            .args(self.args());
         c
     }
 }
@@ -1047,7 +1061,7 @@ pub fn spawn_master(
         }
     }
     let mut cmd = Command::new(binary("ssh"));
-    cmd.args(base_args())
+    cmd.args(base_args_for(&[host.to_string()]))
         .args(master_args(host, resolved, mode));
     // The idle session's stdin must stay open (never written to) so the
     // remote shell/cat keeps waiting; the pipe lives as long as the child.

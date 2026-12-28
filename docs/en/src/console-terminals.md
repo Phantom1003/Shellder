@@ -1,6 +1,6 @@
 # The terminals
 
-A terminal tab is xterm.js on the screen pty of an `ssh -t host …`, or of your login shell when the tab is on this machine (a [kept shell](#kept-shells) has no pty of its own: it is a tmux session's client). The width of emoji and East Asian characters is the one Unicode 11 gives them. The letters are drawn by the web view itself unless *Draw with WebGL* is switched on in the [Settings window](console-settings.md), in which case the terminal is drawn with WebGL where the view gives a context. This page covers what a terminal does beyond showing a shell: the clipboard, links, the find strip, the two bells, notifications, the password offer and the shell integration. Tabs, groups and splits are in [Tabs and groups](console-tabs.md).
+A terminal tab is xterm.js on the screen pty of an `ssh -t host …`, or of your login shell when the tab is on this machine (a [temporary session](#temporary-sessions) has no pty of its own: it is a tmux session's client). The width of emoji and East Asian characters is the one Unicode 11 gives them. The letters are drawn by the web view itself unless *Draw with WebGL* is switched on in the [Settings window](console-settings.md), in which case the terminal is drawn with WebGL where the view gives a context. This page covers what a terminal does beyond showing a shell: the clipboard, links, the find strip, the two bells, notifications, the password offer and the shell integration. Tabs, groups and splits are in [Tabs and groups](console-tabs.md).
 
 {{#include figures/console-terminals.html}}
 
@@ -204,19 +204,33 @@ When the shell in a tab asks for a password itself (`sudo`, `su`) and a password
 
 Credentials are stored on the host page of the [Host Settings window](host-settings.md); the questions ssh itself asks are answered in the [prompt window](prompt-window.md), not here.
 
-## Kept shells
+## Temporary sessions
 
-Where the host has tmux, a new shell tab is a kept shell (*Keep shells in tmux* in the Settings window, on by default): its shell runs in a tmux session on the host, and the tab shows that session. The shell then outlives the tab's connection.
+Where the host has tmux, a new shell tab is a temporary session (*Keep temporary sessions in tmux* in the Settings window, on by default): its shell runs in a tmux session on the host, and the tab shows that session. The shell then outlives the tab's connection.
 
-- The connection drops, Shellder quits or the window is closed: the shell goes on running on the host. The tab that connects again (Return in it, *Connect again* in the Tasks panel, the window opened again) is the same shell, drawn what it showed, the lines scrolled away included.
+- The connection drops: the shell goes on running on the host. The tab that connects again (Return in it, *Connect again* in the Tasks panel, the window opened again) is the same shell, drawn what it showed, the lines scrolled away included.
+- The window is closed or Shellder quits: an unfinished shell stays, the others end (below).
 - The tab is closed: the shell ends with it, as any shell tab's does.
-- *Detach* in the tab's menu closes the tab and leaves the shell on the host. It is then listed under *Detached* in the [Tasks panel](console-tabs.md#the-tasks-panel), where a click brings it back in a task of its own and *End* in its row's menu ends it. A kept shell whose tab is closed while its connection is lost is listed there too, since it could not be told to end.
+- *Detach* in the tab's menu closes the tab and leaves the shell on the host. It is then listed under *Detached* in the [Tasks panel](console-tabs.md#the-tasks-panel), where a click brings it back in a task of its own and *End* in its row's menu ends it. A temporary session whose tab is closed while its connection is lost is listed there too, since it could not be told to end.
 
-The sessions are on a tmux server of Shellder's own (`tmux -L shellder`, started without your `.tmux.conf`): your own tmux sessions are not touched, and the kept shells are not among them in `tmux ls` or in the Sessions panel. You see nothing of tmux in the tab: no status line, no prefix key. The tab is the session's client in tmux's control mode, which hands over what the shell wrote as it wrote it, so links, the shell integration's marks and a program's notifications arrive without the passthrough a tmux session needs.
+### What stays
+
+*Keep* in the Settings window says which temporary sessions stay on their hosts when a window closes or Shellder quits:
+
+- *Unfinished* (the default): a shell with a command running, with jobs in the background, or with something you have not dealt with. That is a command that failed or ended while nobody looked, a question or a bell; and after a command that ran long, or in a shell you came back to, whatever is there until you type a key in it or choose *Mark as seen*. The other shells end. A tab that comes back to one of those begins a new shell in the same directory.
+- *All*: every one.
+
+*Idle limit* (10) is how many idle shells that no tab shows stay on a host. Over it, the ones used longest ago end. A shell at work, one you detached yourself and one that does not say what it is doing (a shell without the shell integration that has a program running) are never ended by it.
+
+### From another machine
+
+The [Sessions panel](console-sessions.md#temporary-sessions) of a host lists the temporary sessions there that no tab of this Shellder shows, whichever Shellder began them. A click brings one into a tab here. If another Shellder was showing it, the tab there then says *Open elsewhere*, and Return in it takes the shell back.
+
+The sessions are on a tmux server of Shellder's own (`tmux -L shellder`, started without your `.tmux.conf`): your own tmux sessions are not touched, and the temporary sessions are not among them in `tmux ls` or among the tmux sessions of the Sessions panel. You see nothing of tmux in the tab: no status line, no prefix key. The tab is the session's client in tmux's control mode, which hands over what the shell wrote as it wrote it, so links, the shell integration's marks and a program's notifications arrive without the passthrough a tmux session needs. The server has `allow-passthrough` on all the same: a program that finds it off under tmux says nothing (Claude Code). Claude Code notifies only a terminal it knows by name: choose a channel in its `/config` (*Notifications*: Kitty, iTerm2 or Ghostty), and it does here too.
 
 What to know:
 
-- The host needs tmux 3.2 or later. Without one the tab opens as a plain shell, and no kept shell is asked of that host again until Shellder restarts.
+- The host needs tmux 3.2 or later. Without one the tab opens as a plain shell, and no temporary session is asked of that host again until Shellder restarts.
 - A tab that comes back shows the text the shell had written with its colours. The prompt marks of commands run before are not there again, so `⌘↑` has nothing to jump to above the point of coming back.
 - A flood of output the window does not keep up with for five seconds is skipped ahead: the tab is drawn again from what the shell's screen holds, as tmux itself skips on a slow terminal.
 - A program that asks the terminal for its colours (to choose a light or dark theme) is answered by tmux, which says black.
@@ -230,7 +244,7 @@ A shell started from the Console (a new tab, a new task, *Open here*) gets a few
 
 - The prompt, the command and its end with its exit status (OSC 133). This is what iTerm2, VS Code and Ghostty speak too, so a shell that already has one of their integrations is understood as well.
 - The command's words, its first thousand characters, for the Tasks panel, the notifications and the question before a tab is closed. Where a shell does not say them, they are read off the screen.
-- The shell's directory (OSC 7).
+- The shell's directory (OSC 7), with whether something runs there.
 
 ### What the Console does with it
 

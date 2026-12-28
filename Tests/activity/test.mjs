@@ -1,13 +1,29 @@
 // ui/activity.js on facts made here: see Tests/activity.sh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { statusOf, quieted, grouped, busy, parseReport, applyReport, dropLive, dropSeen, commandSaid, afterPrompt, REPORT_ANSWER, LONG_MS, QUIET_MS } from '../../ui/activity.js';
+import { handled, statusOf, quieted, grouped, busy, parseReport, applyReport, dropLive, dropSeen, commandSaid, afterPrompt, REPORT_ANSWER, LONG_MS, QUIET_MS } from '../../ui/activity.js';
 
 const T = 1_700_000_000_000;   // now
 const none = { question: null, attention: null, records: new Map(), progress: null, running: null, full: false, lastOut: null, ended: null };
 const facts = more => ({ ...none, ...more });
 const b64 = text => Buffer.from(text, 'utf8').toString('base64');
 const state = (more, now = T) => { const s = statusOf(facts(more), now); return s && s.state; };
+
+test('the user is done with a shell at its prompt whose words were seen and answered', () => {
+  const at = more => handled(facts({ prompt: true, ...more }));
+  assert.equal(at({}), true);
+  // Nothing is known of a shell that has said no prompt.
+  assert.equal(handled(facts({})), false);
+  assert.equal(at({ running: { cmd: 'make', start: T, typedAt: null } }), false);
+  // A long command's output, looked at or not, until a key is typed.
+  assert.equal(at({ due: true }), false);
+  assert.equal(at({ ended: { ok: true, at: T } }), false);
+  assert.equal(at({ attention: { text: null, at: T } }), false);
+  assert.equal(at({ question: { line: 'Password:', at: T } }), false);
+  const records = new Map();
+  applyReport(records, parseReport('state=blocked'), T);
+  assert.equal(at({ records }), false);
+});
 
 test('a shell at its prompt has nothing to say', () => {
   assert.equal(statusOf(none, T), null);

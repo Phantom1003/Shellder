@@ -4,7 +4,22 @@
 import { ICONS } from './icons.js';
 
 const tauri = window.__TAURI__;
-export const invoke = (cmd, args) => tauri.core.invoke(cmd, args);
+/// A call of the app's. One about a host reached through another machine
+/// that this one has not asked about yet waits for that (`hopReady`).
+export function invoke(cmd, args) {
+  const h = args && (args.host || (args.source && args.source.host));
+  return typeof h === 'string' && h.includes(HOP) && isHop(h) && !(state && state.resolved[h]) && !cmd.startsWith('hop_') && cmd !== 'term_open'
+    ? hopReady(h).then(() => tauri.core.invoke(cmd, args)) : tauri.core.invoke(cmd, args);
+}
+/// A host reached through another machine, ready for what opens on it:
+/// that machine asked about it and a login there (`Model::reach`). Those
+/// that ask meanwhile are answered together.
+const readying = new Map();
+export function hopReady(h) {
+  if (!isHop(h)) return Promise.resolve();
+  if (!readying.has(h)) readying.set(h, tauri.core.invoke('hop_ready', { host: h }).finally(() => readying.delete(h)));
+  return readying.get(h);
+}
 /// The display's own pixel ratio, read before a page changes what
 /// `window.devicePixelRatio` says (the Console does, for its terminals).
 export const REAL_DPR = window.devicePixelRatio || 1;
@@ -427,7 +442,16 @@ export const LOCAL = 'this machine';
 /// hear each other's trees.
 export const hostKey = h => 'files-' + [...new TextEncoder().encode(h)]
   .map(b => (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b === 45 ? String.fromCharCode(b) : '_' + b.toString(16).padStart(2, '0')).join('');
-export const hostName = h => h === LOCAL ? t('this machine') : h;
+/// (A host reached through another is named after both, `core::hops`.)
+export const hostName = h => h === LOCAL ? t('this machine') : h.split(HOP).join(' › ');
+const HOP = '~';
+/// The hosts of this machine's ssh config, the ones reached through
+/// another machine (`via`) left out: they are that machine's.
+export const ownHosts = s => s && s.hosts ? s.hosts.filter(h => !h.via) : [];
+/// The machine of this one's config a host is reached through, itself
+/// for a host of its own.
+export const rootOf = h => { const s = currentState(); return h === LOCAL || !h.includes(HOP) || (s && s.hosts.some(o => o.alias === h && !o.via)) ? h : h.split(HOP)[0]; };
+export const isHop = h => rootOf(h) !== h;
 
 // MARK: DOM
 

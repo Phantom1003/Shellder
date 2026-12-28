@@ -101,7 +101,7 @@ fn status() -> i32 {
 fn hosts() -> i32 {
     let cat = catalog::load();
     let locked = prefs::locked_hosts();
-    for e in &cat.entries {
+    for e in cat.entries.iter().filter(|e| e.via.is_none()) {
         let mark = if locked.contains(&e.alias) { "*" } else { " " };
         match ssh::control_path(&e.alias) {
             Ok(cp) => println!(

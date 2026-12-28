@@ -18,6 +18,10 @@ pub struct HostEntry {
     pub aliases: Vec<String>,
     /// File the block was read from.
     pub source: String,
+    /// The machine it is reached through, for a host of that machine's
+    /// ssh config and not of this one's (`hops`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 /// What `ssh -G alias` resolves to for a host.
@@ -105,11 +109,17 @@ pub struct Catalog {
 
 /// Reads Host aliases straight from ~/.ssh/config (following Include).
 /// Patterns (`*`, `?`, `!`) and Match blocks are skipped: they are not
-/// something one can open a master connection to.
+/// something one can open a master connection to. After them the hosts
+/// reached through one of them (`hops`).
 pub fn load() -> Catalog {
     let mut r = Catalog::default();
     let mut seen = HashSet::new();
     parse(&config::get().ssh_config_file, 0, &mut r, &mut seen);
+    r.entries
+        .extend(super::hops::entries().into_iter().filter(|e| {
+            let root = e.alias.split(super::hops::SEP).next().unwrap_or("");
+            !seen.contains(&e.alias) && seen.contains(root)
+        }));
     r
 }
 
@@ -118,6 +128,7 @@ pub fn load() -> Catalog {
 /// no other). What `ssh::resolve_cached` watches.
 pub fn files_read_by_ssh() -> Vec<String> {
     let mut files = load().files;
+    files.push(config::path_str(&super::hops::config_file()));
     if !config::get().config_overridden {
         files.push("/etc/ssh/ssh_config".into());
     }
@@ -170,6 +181,7 @@ fn parse(file: &Path, depth: usize, r: &mut Catalog, seen: &mut HashSet<String>)
                     alias: primary.clone(),
                     aliases: names[1..].to_vec(),
                     source: name.clone(),
+                    via: None,
                 });
             }
             "include" => {

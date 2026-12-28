@@ -31,7 +31,7 @@ The settings button opens the Settings window (⌘,), described in [Terminal set
 
 | Panel | What it shows |
 |---|---|
-| [Tasks panel](console-tabs.md#the-tasks-panel) | The tasks of this window, each with its tabs and what they are doing; then the tasks of the other windows and the detached shells. |
+| [Tasks panel](console-tabs.md#the-tasks-panel) | The tasks of this window, each with its tabs and what they are doing; then the tasks of the other windows, the ones this machine keeps and the detached shells. |
 | [Targets panel](#the-targets-panel) | This machine and every host of the host list, a card each. |
 
 The Tasks panel's button carries an orange dot while a tab waits for you; the Targets panel's a red or yellow one while a host is in trouble (red for a host whose attempt failed, yellow for a locked host that dropped and is being brought back), until the panel has been shown. The panel shown is kept on this machine.
@@ -46,13 +46,11 @@ The Targets panel has this machine first, as *Local*, then every host of the hos
 | *Retry now* | On a host that is waiting to be tried again: tries at once. |
 | *Take over* | On a host whose master someone else started: closes it and starts one of Shellder's own. |
 | The lock | Locks or unlocks the host (see [Connecting and locking](switch-and-lock.md)); dimmed while the host is unlocked. It is there only where the platform's ssh has ControlMaster (macOS, Linux), and not where ssh runs inside Shellder (a phone). |
-| + (*New task*) | A new task on that host, with a shell in the home directory. |
+| + (*New task*) | A new task on that host, in the directory picked. |
 
-What is opened from this panel, a shell, a directory or a file, is a [task](console-tabs.md#tasks) of its own, unless *Add to this task* is chosen for it.
+What is opened from this panel is a [task](console-tabs.md#tasks), one the host keeps or a new one.
 
 The row's context menu has *New task*, *Add to the side bar* (a [part](#the-hosts-of-a-panel) for this host in the panel open in the right side bar), *Reconnect* and *Disconnect* while the host is on, and *Host Settings*, which opens the [Host Settings window](host-settings.md) on the host's page (its connection, credentials, reconnect rule and configuration). There is no *Connect* here: a shell logs in by itself, through the master when one is up. The connect button is on the host page.
-
-*Tasks* in that menu lists the tasks of the Shellder that runs on that host, when one does: every Shellder writes its own Console windows' tasks to `~/.cache/shellder/tasks` on its machine (under `$XDG_CACHE_HOME` where that is set), and this one reads them there through the host's connection. A task chosen opens here as it is laid out there, with its tabs on other hosts too: a tab on that machine itself is a tab on the host, and a tab on another host is found by that host's address, whatever either machine's ssh config calls it; a tab on a host this machine has no entry for is left out. A kept shell is the same shell on both machines, so closing its tab here ends it there. What is opened is a task of this window from then on, and nothing is written back. On any host but the one read from, no command is taken from the file: a shell opens in its directory and a tmux or screen session is attached to by name.
 
 The three buttons at the panel's top right read `~/.ssh/config` again, open it in your editor, and open the Host Settings window (⌘⇧,) on the page of the host of the tab with the keyboard focus, or of the card opened since.
 
@@ -69,25 +67,21 @@ At the top of an open card is the **host summary**, two lines on every host:
 
 It is read every ten seconds while the panel is on screen, through the host's master, or comes with the readings when the host is also the one the right side bar shows. A host that is not up has no summary. The full readings are in the [Status panel](console-status.md).
 
-#### Recent directories
+#### The host's tasks
 
-Under *Recent* the card lists directories of the host, the last opened first, eight at most. A directory gets there in one of three ways: its path is typed into the [path bar](files-window.md#the-path-bar) of a Files window, a shell is opened in it with *Open here*, or it is picked with the button beside *Recent*. Where your shells happen to be is not recorded, and the home directory is never listed. The list is kept on this machine, for each host, and is the same in every window. While it is empty the card says *None*.
-
-A click on a directory begins a [task](console-tabs.md#beginning-a-task) there, with a shell in it. The card shows no files. The directory's context menu:
+Under *Tasks* the card lists the [tasks the host keeps](console-tabs.md#where-a-task-is-kept), whichever Shellder began them, each with its name and its directory. The ones this window has open are brighter. A click opens a task as it was left, or shows it when it is open here already. While the host keeps none the card says *None*; while the host is not up its tasks are dimmed, and are the ones read last. The row's context menu:
 
 | Item | What it does |
 |---|---|
-| *Open here* | A new task, with a shell in the directory, as a click does. |
-| *Add to this task* | A shell in the directory, in the task shown. |
-| *Open in Files* | Shows the directory in the [Files panel](console-files.md#the-files-panel). |
-| *Open in the Files window* | Shows the directory in the [Files window](files-window.md). |
-| *Copy path* | Puts its path on the clipboard. |
-| *Remove from list* | Takes it off the list. |
+| *Open* | Opens the task, as a click does. |
+| *Rename…* | Gives it another name. |
+| *Close* | For a task open here: takes it out of this window. It stays on the host. |
+| *End* | Deletes the task from the host and ends its shells. |
 
-The folder button beside *Recent* begins a task anywhere else on the host. It opens a tree of the host's folders and files, from the home directory:
+The + on the host's row begins a task. It opens a tree of the host's folders and files, from the home directory:
 
-- a click on a folder's name begins a task with a shell in it, and the arrow before the name shows what is in the folder;
-- a click on a file begins a task with its [preview](console-files.md#the-preview-tab);
+- a click on a folder's name begins a task there with a shell in it, and the arrow before the name shows what is in the folder;
+- a click on a file begins a task in the file's folder with its [preview](console-files.md#the-preview-tab);
 - a path can be typed in the field at the top, `~` being the home directory; Return opens it, a folder or a file.
 
 Hidden files are listed when the host's Files panel shows them. A path typed reaches them either way.

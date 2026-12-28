@@ -6,9 +6,14 @@ if status is-interactive; and not set -q SHELLDER_SHELL_INTEGRATION_DONE
     set -g SHELLDER_SHELL_INTEGRATION_DONE 1
     function __shellder_precmd --on-event fish_prompt
         set -l st $status
-        printf '\e]133;D;%s\a\e]7;file://%s%s\a\e]133;A\a' $st (hostname 2>/dev/null) (string escape --style=url -- $PWD | string replace -a '%2F' '/')
+        # What is on, said with the directory: a tmux keeps it for whoever
+        # asks when no terminal is there to have heard it.
+        set -l at idle
+        jobs -p >/dev/null 2>&1; and set at jobs
+        printf '\e]133;D;%s\a\e]7;file://%s%s#shellder=%s\a\e]133;A\a' $st (hostname 2>/dev/null) (string escape --style=url -- $PWD | string replace -a '%2F' '/') $at
     end
     function __shellder_preexec --on-event fish_preexec
+        printf '\e]7;file://%s%s#shellder=run\a' (hostname 2>/dev/null) (string escape --style=url -- $PWD | string replace -a '%2F' '/')
         printf '\e]133;C;cmdline_url=%s\a' (string sub -l 1000 -- "$argv[1]" | string collect | string escape --style=url)
     end
     # The prompt's end: the prompt function, wrapped at the first prompt,

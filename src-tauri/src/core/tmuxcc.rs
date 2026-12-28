@@ -48,6 +48,10 @@ pub enum Event {
     Exit {
         reason: Option<String>,
     },
+    /// Another client shows this session now.
+    Joined {
+        session: String,
+    },
     /// Any other notification, by its name (`window-add`,
     /// `session-changed`, `layout-change` …).
     Other(String),
@@ -131,6 +135,10 @@ impl Parser {
             }),
             b"exit" => Some(Event::Exit {
                 reason: Some(text(args)).filter(|s| !s.is_empty()),
+            }),
+            // `%client-session-changed client-12 $0 name`.
+            b"client-session-changed" => Some(Event::Joined {
+                session: text(split(split(args).1).1),
             }),
             _ => Some(Event::Other(text(name))),
         }
@@ -330,6 +338,86 @@ pub fn restore(state: &State, under: &[Vec<u8>], lines: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
+/// The session's options a Shellder writes for the next client, this
+/// machine's or another's: a client has shown it (`SEEN`), the user left
+/// it there to come back to (`LEFT`), and the command started last, with
+/// when (`CMD`: seconds since 1970, a space, its words).
+pub const SEEN: &str = "@shellder-seen";
+pub const LEFT: &str = "@shellder-left";
+pub const CMD: &str = "@shellder-cmd";
+
+/// What the shell integration has the shell say of itself, on the
+/// directory it reports (OSC 7, which tmux keeps with the pane whether
+/// or not a client is there): `idle` at its prompt, `jobs` there with
+/// jobs in the background, `run` while a command runs. None for a shell
+/// that says nothing of the kind.
+pub fn shell_state(path: &str) -> Option<&str> {
+    let (_, word) = path.rsplit_once("#shellder=")?;
+    ["idle", "jobs", "run"].into_iter().find(|w| *w == word)
+}
+
+/// tmux's own test for a shell at its prompt with nothing left running.
+pub const IS_IDLE: &str = "#{m:*shellder=idle,#{pane_path}}";
+
+/// Whether the session was shown before, what its shell last said and
+/// the command it started last: read by `word`.
+pub fn ask_word(pane: &str) -> String {
+    format!("display-message -p -t {pane} '#{{{SEEN}}}\t#{{pane_path}}\t#{{{CMD}}}'")
+}
+
+/// The answer to `ask_word` as the marks of the shell integration the
+/// terminal missed (`capture` has no mark in it): the directory, a
+/// prompt (`back=1`, for one come back to) and, while a command runs,
+/// its start, with when (`start=`) and its words. Empty for a shell that
+/// says nothing.
+pub fn word(line: &[u8]) -> Vec<u8> {
+    let line = text(line);
+    let mut f = line.splitn(3, '\t');
+    let seen = f.next() == Some("1");
+    let path = f.next().unwrap_or("");
+    let (at, cmd) = f.next().and_then(|c| c.split_once(' ')).unwrap_or(("", ""));
+    let Some(state) = shell_state(path) else {
+        return Vec::new();
+    };
+    if path.chars().any(char::is_control) {
+        return Vec::new();
+    }
+    let back = if seen { ";back=1" } else { "" };
+    let mut out = format!("\x1b]7;{path}\x07\x1b]133;A{back}\x07");
+    if state == "run" {
+        out.push_str("\x1b]133;C");
+        if at.parse::<u64>().is_ok() {
+            out.push_str(&format!(";start={at};cmdline_url="));
+            for b in cmd.bytes() {
+                if b.is_ascii_alphanumeric() {
+                    out.push(b as char);
+                } else {
+                    out.push_str(&format!("%{b:02X}"));
+                }
+            }
+        }
+        out.push('\x07');
+    }
+    out.into_bytes()
+}
+
+/// An option of the pane's session set to `value`, whatever is in it:
+/// every byte in octal, so nothing is the command's own syntax.
+pub fn set(pane: &str, option: &str, value: &str) -> String {
+    let octal: String = value.bytes().map(|b| format!("\\{b:03o}")).collect();
+    format!("set-option -t {pane} {option} \"{octal}\"")
+}
+
+pub fn unset(pane: &str, option: &str) -> String {
+    format!("set-option -u -t {pane} {option}")
+}
+
+/// The session ended, if its shell is at its prompt with nothing left
+/// running: tmux looks and ends it in one go.
+pub fn end_if_idle(pane: &str) -> String {
+    format!("if-shell -F -t {pane} '{IS_IDLE}' 'kill-session -t {pane}'")
+}
+
 /// Flow control, from tmux 3.2 on: output a client has not taken for
 /// `seconds` is held back (`%pause`) instead of the client being thrown
 /// out as too slow; the output then comes as `%extended-output`.
@@ -375,6 +463,51 @@ mod tests {
                     data: Vec::new()
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_shells_word_comes_as_the_marks_it_missed() {
+        let of = |l: &str| String::from_utf8(word(l.as_bytes())).unwrap();
+        // A new one, at its first prompt; one come back to.
+        assert_eq!(
+            of("\tfile://h/a%20b#shellder=idle\t"),
+            "\x1b]7;file://h/a%20b#shellder=idle\x07\x1b]133;A\x07"
+        );
+        assert_eq!(
+            of("1\tfile://h/a#shellder=jobs\t12 make"),
+            "\x1b]7;file://h/a#shellder=jobs\x07\x1b]133;A;back=1\x07"
+        );
+        // One at work: since when, and the command, whatever is in it.
+        assert_eq!(
+            of("1\tfile://h/a#shellder=run\t1700000000 a \x07;é"),
+            "\x1b]7;file://h/a#shellder=run\x07\x1b]133;A;back=1\x07\
+             \x1b]133;C;start=1700000000;cmdline_url=a%20%07%3B%C3%A9\x07"
+        );
+        // A shell without the integration, another's word, a path that
+        // is none.
+        for none in [
+            "",
+            "1\t\t",
+            "1\tfile://h/a\t1 x",
+            "1\tfile://h/a#shellder=no\t",
+            "1\t\x1b]#shellder=idle\t",
+        ] {
+            assert_eq!(of(none), "", "{none:?}");
+        }
+        assert_eq!(
+            set("%3", CMD, "1 a\"é"),
+            "set-option -t %3 @shellder-cmd \"\\061\\040\\141\\042\\303\\251\""
+        );
+    }
+
+    #[test]
+    fn another_client_on_the_session_is_told() {
+        assert_eq!(
+            events(&["%client-session-changed client-12 $0 s1"]),
+            vec![Event::Joined {
+                session: "s1".into()
+            }]
         );
     }
 

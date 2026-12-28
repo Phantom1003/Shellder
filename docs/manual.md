@@ -130,15 +130,44 @@ side bar. A task is what you are working on with everything opened for
 it: tabs of any kind (terminals, a file's preview, a diff) on any hosts,
 in groups side by side. A window holds several and shows one, the
 programs in the others going on. (A *session* is only what runs on a
-host under tmux or screen; a tab can be attached to one.) A task has the
-name of its oldest tab's directory, file or session, the host's while
-that shell is at home, or one given with *Rename…*; it goes with its
-last tab, the window's last one staying, empty. ⌘⇧N, or the + at the
-head of the Tasks panel, begins one with a shell at home on the host of
-the tab with the keyboard; *Move to a new task* in a tab's menu makes
+host under tmux or screen; a tab can be attached to one.) A task
+belongs to a directory, the one it was begun in, and gets a name of a
+colour and an animal, a fruit or a vegetable (*Teal Otter*), or one
+given with *Rename…*. ⌘⇧N, or the + at the head of the Tasks panel,
+begins one with a shell on the host and in the directory of the tab with
+the keyboard; *Move to a new task* in a tab's menu makes
 one of that tab, and a tab dragged onto a task's row in the panel moves
 there, as does a tab's row of the panel itself; dropped on a tab's row
 of the other task, it goes into that tab's group, right after it.
+
+The machine a task's directory is on keeps the task, this one or a host:
+a file a task in `~/.local/state/shellder/tasks` there (under
+`$XDG_STATE_HOME` where that is set), written a moment after something
+in it changed. The host needs no Shellder, only an `sh`. Any Shellder
+that reaches the host lists the task in the host's card and opens it
+with its groups and tabs, its temporary sessions being the same shells.
+One client has a task at a time: opened by another, it says *Open
+elsewhere* in the first one's Tasks panel, its shells let go there, and
+a click on the row, or Return in a tab, takes it back as the other left
+it. A host that is not up is caught up with once it is; a task another
+client opened meanwhile is as that client left it. *Close* takes a task
+out of the window (it stays on its machine, its temporary sessions
+running; what is no such session ends), *End* deletes it from its
+machine and ends its shells, as closing its last tab does; both ask
+first when something runs that would end. The window's last task stays,
+empty.
+
+A task's tabs may be on the hosts its machine knows, the entries of that
+machine's own ssh config, with nothing about them here: a right click on
+the + beside the tabs lists them (`gpu-box › node-3`), beside the task's
+directory, this machine and its own hosts. The connection goes through
+the machine, with the address, the user and the port its config says.
+The keys stay there: an ssh agent started on it for the while signs with
+them, and a passphrase is asked for in the prompt window. A
+`ProxyJump` or `ProxyCommand` of that config is run there and never
+here. The machine's sshd must allow forwarding (`AllowTcpForwarding` and
+`AllowStreamLocalForwarding`, both on by default), and a login only
+Kerberos gives is not passed on.
 
 The left side bar has a strip of icons under the traffic lights (the
 strip and the top line of the right side bar drag the window): Tasks (below),
@@ -147,8 +176,8 @@ and the hosts, a card each. A card's row is the host's dot, its name
 with what is wrong with it underneath (a failed attempt's reason in
 red), *Retry now* while it waits to be tried again, *Take over* when
 someone else's master is up, the lock (only where ssh has ControlMaster,
-macOS and Linux; dimmed while unlocked) and a + that begins a task there
-with a shell at home; no *Connect*, a shell logging in by itself. A
+macOS and Linux; dimmed while unlocked) and a + that begins a task there;
+no *Connect*, a shell logging in by itself. A
 click on the row opens the card under it, one at a time, whatever tab is
 brought up meanwhile, and has the parts of the right side bar that
 follow the tab show that host until another tab is brought up; a second click shuts it. An open card has the
@@ -157,35 +186,21 @@ host in short, two lines on every host: its address, cores and memory
 each for the CPU, the memory, the GPUs where there are any and the disk,
 their details in the tooltips; it is read every ten seconds while the
 panel is on screen, through the host's master, a host that is not up not
-at all. Under that, *Recent* is the directories opened by their path in
-the Files window's path bar or with *Open here* in a folder's menu,
-eight at most, never the home directory and never gathered from where
-the shells have been; they are kept on this machine for each host, the same in every window. A
-click on one begins a task there, with a shell in it (*Open here* in its
-menu); the menu also has *Add to this task* (a shell there in the task
-shown), *Open in Files* (the right side bar's Files panel), *Open in the
-Files window*, *Copy path* and *Remove from list*. The card shows no
-files: the folder button beside *Recent* is for everywhere else on the
-host, a tree of its folders and files, from home, with a field for a
-path (`~` is home): a click on a folder's name begins a task with a shell
-in it, on a file's one with its preview, and the arrow opens a folder in
-the tree. Hidden files are listed where the Files panel shows them. The row's menu begins a task, adds the host
-to the right side bar (*Add to the side bar*), reconnects,
-disconnects and opens the Host Settings window on the host's page, and
-the buttons at the panel's top right read the ssh config again, open it
-in the editor and open the Host Settings window (⌘⇧,). With the
-keyboard in the panel, ↩ on a host's row is its + and ⇧↩ opens its card.
-The menu's *Tasks* lists the tasks of the Shellder that runs on that
-host: every Shellder writes its Console windows' tasks to
-`~/.cache/shellder/tasks` on its own machine, and another reads them
-there through the host's connection. One chosen opens here laid out as
-there, its tabs on other hosts included (a host is found by its
-address, whatever each ssh config calls it; a tab on a host not in
-this machine's config is left out), as a task of this window; nothing
-is written back. A kept shell is the same shell on both machines, and
-its tab closed here ends it. Away from the host read from, no command
-is taken from the file: a shell opens in its directory, a tmux or
-screen session is attached to by name.
+at all. Under that, *Tasks* is the tasks the host keeps, whichever
+Shellder began them, each its name and its directory, the ones open here
+brighter; a click opens one, or shows it, and its menu has *Open*,
+*Rename…*, *Close* and *End*. Those of a host that is not up are the
+ones read last. The row's + begins a task: a tree of the host's folders
+and files, from home, with a field for a path (`~` is home), where a
+click on a folder's name begins a task there with a shell in it, on a
+file's one with its preview, and the arrow opens a folder in the tree.
+Hidden files are listed where the Files panel shows them. The row's menu
+begins a task too, adds the host to the right side bar (*Add to the side
+bar*), reconnects, disconnects and opens the Host Settings window on the
+host's page, and the buttons at the panel's top right read the ssh
+config again, open it in the editor and open the Host Settings window
+(⌘⇧,). With the keyboard in the panel, ↩ on a host's row is its + and ⇧↩
+opens its card.
 A red or yellow dot on the Targets button says that a host is in
 trouble, red for a failed attempt, yellow for a locked host that dropped
 and is being brought back, until the panel has been shown; an orange one
@@ -329,7 +344,7 @@ the choice is kept on this machine. The right side bar:
   (or Return, or *Open* in its menu) keeps the tab.
   On rows the right-click menu has: *Open* (a folder in the panel, a
   file), *Open here* (a folder: a shell in it, in the group with the
-  keyboard, and the folder at the head of *Recent* in the host's card),
+  keyboard),
   on a folder *Upload here…* (files picked on this machine) and *Add to
   Favourites*, *Download…* (a folder on this machine for what is
   selected), *New folder…* and *New file…* (in the folder, or beside the
@@ -360,8 +375,7 @@ the choice is kept on this machine. The right side bar:
   for the home directory or be one under the folder shown; the folders
   that begin as the name being typed does are listed under the field,
   Tab takes the marked one, ↩ shows it or what was typed, Esc leaves the
-  folder shown. A directory whose path was typed there is then under
-  *Recent* in the host's card. The star's panel lists the favourites,
+  folder shown. The star's panel lists the favourites,
   the folders shown last (its own *Recent*, a pin keeps one) and the
   places: the home directory and a few fixed ones. What is typed into
   its field filters the rows, ↑ and ↓ move the mark, ↩ shows the folder
@@ -514,7 +528,7 @@ the choice is kept on this machine. The right side bar:
 The window opens with a shell on the host in its first terminal tab; the
 + beside the tabs (or ⌘T) opens another shell in the task shown, on the
 host of the tab with the keyboard and in the directory of its shell when
-it says where it is (the shell integration, below). A new tmux or screen session is the + at the head of the
+it says where it is (the shell integration, below), else in the task's. A new tmux or screen session is the + at the head of the
 *Sessions* tab's tmux or screen part, an interactive job (`srun --pty bash`, `qsub -I`) the +
 at the head of the *Jobs* tab, where the host has a scheduler; × closes a tab, ⌘W the one with the
 keyboard (with no tab open, ⌘W closes the window, as ⌘⇧W does at any
@@ -693,12 +707,13 @@ for a binary outside an app bundle (a `cargo tauri dev` run): the log
 says `notification not shown`, once, and why.
 The Tasks panel, the left side bar's and no host's, has this window's
 tasks, the newest first and the one shown highlighted: each with an
-orange dot while a tab of it waits, its hosts when its name does not say
-them, a × under the pointer (it asks first when a command runs) and
-*Rename…* and *Close* in its menu, and under it a row for each tab; a
-task whose one tab says no more than its name is a single line. Then
-come the *Other windows*, their tasks and tabs, and under *Detached* the
-kept shells no tab shows (below), a click bringing one back in a task of
+orange dot while a tab of it waits, its directory in grey, with the
+machine for one that is not this one, a × under the pointer (*Close*)
+and *Rename…*, *Close* and *End* in its menu, and under it a row for
+each tab; a task that is one idle shell in its directory is a single
+line. Then come the *Other windows*, their tasks and tabs, under *This
+machine* the tasks it keeps that no window has open, and under *Detached* the
+temporary sessions detached here (below), a click bringing one back in a task of
 its own. A click on a row brings its tab up, its task and its window
 with it. A tab's row says what runs there and which of these it is.
 Waiting: its output rested on a question or a password is asked for at
@@ -715,7 +730,7 @@ connection dropped, the login failed), with *Connect again* in its menu.
 Idle: the rest, a shell at its prompt, a full-screen program, a preview.
 A tab whose ready bell is on has a bell on its row. A right click on a
 terminal's row acts on its tab in whichever window it is: the ready bell
-switched (*Ring when ready*, *Stop the ready bell*), a kept shell
+switched (*Ring when ready*, *Stop the ready bell*), a temporary session
 detached, an idle tab marked unread, to come back to (shown as ended,
 *Unread*, until it is looked at), what ended in a tab marked seen
 without going there, the tab closed (with a command running in it, its
@@ -789,16 +804,36 @@ reading a bracketed paste would run as they land, every line but the
 last, so a strip asks first (⌘↩ pastes, Esc does not); a shell of
 today, or an editor, reads a bracketed paste and is not asked for.
 
-Kept shells (*Keep shells in tmux* in Settings, on by default): a
+Temporary sessions (*Keep temporary sessions in tmux* in Settings, on by default): a
 new shell tab's shell runs in a tmux session on its host, on a tmux
 server of the app's own (`tmux -L shellder`, no config file), and the
 tab is its client in control mode, so nothing of tmux shows. The shell
 outlives the connection: a tab that connects again, after a drop, a
 quit or a closed window, is the same shell with what it showed. Closing
 the tab ends the shell; *Detach* in the tab's menu leaves it on the
-host and lists it under *Detached* in the Tasks panel, where it is
-attached again or ended. tmux 3.2 or later on the host, a plain shell
-without one.
+host. When the window closes or Shellder quits, *Keep* in Settings says
+what stays: *Unfinished*, the default, a shell with a command running,
+with jobs in the background or with something you have not dealt with (a
+command that failed or ended unseen; after one that ran long, or a
+shell come back to, until a key is typed in it), while the others end,
+a tab that comes back to one beginning a new shell in its directory;
+*All*, every one. A connection that drops ends none. The Sessions panel
+of a host lists, under *Temporary sessions*, the ones there that no tab of this
+Shellder shows, whichever Shellder began them, with the command one is
+running and *Open elsewhere* on one that another client shows: a click
+brings it into a tab of the task shown, the other client's tab then
+saying *Open elsewhere* (Return there takes it back), and the row's
+cross ends it, after asking. *Detached* in the Tasks panel has only the
+ones whose tab here was detached, or closed while its connection was
+lost. *Idle limit* (10) is how
+many idle ones no tab shows stay on a host: over it the ones used
+longest ago end, never one at work, one detached by hand, or one that
+does not say what it is at. tmux 3.2 or later on the host, a plain shell
+without one. That server has `allow-passthrough` on: the tab gets a
+program's notification wrapped or not, but a program that finds the
+option off says nothing (Claude Code). Claude Code notifies only a
+terminal it knows by name: choose a channel in its `/config`
+(*Notifications*: Kitty, iTerm2 or Ghostty), and it does here too.
 
 The shell integration: a shell started from the Console (a new tab or
 task, *Open here*, not a tmux or screen session, whose shell was started
@@ -808,7 +843,7 @@ status (OSC 133, what iTerm2, VS Code and Ghostty speak too: a shell
 that already has one of theirs is understood as well), say what the
 command is (`cmdline_url`, as kitty and fish do; read off the screen
 where the shell does not say) and report the
-shell's directory (OSC 7). The Console then names the tab after the
+shell's directory (OSC 7), with whether something runs. The Console then names the tab after the
 directory (unless the shell sets a title itself), opens a new shell
 (⌘T, +) in the directory of the shell with the keyboard, scrolls to the
 previous or the next prompt with ⌘↑ and ⌘↓ (the command reached, prompt
@@ -950,7 +985,7 @@ every Console window. What follows are the defaults on macOS.
 
 | key | does |
 | --- | --- |
-| ⌘⇧N | a new task, with a shell at home on the host of the tab with the keyboard (Ctrl+Alt+Shift+N on Linux) |
+| ⌘⇧N | a new task, with a shell on the host and in the directory of the tab with the keyboard (Ctrl+Alt+Shift+N on Linux) |
 | ⌘T | a new shell in the task shown, on the host and in the directory of the tab with the keyboard |
 | ⌘W | closes the tab with the keyboard; with no tab open, the window |
 | ⌘⌥W | closes the group, every tab of it |

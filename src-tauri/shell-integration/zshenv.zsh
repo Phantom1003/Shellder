@@ -25,24 +25,29 @@ if [[ -o interactive && -z ${SHELLDER_SHELL_INTEGRATION_DONE-} ]]; then
   }
   # First of the precmds, so that $? is the command's.
   __shellder_precmd() {
-    local st=$?
-    printf '\033]133;D;%s\a\033]7;file://%s%s\a\033]133;A\a' "$st" "${HOST-}" "$(__shellder_urlencode "$PWD")"
+    printf '\033]133;D;%s\a\033]133;A\a' "$?"
   }
   # The command as typed goes with its start: a theme that draws its prompt
   # anew (powerlevel10k) leaves none of the marks to read it off the screen by.
   __shellder_preexec() {
     local c=${1:-$3}
-    printf '\033]133;C;cmdline_url=%s\a' "$(__shellder_urlencode "${c[1,1000]}")"
+    printf '\033]7;file://%s%s#shellder=run\a\033]133;C;cmdline_url=%s\a' "${HOST-}" "$(__shellder_urlencode "$PWD")" "$(__shellder_urlencode "${c[1,1000]}")"
   }
-  # Last of them, after a theme's own precmd has set the prompt.
+  # Last of them, after a theme's own precmd has set the prompt: its end;
+  # and the directory, after a hook that reports it too (oh-my-zsh's), with
+  # what is on: a tmux keeps the last one said for whoever asks when no
+  # terminal is there to have heard it.
   __shellder_mark() {
     [[ $PS1 == *$'%{\033]133;B\a%}'* ]] || PS1="${PS1}"$'%{\033]133;B\a%}'
+    local at=idle
+    (( ${#jobstates} )) && at=jobs
+    printf '\033]7;file://%s%s#shellder=%s\a' "${HOST-}" "$(__shellder_urlencode "$PWD")" "$at"
   }
   # Hooked at the first prompt, when .zshrc is done: ours go round what it set.
   __shellder_init() {
     precmd_functions=(__shellder_precmd ${precmd_functions:#__shellder_(init|precmd|mark)} __shellder_mark)
     preexec_functions=(${preexec_functions:#__shellder_preexec} __shellder_preexec)
-    printf '\033]7;file://%s%s\a\033]133;A\a' "${HOST-}" "$(__shellder_urlencode "$PWD")"
+    printf '\033]133;A\a'
     __shellder_mark
   }
   precmd_functions+=(__shellder_init)

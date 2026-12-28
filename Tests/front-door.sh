@@ -80,7 +80,7 @@ until curl -s -o /dev/null "http://127.0.0.1:$PORT/say?l="; do
 done
 ZDOTDIR="$WORK/zsh" SHELLDER_STATE_DIR="$WORK/state" SHELLDER_SSH_CONFIG="$WORK/config" SHELLDER_NO_KEYCHAIN=1 \
     SHELLDER_UPDATE_API="http://127.0.0.1:$PORT/none" SHELLDER_PROBE="http://127.0.0.1:$PORT" \
-    src-tauri/target/debug/shellder >"$WORK/app.out" 2>&1 &
+    "${CARGO_TARGET_DIR:-src-tauri/target}/debug/shellder" >"$WORK/app.out" 2>&1 &
 APP=$!
 if [ -n "${DISPLAY_PID:-}" ] && [ -n "$FRONT" ]; then
     (sleep 2; open -b "$FRONT" 2>/dev/null || true) &

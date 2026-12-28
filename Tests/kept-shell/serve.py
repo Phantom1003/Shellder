@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +48,8 @@ def main():
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if url.path == "/wait":
+                time.sleep(0.04)
             if url.path == "/say":
                 heard(urllib.parse.parse_qs(url.query).get("l", [""])[0])
             self.send_response(204)

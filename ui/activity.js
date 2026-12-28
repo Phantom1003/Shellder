@@ -73,6 +73,15 @@ export function quieted(f, now) {
   return f.lastOut - r.typedAt >= LONG_MS && now - f.lastOut >= QUIET_MS;
 }
 
+/// Whether the user is done with a shell, which then need not stay on
+/// its host when the window goes: at its prompt (`prompt`: it has said
+/// so), with nothing said or asked in it that was not seen, and what it
+/// showed dealt with (`due`: a command that took a while has ended in
+/// it, or the tab came back to it, and no key was typed since).
+export function handled(f) {
+  return !!f.prompt && !f.running && !f.due && !f.ended && !f.attention && !f.question && !f.progress && !urgent(f.records);
+}
+
 /// The list in the order it is shown: who waits, the one waiting longest
 /// first; who works, the longest first; what ended, the latest first;
 /// and the tabs at rest ('idle': a shell at its prompt, a full-screen

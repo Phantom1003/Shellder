@@ -6,7 +6,7 @@ The tab area is the middle of the Console. It shows one task at a time. A task h
 
 ## Tasks
 
-A **task** is what you are working on, with everything opened for it: a shell on one host, another on a second, a file beside them, a diff. Its tabs can be of any kind and on any hosts. A window holds as many tasks as you like and shows one; the programs in the others go on. The [Tasks panel](#the-tasks-panel) lists them.
+A **task** is what you are working on, with everything opened for it: a shell on one host, another on a second, a file beside them, a diff. Its tabs can be of any kind and on any hosts. A window holds as many tasks as you like and shows one; the programs in the others go on. The [Tasks panel](#the-tasks-panel) lists them. A task belongs to a directory, and is kept by the machine that directory is on.
 
 A task is not a session. A session, in this book, is what runs on a host under tmux or screen; a tab of a task can be attached to one.
 
@@ -14,22 +14,44 @@ A task is not a session. A session, in this book, is what runs on a host under t
 
 | Way | What the task begins with |
 |---|---|
-| + in the head of the Tasks panel, or ⌘⇧N | A shell in the home directory, on the host of the tab with the keyboard focus. |
-| + on a host's row in the [Targets panel](console.md#the-targets-panel) | A shell in the home directory of that host. |
-| A click on a [recent directory](console.md#recent-directories) in a host card | A shell in that directory. |
-| The folder button beside *Recent* in a host card | A shell in the folder picked, or the preview of the file picked. |
+| + in the head of the Tasks panel, or ⌘⇧N | A shell on the host and in the directory of the tab with the keyboard focus. |
+| + on a host's row in the [Targets panel](console.md#the-targets-panel) | A shell in the folder picked, or the preview of the file picked. |
 | *Open here* in the context menu of a folder in the [Files window](files-window.md#context-menus) | A shell in that folder. |
 | *Move to a new task* in a tab's context menu | That tab. |
 
-*Add to this task* in the menu of a recent directory puts the shell into the task shown instead, in the group with the keyboard focus. What is opened from the right side bar goes into the task shown too.
+What is opened from the right side bar goes into the task shown.
 
-### Its name
+### Its name and its directory
 
-A task is named after its oldest tab: the directory of its shell, the file, or the session. While that shell is at home, the task has the host's name. *Rename…* in the context menu of its row gives it a name of its own.
+A new task gets a name made of a colour and an animal, a fruit or a vegetable, such as *Teal Otter*, that no other task of its machine has. *Rename…* in the context menu of its row gives it another. Beside the name, in grey, is the task's directory: the one it was begun in.
 
-### Closing a task
+### Where a task is kept
 
-A task goes when its last tab is closed. The × on its row, there while the pointer is on it, or *Close* in the row's context menu closes all its tabs at once; with a command still running in one of them, Shellder asks first (*Close this task?*). The window's last task stays, empty.
+The machine that a task's directory is on keeps the task: its name, its directory, its groups and its tabs. A task in a directory of this machine is kept here, one in a directory of a host on that host. The host needs no Shellder for that, only a shell: a task is a file in `~/.local/state/shellder/tasks` there (under `$XDG_STATE_HOME` where that is set), written a moment after something in the task changed.
+
+So any Shellder that can connect to the host opens the same task, from the [host's card](console.md#the-hosts-tasks), on another computer or on the phone. Its [temporary sessions](console-terminals.md#temporary-sessions) are the same shells, with what they showed.
+
+One client has a task at a time. The one that opens it last takes it over: the other shows *Open elsewhere* in the task's row and its shells are let go. A click on that row, or Return in one of its tabs, takes the task back as the other client left it.
+
+While the host cannot be reached, a task open here can still be looked at and changed, and is written to the host once that is up again. If another client opened the task meanwhile, that client's version is the one that counts.
+
+A tab on a host that only the client that opened it knows is not opened on another client, and is kept in the task for the one that can.
+
+### Hosts behind the task's machine
+
+A task on `gpu-box` can have tabs on the hosts that `gpu-box` knows, that is, the `Host` entries of its own `~/.ssh/config`. They need no entry in this machine's config, and this machine needs none of their keys. A right click on the [new-tab button](#opening-a-tab) lists them, and their name is shown as `gpu-box › node-3`. Such a host works as any other: shells, files, copies and forwards.
+
+- The connection goes through `gpu-box`, which only passes it on. The address, the user and the port are the ones `gpu-box`'s config says.
+- The keys stay on `gpu-box`: an ssh agent started there for as long as it is needed signs with them. A key with a passphrase asks for it in the prompt window.
+- A `ProxyJump` or `ProxyCommand` in `gpu-box`'s config is run on `gpu-box`, never on this machine.
+- `gpu-box`'s sshd must allow forwarding (`AllowTcpForwarding`, `AllowStreamLocalForwarding`; both are allowed unless switched off).
+- A login that only Kerberos gives is not passed on.
+
+### Closing and ending a task
+
+*Close* in the context menu of a task's row, or the × there while the pointer is on it, takes the task out of this window. The task stays on its machine with its temporary sessions running, and opens again from the host's card, or for this machine from *This machine* in the Tasks panel. A tab that is no temporary session ends, so with a command running in one Shellder asks first (*Close this task?*).
+
+*End* deletes the task from its machine and ends its shells; with a command still running it asks first. Closing the last tab of a task ends the task too. The window's last task stays, empty.
 
 ### Moving a tab to another task
 
@@ -59,7 +81,9 @@ A shell tab is named by its shell when the shell sets a title, otherwise after t
 
 ## Opening a tab
 
-The new-tab button (the + after the last tab) or ⌘T opens another shell tab in the task shown, in the group with the keyboard focus. It is on the host of the tab with the keyboard focus, whichever card is open in the Targets panel, and starts in that tab's directory when the shell says where it is (the shell integration, see [Inside a terminal](console-terminals.md)), and in the home directory otherwise.
+The new-tab button (the + after the last tab) or ⌘T opens another shell tab in the task shown, in the group with the keyboard focus. It is on the host of the tab with the keyboard focus, whichever card is open in the Targets panel, and starts in that tab's directory when the shell says where it is (the shell integration, see [Inside a terminal](console-terminals.md)), otherwise in the task's directory, or at home on a host that is not the task's machine.
+
+A right click on the new-tab button lists where else the shell can be: the task's directory, the hosts that the task's machine knows (as `gpu-box › node-3`, see [Hosts behind the task's machine](#hosts-behind-the-tasks-machine)), this machine, and the hosts of this machine's own list.
 
 What is opened from the right side bar, a session, a job, a container or a diff, opens in the task shown too, see [Sessions, jobs and containers](console-sessions.md). What is opened from the Targets panel begins [a task](#beginning-a-task).
 
@@ -136,9 +160,10 @@ The **Tasks panel** is a panel of the left side bar. It has every task of this w
 
 From top to bottom:
 
-- **This window's tasks**, the newest first, the one shown highlighted. A **task row** has the task's name, an orange dot while one of its tabs waits, and the hosts its tabs are on when the name does not say it. Under it is a row for each tab. A task whose one tab says no more than the task's name is a single line.
+- **This window's tasks**, the newest first, the one shown highlighted. A **task row** has the task's name, an orange dot while one of its tabs waits, and in grey the task's directory, with the machine for one that is not this one; *Open elsewhere* stands there instead while another client has the task. Under it is a row for each tab, with the tab's host when that is not the task's machine. A task that is one idle shell in its directory is a single line.
 - ***Other windows***: their tasks and tabs. A click on one brings its window forward.
-- ***Detached***: the [kept shells](console-terminals.md#kept-shells) that no tab shows, detached or closed while their connection was lost. A click brings one back in a task of its own; its row's menu has *Attach* and *End*.
+- ***This machine***: the tasks this machine keeps that no window has open. A click opens one.
+- ***Detached***: the [temporary sessions](console-terminals.md#temporary-sessions) that no tab shows, detached or closed while their connection was lost. A click brings one back in a task of its own; its row's menu has *Attach* and *End*.
 
 An **activity row**, the row of a tab, names what runs in the tab (a program's own title for it, when it reports one with OSC 7501, before the command; for a shell at its prompt, its directory), what it waits for or how it ended, and for how long. Its icon says which of these it is:
 
@@ -160,13 +185,13 @@ A tab is looked at when it is the one shown in its group, its task is the one sh
 
 ### The rows' menus
 
-A right click on a task row has *Rename…* and *Close*. A right click on the row of a terminal tab acts on that tab, in whichever window it is:
+A right click on a task row has *Rename…*, [*Close* and *End*](#closing-and-ending-a-task). A right click on the row of a terminal tab acts on that tab, in whichever window it is:
 
 | Item | What it does |
 |---|---|
 | *Ring when ready*, *Stop the ready bell* | Switches the tab's ready bell. |
 | *Connect again* (a tab whose connection is lost) | Starts the tab's terminal again, as Return in the tab does. |
-| *Detach* (a kept shell) | Closes the tab and leaves its shell on the host, listed under *Detached*. |
+| *Detach* (a temporary session) | Closes the tab and leaves its shell on the host, listed under *Detached*. |
 | *Mark as unread* (an idle tab) | Shows the tab as ended, with *Unread*, to come back to, until it is looked at. |
 | *Mark as seen* (a tab where something ended) | Takes what ended there off the row without going to the tab. |
 | *Close* | Closes the tab. With a command still running in it, its window comes forward and asks first. |
@@ -189,7 +214,7 @@ A command's start and end are told by the shell integration; the questions, the 
 | *Split down* | A second group below, showing what this tab shows. |
 | *Keep this tab* | Makes a temporary tab a kept tab. Only on a temporary tab. |
 | *Move to a new task* | Takes the tab out of this task into one of its own. Only when the task has more than one tab. |
-| *Detach* | Closes the tab and leaves its shell on the host. Only on a [kept shell](console-terminals.md#kept-shells). |
+| *Detach* | Closes the tab and leaves its shell on the host. Only on a [temporary session](console-terminals.md#temporary-sessions). |
 | *Open in Files* | Shows the folder of the file shown in the Files panel, with the file selected. A folded right side bar comes out for it. Only on a preview tab. |
 | *Copy path* | Puts the path of the file shown on the clipboard. Only on a preview tab. |
 | *Close* | Closes the tab. |

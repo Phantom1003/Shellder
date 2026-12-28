@@ -146,13 +146,13 @@
   };
   const clickOn = (d, e) => { for (const kind of ['mousedown', 'mouseup', 'click']) e.dispatchEvent(new d.defaultView.MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, detail: 1 })); };
   const steps = {
-    // The host's card, a task begun in its first directory, and a file of
+    // The host's card, the task it keeps in ~/project opened, and a file of
     // the Files panel opened beside it.
     files: async d => {
       await panel(d, d.querySelectorAll('#ltabs .tab')[1]);
       const card = () => [...d.querySelectorAll('#left-body .tcard')].find(c => c.textContent.includes('gpu-box'));
       if (!card().classList.contains('open')) { clickOn(d, card().querySelector('.trow')); await sleep(500); }
-      clickOn(d, card().querySelector('.wdir'));
+      clickOn(d, [...card().querySelectorAll('.krow')].find(r => r.title.endsWith('/project')));
       await sleep(900);
       await panel(d, d.querySelector('#tabs .tab[data-key=files]'));
       const row = () => d.querySelector('#side-body .filesbox tr[data-path$="README.md"]');

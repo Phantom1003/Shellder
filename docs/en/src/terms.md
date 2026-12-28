@@ -99,16 +99,17 @@ The left side bar (Tasks, Targets, the settings button), the task shown in the m
 |---|---|---|---|
 | **Console** | 控制台 | A host's window of readings and terminals. | Console; 监控台, Console |
 | **command palette** | 命令面板 | The search field with a list under it that ⌘⇧P opens in a Console: the window's tabs and tasks, the panels, the hosts and every action, found by typing. |  |
-| **task** | 任务 | What a Console window holds and shows one of at a time: tabs of any kind, on any hosts, in groups side by side. It has a name and goes with its last tab. | session (left for tmux and screen); 会话 |
-| **Tasks panel** | 任务面板 | A panel of the left side bar, which belongs to no host: this window's tasks, each with its tabs and what they are doing, then the tasks of the other windows, then the detached shells. | Activity panel; 活动面板 |
-| **task row** | 任务行 | A task in the Tasks panel: its name and its hosts. A click shows the task, a tab dragged onto it moves there. |  |
+| **task** | 任务 | What a Console window holds and shows one of at a time: tabs of any kind, on any hosts, in groups side by side. It has a name and a directory, and is kept by the machine that directory is on. *Close* takes it out of the window, *End* deletes it. | session (left for tmux and screen); 会话 |
+| **Tasks panel** | 任务面板 | A panel of the left side bar, which belongs to no host: this window's tasks, each with its tabs and what they are doing, then the tasks of the other windows, the ones this machine keeps that no window has open, and the detached shells. | Activity panel; 活动面板 |
+| **task row** | 任务行 | A task in the Tasks panel: its name and its directory. A click shows the task, a tab dragged onto it moves there. |  |
 | **activity row** | 活动行 | A tab in the Tasks panel or in the Activity list: what runs in it, what it waits for or how it ended, and for how long. A click brings the tab up. |  |
 | **Activity list** | 活动列表 | The tabs of every Console window that are not idle, in a menu that ⌘. opens in the quick terminal, which has no side bars. |  |
 | **left side bar** | 左侧栏 | The region at the window's left: its panel switcher under the traffic lights and one panel, the Tasks panel or the Targets panel; it folds away (⌘B), the switcher staying. | the side bar, the column; 左栏, 侧栏 |
-| **Targets panel** | 目标面板 | The left side bar's panel of this machine and the hosts, a host card each. What is opened from it is a new task. The buttons at its top right reload the ssh config, open it in the editor and open the Host Settings window. |  |
-| **host card** | 主机卡片 | A host in the Targets panel: a row with its status dot, its name, its lock (where ssh has ControlMaster) and + (a new task there). A click on the row opens the card, one at a time, with the host summary and the recent directories under it. The row's context menu reconnects, disconnects and opens the host page. | target row |
+| **Targets panel** | 目标面板 | The left side bar's panel of this machine and the hosts, a host card each. What is opened from it is a task, one the machine keeps or a new one. The buttons at its top right reload the ssh config, open it in the editor and open the Host Settings window. |  |
+| **host card** | 主机卡片 | A host in the Targets panel: a row with its status dot, its name, its lock (where ssh has ControlMaster) and + (a new task there). A click on the row opens the card, one at a time, with the host summary and the kept tasks under it. The row's context menu reconnects, disconnects and opens the host page. | target row |
 | **host summary** | 主机概要 | The two lines at the top of an open host card: the address, the cores and the memory; then a meter each for the CPU, the memory, the GPUs and the disk. | the compact Status; `tstat` in the code |
-| **recent directories** | 最近访问的目录 | The directories listed in an open host card under *Recent*: the ones opened by their path in the Files window, with *Open here* or with the folder button beside *Recent*. A click on one begins a task in it. | opened directories; `opened-dirs` in the code |
+| **kept tasks** | 保存的任务 | The tasks a machine keeps, listed under *Tasks* in its host card: the ones whose directory is on it, whichever Shellder began them. A click opens one. |  |
+| **host behind a machine** | 机器后面的主机 | A host that only another machine's ssh config names, reached through that machine with the keys kept there; shown as `gpu-box › node-3`. | hop; `VIA~NAME` in the code |
 | **settings button** | 设置按钮 | The gear at the foot of the left side bar's panel switcher, which opens the Settings window. | the gear in the top bar; `keysbtn` |
 | **right side bar** | 右侧栏 | The region at the window's right, the left side bar's mirror: its panel switcher down the window's edge and one panel, Status, Sessions, Ports, Diff, Files, or Jobs and Containers where a host has them. A panel is a list of hosts, a part each; it folds away (⌘⇧S), the switcher staying. | the column, the side bar |
 | **part** | 分栏 | One host's share of a panel of the right side bar, the same in every panel: a head with the host, and under it what the panel says of that host. It either follows the tab with the keyboard or is pinned to a host. | section, sub-tab, sub-column |
@@ -118,7 +119,7 @@ The left side bar (Tasks, Targets, the settings button), the task shown in the m
 | **panel switcher** | 面板切换条 | A side bar's strip of icons, down the window's edge. | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **panel button** | 面板按钮 | An icon of a panel switcher: it shows its panel, and the shown panel's button folds its side bar. | tab; `.tabstrip .tab` |
 | **Status panel** | 状态面板 | The host's readings, in cards. | the Status tab; 状态页, “状态”标签页 |
-| **Sessions panel** | 会话面板 | The host's tmux and screen sessions. | the Sessions tab |
+| **Sessions panel** | 会话面板 | The host's tmux and screen sessions and its temporary sessions. | the Sessions tab |
 | **Jobs panel** | 作业面板 | Your Slurm and PBS jobs, on a host that has a scheduler. | the Jobs tab |
 | **Containers panel** | 容器面板 | The Docker or Podman containers. | the Containers tab |
 | **Ports panel** | 端口面板 | The forwards, the direct connections and the host's own ports. | the Ports tab |
@@ -196,7 +197,7 @@ The left side bar (Tasks, Targets, the settings button), the task shown in the m
 | **terminal menu** | 终端菜单 | The context menu of a terminal. |  |
 | **path link** | 路径链接 | A path in a terminal's text: ⌘-click shows the file in the Files panel, ⌥⌘-click in a preview tab. | Paths are links too |
 | **shell integration** | Shell 集成 | The lines a shell started by the Console is given, which mark its prompts and report its directory. | shell integration |
-| **kept shell** | 保持的 shell | A shell tab's shell run in a tmux session of Shellder's own on its host, so that it outlives the tab's connection and the tab comes back with what it showed; one that no tab shows is *detached* (已分离). | persistent shell, session shell; 持久 shell |
+| **temporary session** | 临时会话 | A shell tab's shell run in a tmux session of Shellder's own on its host, so that it outlives the tab's connection and the tab comes back with what it showed; one that no tab shows is *detached* (已分离). | kept shell, persistent shell; 保持的 shell |
 | **prompt mark** | 提示符标记 | Where the shell integration says a prompt, a command or its output begins; what ⌘↑ and ⌘↓ jump between. | the marks |
 
 ## Features of the Console window

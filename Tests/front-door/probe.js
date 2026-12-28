@@ -99,13 +99,15 @@
       }
       if ($$('#left-body .lhead .rowbtn').length !== 3) throw new Error('the panel without its buttons: reload, edit, Host Settings');
       // The card of the host shown (this machine), open right under its
-      // row: its summary, the picker's button and, with no directory
-      // opened yet, a line that says so.
+      // row: its summary and the tasks it keeps, which is the one the
+      // window began with, named after a colour and a thing.
       const summary = await until('the summary in the card', 10000, () => $('.tcard.open > .trow + .tbody .tstat .meter'));
       await say(`the summary in the card is ${summary.textContent}`);
       if ($$('.tcard.open').length !== 1 || $('.tcard.open .trow .name').textContent !== names[0]) throw new Error('the card open is not that of this machine, or not the only one');
-      if (!$('.tcard.open .thead .rowbtn')) throw new Error('a card without the button of the picker');
-      if (!$('.tcard.open .tdirs .note') || $('.tcard.open .wdir')) throw new Error('Recent says nothing of being empty');
+      const first = await until('the first task in the card', 10000, () => $('.tcard.open .tdirs .krow.here'));
+      const named = first.querySelector('.name').textContent;
+      await say(`the card lists the task ${named} in ${first.querySelector('.where').textContent}`);
+      if (!/^\S+ \S+$/.test(named) || $$('.tcard.open .tdirs .krow').length !== 1) throw new Error('not one task with a name of two words');
       if (!$('.sidetabs .tab[data-key=files]')) throw new Error('no Files panel in the right side bar');
       // The right side bar: one part, this machine's, which follows the
       // tab; a host added is a second one with the same buttons, pinned,
@@ -146,15 +148,21 @@
       await say(`the Console has ${tabs.length} tab${tabs.length === 1 ? '' : 's'}, the page keeps ${localStorage.length} thing${localStorage.length === 1 ? '' : 's'}`);
       const others = [...new Set(tabs.map(x => x.host).filter(h => h !== 'this machine'))];
       if (others.length) throw new Error(`tabs on ${others.join(', ')}: the page's storage is not this copy's own`);
-      // The card's button: a tree of folders and files, a folder begins a
-      // task with a shell in it, a file one with its preview.
+      // The row's +: a tree of folders and files, a folder begins a task
+      // with a shell in it, a file one with its preview.
       const pick = async (path, name) => {
-        $('.tcard.open .thead .rowbtn').click();
+        $('.tcard.open .trow .rowbtn.add').click();
         const field = await until('the picker', 10000, () => $('.menu.folders.pickany input.path'));
         field.value = path;
         field.dispatchEvent(new Event('input', { bubbles: true }));
         if (!name) { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return; }
         (await until(`${name} in the picker`, 5000, () => $$('.menu.folders.pickany .item').find(i => i.title === `${path}/${name}` || i.querySelector('.label').textContent === name))).click();
+      };
+      const rowIn = name => $$('.tcard.open .tdirs .krow').find(r => r.title.endsWith(`/${name}`));
+      const menuItem = async (target, title) => {
+        const r = target.getBoundingClientRect();
+        target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.top + 8 }));
+        return until(`“${title}” in the menu`, 5000, () => $$('.menu .item').find(i => i.textContent.trim() === title));
       };
       const previews = () => tabs.filter(x => x.kind === 'preview');
       const start = tabs.length;
@@ -166,10 +174,31 @@
       await opened('three');
       if (tabs.length !== start + 2) throw new Error('the folder is not one shell');
       showTargets();
-      await until('the folder among the recent ones', 5000, () => $$('.tcard.open .wdir').some(r => r.title === `${DOOR.dir}/three`) && !$('.tcard.open .tdirs .note'));
+      await until('the folder\'s task in the card', 8000, () => rowIn('three'));
       await pick(`${DOOR.dir}/other.txt`);
       await until('the preview of the path typed', 5000, () => previews().some(x => x.name === `${DOOR.dir}/other.txt`));
-      await say('the card\'s button opened a file, a folder and a path typed');
+      await say('the + opened a file, a folder and a path typed');
+      // Put away, a task stays in the card and leaves the window; a click
+      // opens it as it was. Ended, it is gone from the machine.
+      showTargets();
+      let at = await until('the folder\'s task in the card', 8000, () => rowIn('three'));
+      const its = at.querySelector('.name').textContent;
+      (await menuItem(at, 'Close')).click();
+      await until('its tab to go', 5000, () => !tabs.some(x => x.cwd === `${DOOR.dir}/three`));
+      at = await until('the task still in the card', 8000, () => { const r = rowIn('three'); return r && !r.classList.contains('here') && r; });
+      await sleep(300);
+      at.click();
+      await opened('three');
+      const kept = (await T.core.invoke('tasks_list', { host: 'this machine' })).filter(r => (r.task.dir || '').endsWith('/three'));
+      if (kept.length !== 1) throw new Error(`${kept.length} files for the one task`);
+      showTargets();
+      at = await until('the task open again', 5000, () => { const r = rowIn('three'); return r && r.classList.contains('here') && r; });
+      if (at.querySelector('.name').textContent !== its) throw new Error('the task came back under another name');
+      (await menuItem(at, 'End')).click();
+      await until('the task to end', 8000, () => !rowIn('three') && !tabs.some(x => x.cwd === `${DOOR.dir}/three`));
+      await sleep(800);
+      if ((await T.core.invoke('tasks_list', { host: 'this machine' })).some(r => r.id === kept[0].id)) throw new Error('the task that ended is still kept');
+      await say(`the task ${its} was put away, opened again and ended`);
       for (const x of tabs.filter(x => x.kind === 'preview' || x.cwd === `${DOOR.dir}/three`)) await window.__shellder.close(x);
       if (tabs.length !== start) throw new Error(`${tabs.length} tabs once they are closed`);
       showTargets();
@@ -180,8 +209,6 @@
       await opened('one');
       await say(`a task in one, ${tabs.length - before} tab more`);
       if (tabs.length !== before + 1) throw new Error('more than one tab opened');
-      const recent = JSON.parse(localStorage.getItem('opened-dirs:this machine') || '[]');
-      if (recent[0] !== `${DOOR.dir}/one`) throw new Error('the directory is not among the recent ones');
       // A command there is listed by all of its words, as the shell says
       // it: one on two lines, which the screen has with a prompt between.
       const one = await opened('one');

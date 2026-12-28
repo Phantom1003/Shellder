@@ -45,7 +45,9 @@ How the terminals behave.
 | *A command waits for input*, *A command failed*, *A command finished*, *The bell rings*, *A program sends its own* (under *Notifications*) | How each kind of event is told: *Notify*, *Notify without the sound* or *Do not notify* | *Notify* |
 | *A command is long after* (under *Notifications*) | How many seconds a command has run for its end to be told, and to be shown as ended in the Tasks panel when it ended in a tab nobody was looking at | 10 |
 | *Shell integration* | Whether a shell started from the Console gets the shell integration | on |
-| *Keep shells in tmux* | Whether a new shell tab is a [kept shell](console-terminals.md#kept-shells) | on |
+| *Keep temporary sessions in tmux* | Whether a new shell tab is a [temporary session](console-terminals.md#temporary-sessions) | on |
+| *Keep* (under *Keep temporary sessions in tmux*) | Which temporary sessions [stay](console-terminals.md#what-stays) when a window closes or Shellder quits: *Unfinished* or *All* | *Unfinished* |
+| *Idle limit* (under *Keep temporary sessions in tmux*) | How many idle temporary sessions that no tab shows stay on a host | 10 |
 | *Draw with WebGL* | The terminals drawn with WebGL instead of the DOM renderer | off |
 
 The paste question, the terminal bell, the notifications and the shell integration are described in [The terminals](console-terminals.md).

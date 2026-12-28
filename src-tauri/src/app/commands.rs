@@ -735,23 +735,66 @@ pub async fn paste_image(app: AppHandle, host: String) -> Result<Option<String>,
     .map_err(|e| e.to_string())?
 }
 
-/// A Console window's tasks, written for another Shellder that logs in
-/// on this machine to read (`core::taskcache`); `window` is the host the
-/// window opened on.
+/// This Shellder's name among the clients that open a machine's tasks
+/// (`core::tasks`); a window adds its own.
 #[tauri::command]
-pub async fn tasks_publish(window: String, tasks: serde_json::Value) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::core::taskcache::publish(&window, &tasks))
+pub fn tasks_client() -> String {
+    crate::core::tasks::client()
+}
+
+async fn aside<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| e.to_string())?
 }
 
-/// The tasks of the Shellder that runs on `host`, in this machine's
-/// names for their hosts.
+/// The tasks `host` keeps, in this machine's names for their hosts.
 #[tauri::command]
-pub async fn tasks_cached(host: String) -> Result<Vec<serde_json::Value>, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::core::taskcache::read(&host))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn tasks_list(host: String) -> Result<Vec<crate::core::tasks::Task>, String> {
+    aside(move || crate::core::tasks::list(&host)).await
+}
+
+/// Write a task the client `by` has open; `new` is one its machine has
+/// not seen.
+#[tauri::command]
+pub async fn task_write(
+    host: String,
+    by: String,
+    new: bool,
+    task: serde_json::Value,
+) -> Result<crate::core::tasks::Written, String> {
+    aside(move || crate::core::tasks::write(&host, &by, new, &task)).await
+}
+
+/// Open a task: `by` has it from now on. None for one that was ended.
+#[tauri::command]
+pub async fn task_take(
+    host: String,
+    by: String,
+    id: String,
+) -> Result<Option<crate::core::tasks::Task>, String> {
+    aside(move || crate::core::tasks::take(&host, &by, &id)).await
+}
+
+#[tauri::command]
+pub async fn task_end(host: String, id: String) -> Result<(), String> {
+    aside(move || crate::core::tasks::end(&host, &id)).await
+}
+
+/// The hosts the ssh config of `via` names (`core::hops`).
+#[tauri::command]
+pub async fn hop_names(via: String) -> Result<Vec<String>, String> {
+    aside(move || crate::core::hops::names(&via)).await
+}
+
+/// A host reached through another made ready for what is opened on it
+/// next (`Model::reach`); nothing to do for any other.
+#[tauri::command]
+pub async fn hop_ready(model: M<'_>, host: String) -> Result<(), String> {
+    let m = model.inner().clone();
+    aside(move || m.reach(&host)).await
 }
 
 /// A notification from a Console page: a long command done, a bell, a
@@ -1063,6 +1106,64 @@ pub async fn quick_hide(app: AppHandle) -> Result<(), String> {
 pub async fn term_close(id: u64, leave: Option<bool>) -> Result<(), String> {
     terminals::close(id, leave.unwrap_or(false));
     Ok(())
+}
+
+/// The user is done with what the kept shell in this terminal showed, or
+/// not (any more).
+#[tauri::command]
+pub async fn term_handled(id: u64, on: bool) -> Result<(), String> {
+    terminals::handled(id, on);
+    Ok(())
+}
+
+/// The command the kept shell in this terminal started.
+#[tauri::command]
+pub async fn kept_note(id: u64, cmd: String) -> Result<(), String> {
+    terminals::note(id, &cmd);
+    Ok(())
+}
+
+/// The kept shells this window's tabs are on, connected or not.
+#[tauri::command]
+pub async fn kept_holds(
+    window: tauri::Window,
+    names: std::collections::HashSet<String>,
+) -> Result<(), String> {
+    terminals::holds(window.label(), names);
+    Ok(())
+}
+
+/// The kept shells on the host that no tab of this app is on, whichever
+/// Shellder began them (`term::kept`); the idle ones over the number
+/// Settings keep are ended first.
+#[tauri::command]
+pub async fn kept_shells(host: String) -> Result<Vec<crate::core::term::kept::Row>, String> {
+    use crate::core::remotefs::remote;
+    use crate::core::term::kept;
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = remote::shell_within(&host, &kept::list_command(), config::READING_DEADLINE);
+        if out.status != 0 {
+            return Err(failure(out.text(), out.status));
+        }
+        let mut rows = kept::rows(&out.stdout);
+        let limit = crate::core::prefs::load().keep_limit() as usize;
+        let over = kept::surplus(&rows, limit, &terminals::is_held);
+        if !over.is_empty() {
+            crate::core::log::info(format!(
+                "{host}: idle kept shells over {limit} ended: {}",
+                over.join(", ")
+            ));
+            remote::shell_within(
+                &host,
+                &kept::end_surplus_command(&over),
+                config::READING_DEADLINE,
+            );
+        }
+        rows.retain(|r| !over.contains(&r.name) && !terminals::is_held(&r.name));
+        Ok(rows)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// End a kept shell that no tab shows (`term::kept`): one left on its

@@ -1,6 +1,6 @@
 # Sessions, jobs and containers
 
-Three panels of the right side bar list things on the host that a terminal can be opened in: the Sessions panel has the tmux and screen sessions, the Jobs panel your Slurm and PBS jobs, the Containers panel the Docker or Podman containers. A click on a row opens it in a terminal tab, or brings up the tab it is already in.
+Three panels of the right side bar list things on the host that a terminal can be opened in: the Sessions panel has the tmux and screen sessions and the temporary sessions, the Jobs panel your Slurm and PBS jobs, the Containers panel the Docker or Podman containers. A click on a row opens it in a terminal tab, or brings up the tab it is already in.
 
 {{#include figures/console-sessions.html}}
 
@@ -22,6 +22,10 @@ Each row also shows the session's current directory. For tmux it is the active w
 | Terminal button | Opens a shell of the host in that directory, in a tab named after it. |
 | Pencil | Gives the session another name (`tmux rename-session`, `screen -X sessionname`). |
 | Cross | Ends the session, with everything in it (`tmux kill-session`, `screen -X quit`), after asking. |
+
+### Temporary sessions
+
+Above the tools, when the host has any, *Temporary sessions* lists the [temporary sessions](console-terminals.md#temporary-sessions) that no tab of this Shellder shows, whichever Shellder began them. A row has the command the shell is running, or its directory, when it was last active, and *Open elsewhere* when another Shellder shows it now. A click opens it in a tab of the task shown, taking it over from the other Shellder. The folder, terminal and cross buttons do what they do on a session row.
 
 ### Temporary and kept tabs
 

@@ -14,14 +14,16 @@
 import { keepImeInput } from './imeinput.js';
 import {
   invoke, listen, startPage, pageReady, watchState, currentState, t, el, clear, icon,
-  hostColor, stateLabel, isUp, failed, fmtBytes, fmtDuration, fmtFileDate, clipboardWrite, LOCAL,
+  hostColor, stateLabel, isUp, failed, fmtBytes, fmtDuration, fmtFileDate, clipboardWrite, LOCAL, hostName, ownHosts, rootOf, isHop, hopReady,
 } from './shellder.js';
 import { createPreview } from './preview.js';
 import { createDiffView } from './diffview.js';
+import { newTag, nameOf, taskKey, digest, tabsIn, changed } from './tasks.js';
 
 const app = document.getElementById('app');
 const holder = document.getElementById('terms');
 const NO_TMUX = 69;
+const TAKEN = 75;   // another client took the shell over
 const FONT_KEY = 'phone-font';
 const KEEP_NAME = /^s[0-9a-z]{8}$/;
 
@@ -164,7 +166,6 @@ function drawPrompt(s) {
   }, { sticky: true });
 }
 
-const hostName = h => h === LOCAL ? t('this machine') : h;
 const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 // MARK: tabs and groups
@@ -188,12 +189,14 @@ function place(x, group = null, after = null) {
   x.group = g;
   const i = after && g.tabs.includes(after) ? g.tabs.indexOf(after) + 1 : g.tabs.length;
   g.tabs.splice(i, 0, x);
+  tasksSoon();
 }
 
 function unplace(x) {
   const g = x.group;
   g.tabs.splice(g.tabs.indexOf(x), 1);
-  if (!g.tabs.length) groups.splice(groups.indexOf(g), 1);
+  if (!g.tabs.length) { groups.splice(groups.indexOf(g), 1); if (g.task) taskEmptied(g); }
+  tasksSoon();
 }
 
 /// A tab taken out of its group into a session of its own.
@@ -226,11 +229,11 @@ const noKeep = new Set();
 /// A new terminal on `host`: a kept shell (`keep`, a name to come back
 /// to), a plain one, or `command` run in it; in `dir` when given. It goes
 /// into `group` after `after`, or a session of its own.
-function openTab(host, { keep = undefined, command = null, title = '', dir = null, group = null, after = null } = {}) {
+function openTab(host, { keep = undefined, command = null, title = '', dir = null, group = null, after = null, from = null } = {}) {
   const x = {
     uid: nextUid++, kind: 'term', host, command, title, dir, id: null, gen: 0, cwd: null,
     keep: keep !== undefined ? keep : (!command && keepShells() && !noKeep.has(host) ? keepName() : null),
-    lastOut: 0, lastKey: 0, question: null, ended: false, exit: null, lost: false, armed: { ctrl: false, alt: false },
+    from, lastOut: 0, lastKey: 0, question: null, ended: false, exit: null, lost: false, armed: { ctrl: false, alt: false },
   };
   x.box = el('div.xbox');
   holder.append(x.box);
@@ -256,7 +259,7 @@ function openTab(host, { keep = undefined, command = null, title = '', dir = nul
   for (const id of [{ final: 'c' }, { prefix: '>', final: 'c' }, { final: 'n' }, { prefix: '?', final: 'n' }, { prefix: '>', final: 'q' }]) x.term.parser.registerCsiHandler(id, quiet);
   // The shell integration's word on the directory: the Diff panel's.
   x.term.parser.registerOscHandler(7, url => {
-    try { const u = new URL(url); if (u.protocol === 'file:') x.cwd = decodeURIComponent(u.pathname) || '/'; } catch {}
+    try { const u = new URL(url); if (u.protocol === 'file:') { x.cwd = decodeURIComponent(u.pathname) || '/'; if (x.group && x.group.task) tasksSoon(); } } catch {}
     return true;
   });
   x.term.onTitleChange(s => { x.title = s; saveOpen(); });
@@ -275,8 +278,8 @@ function openTab(host, { keep = undefined, command = null, title = '', dir = nul
 /// is kept with the terminals' while another tab is shown, so that a
 /// swipe back finds it as it was; its content is made the first time it
 /// is on screen (`face`), where it can measure itself.
-function openPage(host, { file = null, spec = null }, { group = null, after = null } = {}) {
-  const x = { uid: nextUid++, kind: file ? 'preview' : 'diff', host, file, spec, title: file ? file.name : spec.title, face: null };
+function openPage(host, { file = null, spec = null }, { group = null, after = null, from = null } = {}) {
+  const x = { uid: nextUid++, from, kind: file ? 'preview' : 'diff', host, file, spec, title: file ? file.name : spec.title, face: null };
   x.box = el('div.xbox.pbox');
   x.inner = el('div.preview', { class: spec ? 'diffview' : '' });
   x.box.append(el('div.console', x.inner));
@@ -304,6 +307,9 @@ function tabDir(x) {
 }
 
 async function connect(x) {
+  // A task another client has by now is opened again whole.
+  const k = x.group.task;
+  if (k && k.taken) { openTask(k.host, k.id); return; }
   const gen = ++x.gen;
   x.ended = x.lost = false;
   x.exit = null;
@@ -312,6 +318,7 @@ async function connect(x) {
   fit(x);
   const sent = { cols: x.term.cols, rows: x.term.rows };
   try {
+    if (isHop(x.host)) { await hopReady(x.host); if (gen !== x.gen) return; }
     const id = await invoke('term_open', { host: x.host, command: x.command, dir: x.dir || null, keep: x.keep || null, ...sent });
     if (gen !== x.gen) { invoke('term_close', { id, leave: true }).catch(() => {}); return; }
     x.id = id;
@@ -358,7 +365,9 @@ function exited(x, code) {
   // network went): the shell is still there, and the tab goes back to it
   // when it is looked at again.
   x.lost = !!x.keep && code !== 0;
-  if (x.lost) x.term.write(`\r\n\x1b[2m${t('Connection lost')}\x1b[0m\r\n`);
+  if (code === TAKEN && x.group.task) x.group.task.taken = true;
+  if (code === TAKEN) x.term.write(`\r\n\x1b[2m${t('Open elsewhere')}\x1b[0m\r\n`);
+  else if (x.lost) x.term.write(`\r\n\x1b[2m${t('Connection lost')}\x1b[0m\r\n`);
   else x.term.write(`\r\n\x1b[2m[${code}]\x1b[0m\r\n`);
   saveOpen();
   redrawSoon();
@@ -405,7 +414,7 @@ function closeTab(x, leave) {
     x.gen++;
     if (x.id !== null) invoke('term_close', { id: x.id, leave }).catch(() => {});
     else if (x.keep && !leave) invoke('kept_end', { host: x.host, name: x.keep }).catch(() => {});
-    if (leave && x.keep) detachedAdd({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() });
+    if (leave && x.keep && !(x.group.task && x.group.task.away)) detachedAdd({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() });
     x.term.dispose();
   } else if (x.face && x.face.dispose) x.face.dispose();
   x.box.remove();
@@ -432,6 +441,22 @@ function saveOpen() {
   const open = tabs.filter(x => x.keep && !(x.ended && !x.lost)).map(x => ({ host: x.host, name: x.keep, title: x.title || '', at: Date.now() }));
   const list = [...detached.filter(d => !open.some(o => o.name === d.name)), ...open].slice(-100);
   saving = saving.then(() => invoke('kept_save', { list })).catch(() => {});
+}
+
+/// The kept shells a host has, whichever Shellder began them, for its
+/// Sessions panel (`kept_shells`). One of ours found gone there is no
+/// longer under *Detached*.
+const keptOn = new Map();
+async function readKept(h) {
+  await invoke('kept_holds', { names: tabs.filter(x => x.keep).map(x => x.keep) }).catch(() => {});
+  // (Not one detached while the reading is under way.)
+  const were = new Set(detached.filter(d => d.host === h).map(d => d.name));
+  const rows = await invoke('kept_shells', { host: h }).catch(() => null);
+  if (!Array.isArray(rows)) return;
+  keptOn.set(h, rows.map(r => ({ host: h, name: r.name, state: r.state, taken: r.attached, at: Date.now() - r.ago * 1000,
+    title: r.state === 'run' || !r.dir ? r.cmd || t('Shell') : r.dir.split('/').filter(Boolean).pop() || '/' })));
+  for (const r of rows) were.delete(r.name);
+  if (were.size) detachedSave(detached.filter(d => d.host !== h || !were.has(d.name)));
 }
 
 const detachedList = () => detached;
@@ -498,13 +523,13 @@ function tabRow(x, now, onclick = () => showTab(x)) {
 }
 
 function detachedRow(d, onclick = () => showTab(attach(d))) {
-  return row({ onclick }, dot(), main(d.title || t('Shell'), `${hostName(d.host)} · ${ago(Date.now() - (d.at || Date.now()))}`), chevron());
+  return row({ onclick }, dot(), main(d.title || t('Shell'), [hostName(d.host), d.state === 'run' ? t('Running') : null, d.taken ? t('Open elsewhere') : null, ago(Date.now() - (d.at || Date.now()))].filter(Boolean).join(' · ')), chevron());
 }
 
 /// A group's heading: its hosts, and how many tabs it has.
 function groupTitle(g) {
   const hosts = [...new Set(g.tabs.map(x => hostName(x.host)))];
-  return [hosts.join(', '), g.tabs.length > 1 ? String(g.tabs.length) : null].filter(Boolean).join(' · ');
+  return [g.task ? nameOf(g.task, t) : null, hosts.join(', '), g.tabs.length > 1 ? String(g.tabs.length) : null].filter(Boolean).join(' · ');
 }
 
 /// The groups as lists of their tabs, the ones that wait first in each;
@@ -521,8 +546,150 @@ function groupLists(only = () => true, open = x => showTab(x)) {
 }
 
 function detachedLists(only = () => true, open = d => showTab(attach(d))) {
-  const det = detachedList().filter(d => only(d.host) && !tabs.some(x => x.keep === d.name)).reverse();
-  return det.length ? [el('div.sec', `${t('Detached')} · ${det.length}`), el('div.list', det.map(d => detachedRow(d, () => open(d))))] : [];
+  return shellLists(detachedList().filter(d => only(d.host)).reverse(), t('Detached'), open);
+}
+
+/// Kept shells under a heading, without the ones a tab shows.
+function shellLists(list, name, open) {
+  const det = list.filter(d => !tabs.some(x => x.keep === d.name));
+  return det.length ? [el('div.sec', `${name} · ${det.length}`), el('div.list', det.map(d => detachedRow(d, () => open(d))))] : [];
+}
+
+// MARK: the tasks
+
+// The tasks a host keeps (`core::tasks`, the Console's Tasks panel's), in
+// its page's Tasks panel: one opens as a group of its tabs, those a
+// phone shows (a shell, a session, a file), without its splits. The
+// group is the task's from then on (`g.task`): what is opened, closed
+// and gone to in it is written back into the layout, whose other tabs
+// and splits stay as they were (`changed`). `{id, host, name, tag, dir,
+// base, sum, known, taken}`, `base` the layout as it was read, whose tabs
+// the group's know (`x.from`), `shown` those of them that are here.
+let me = null;
+const kept = new Map();   // host → the rows last read
+
+function layoutOf(g) {
+  const k = g.task;
+  const say = x => {
+    const was = x.from || {};
+    if (!x.term) return { ...was, host: x.host, kind: 'preview', path: x.file.path, name: x.file.name, size: x.file.size };
+    if (x.from && x.from.kind !== 'shell') return { ...was, host: x.host };
+    return { ...was, host: x.host, kind: 'shell', name: was.name || x.dir || '', cwd: x.cwd || was.cwd, keep: x.keep || undefined };
+  };
+  const mine = new Map(g.tabs.filter(x => x.from).map(x => [x.from, x]));
+  // A diff is no tab of the Console's saved ones, and a session opened
+  // here has the command it was opened with.
+  const added = g.tabs.filter(x => !x.from && x.kind !== 'diff').map(x => x.command ? { host: x.host, kind: x.tmux ? 'tmux' : 'action', name: x.tmux || x.title, command: x.command } : say(x)).filter(x => x.kind !== 'action');
+  return changed(k.base, y => !k.shown.has(y) || (mine.has(y) ? say(mine.get(y)) : false), added);
+}
+
+let taskTimer = null;
+function tasksSoon() { clearTimeout(taskTimer); taskTimer = setTimeout(() => { for (const g of groups) if (g.task) writeTask(g); }, 1500); }
+
+async function writeTask(g) {
+  const k = g.task;
+  if (!me || k.taken || k.away) return;
+  // One write after another: the second says what the first did not.
+  if (k.writing) { await k.writing; if (g.task !== k || k.away) return; }
+  const layout = layoutOf(g);
+  if (!layout) return;
+  const body = JSON.parse(JSON.stringify({ id: k.id, name: k.name || undefined, tag: k.tag, dir: k.dir || undefined, layout, focused: k.focused || 0, lost: k.lost }));
+  const sum = digest(body);
+  if (k.known && sum === k.sum) return;
+  k.writing = invoke('task_write', { host: k.host, by: me, new: !k.known, task: body }).then(said => {
+    if (said === 'ok') { k.known = true; k.sum = sum; } else k.taken = true;
+  }, () => {}).finally(() => { k.writing = null; });
+  await k.writing;
+}
+
+/// The group's task when its last tab closed: over, or, with tabs of it
+/// that only a Console shows, left as it now is.
+async function taskEmptied(g) {
+  const k = g.task;
+  if (k.away || k.taken) return;
+  if (k.writing) await k.writing;
+  if (layoutOf(g)) await writeTask(g); else if (k.known) await invoke('task_end', { host: k.host, id: k.id }).catch(() => {});
+}
+
+/// *Close task*: its tabs go from the phone, the task and its shells stay
+/// on the host.
+async function putAway(g) {
+  await writeTask(g);
+  g.task.away = true;
+  for (const x of [...g.tabs]) closeTab(x, true);
+}
+
+async function readTasks(h) {
+  const rows = await invoke('tasks_list', { host: h });
+  if (Array.isArray(rows)) kept.set(h, rows);
+}
+
+async function openTask(h, id) {
+  const have = groups.find(g => g.task && g.task.id === id && !g.task.taken);
+  if (have) { showTab(have.tabs[0]); return; }
+  let got;
+  try { got = await invoke('task_take', { host: h, by: me, id }); } catch (e) { say(String(e), true); return; }
+  if (!got) { say(t('Ended')); return; }
+  // One of it that another client took over meanwhile makes way.
+  for (const g of groups.filter(g => g.task && g.task.id === id)) { g.task.away = true; for (const x of [...g.tabs]) closeTab(x, true); }
+  const b = got.task;
+  const k = { id, host: h, name: b.name || null, tag: b.tag, dir: b.dir || '', focused: b.focused, lost: b.lost, base: b.layout, shown: new Set(), sum: digest(b), known: true, taken: false };
+  let group = null;
+  for (const y of tabsIn(b.layout)) {
+    const where = { group, from: y };
+    let x = null;
+    if (y.kind === 'shell') x = openTab(y.host, { dir: y.cwd || y.name || null, ...(KEEP_NAME.test(y.keep || '') ? { keep: y.keep } : {}), ...where });
+    else if ((y.kind === 'tmux' || y.kind === 'screen') && y.command) { x = openTab(y.host, { command: y.command, keep: null, title: y.name, ...where }); if (y.kind === 'tmux') x.tmux = y.name; }
+    else if (y.kind === 'preview') x = openPage(y.host, { file: { path: y.path, name: y.name, size: y.size } }, where);
+    if (!x) continue;
+    k.shown.add(y);
+    group = x.group;
+    group.task = k;
+  }
+  // Nothing in it that a phone shows: a shell where it is.
+  if (!group) { group = openTab(h, { dir: k.dir || null }).group; group.task = k; }
+  showTab(group.tabs[0]);
+}
+
+function newTask(h) {
+  const x = openTab(h);
+  x.group.task = { id: taskKey(), host: h, name: null, tag: newTag([...(kept.get(h) || []).map(r => r.task.tag), ...groups.filter(g => g.task).map(g => g.task.tag)]), dir: '', base: null, shown: new Set(), sum: null, known: false, taken: false };
+  tasksSoon();
+  showTab(x);
+}
+
+async function endTask(h, r) {
+  const g = groups.find(g => g.task && g.task.id === r.id);
+  for (const y of [...tabsIn(r.task.layout), ...(r.task.lost || [])]) {
+    if (KEEP_NAME.test(y.keep || '') && y.host && !y.far) hopReady(y.host).then(() => invoke('kept_end', { host: y.host, name: y.keep })).catch(() => {});
+  }
+  if (g) { g.task.away = true; for (const x of [...g.tabs]) closeTab(x, false); }
+  await invoke('task_end', { host: h, id: r.id });
+  await readTasks(h);
+}
+
+const dirWords = dir => (dir || '~').replace(/^(\/root|\/(home|Users)\/[^/]+)(?=\/|$)/, '~');
+
+function tasksPart(v, body) {
+  const h = v.host;
+  let bad = null;
+  const drawIt = () => {
+    if (top() !== v || v.seg !== 'tasks' || !body.isConnected) return;
+    const rows = kept.get(h);
+    const out = [];
+    if (!rows) out.push(el('div.empty', bad || t('Reading…')));
+    else out.push(el('div.list', [...rows].sort((a, b) => nameOf(a.task, t).localeCompare(nameOf(b.task, t))).map(r => row({ onclick: () => openTask(h, r.id) },
+      dot(groups.some(g => g.task && g.task.id === r.id && !g.task.taken) ? 'green' : ''), main(nameOf(r.task, t), dirWords(r.task.dir)),
+      rowButton('list', t('More'), () => menuSheet([
+        { title: t('End'), danger: true, run: () => confirmSheet(t('End {name}?', { name: nameOf(r.task, t) }), t('End'), () => endTask(h, r).then(drawIt).catch(e => say(String(e), true)), t('Its shells end too.')) },
+      ], nameOf(r.task, t))))),
+      row({ class: 'action', onclick: () => newTask(h) }, icon('plus'), main(t('New task')))));
+    clear(body).append(...out);
+  };
+  const read = () => readTasks(h).then(() => { bad = null; }, e => { bad = String(e); }).then(() => { if (!pressed) drawIt(); });
+  drawIt();
+  read();
+  every(10000, read);
 }
 
 // MARK: the activity view
@@ -539,13 +706,23 @@ function activityView() {
 /// tab of `group` after `after`.
 function pickHost({ group = null, after = null, first = null } = {}) {
   const s = currentState();
-  let hosts = (s ? s.hosts : []).map(h => h.alias);
+  let hosts = ownHosts(s).map(h => h.alias);
   if (!hosts.length) { root('hosts'); return; }
   if (first && hosts.includes(first)) hosts = [first, ...hosts.filter(h => h !== first)];
-  sheet(close => el('div.choices', el('div.list', hosts.map(h => {
-    const st = s.statuses[h];
-    return row({ onclick: () => { close(); showTab(openTab(h, { group, after }), !!group); } }, dot(hostColor(st, s.locked.includes(h))), main(h, sub(s, h)));
-  }))));
+  const via = first && rootOf(first);
+  sheet(close => {
+    const open = h => { close(); showTab(openTab(h, { group, after }), !!group); };
+    // The hosts the ssh config of the tab's machine names, reached
+    // through it, once it has said them.
+    const through = el('div');
+    if (via && via !== LOCAL) invoke('hop_names', { via }).then(names => {
+      if (names.length) through.append(el('div.sec', t('Through {host}', { host: via })), el('div.list', names.map(n => row({ onclick: () => open(`${via}~${n}`) }, dot(hostColor(s.statuses[`${via}~${n}`])), main(n)))));
+    }, () => {});
+    return el('div.choices', el('div.list', hosts.map(h => {
+      const st = s.statuses[h];
+      return row({ onclick: () => open(h) }, dot(hostColor(st, s.locked.includes(h))), main(h, sub(s, h)));
+    })), through);
+  });
 }
 
 // MARK: the tab view
@@ -632,6 +809,7 @@ function tabMenu(x) {
     items.push({ title: t('Paste'), run: async () => { try { const text = await invoke('plugin:clipboard-manager|read_text'); if (text) send(x, text); } catch {} } });
   }
   items.push({ title: t('New tab…'), run: () => pickHost({ group: x.group, after: x, first: x.host }) });
+  if (x.group.task && !x.group.task.taken) items.push({ title: t('Close task'), run: () => { putAway(x.group); back(); } });
   if (x.group.tabs.length > 1) items.push({ title: t('Move to new session'), run: () => moveToNew(x) });
   if (x.term && x.keep && !x.ended) items.push({ title: t('Detach'), run: () => closeShown(x, true) });
   items.push({ title: t('Close'), danger: true, run: () => closeShown(x) });
@@ -1115,7 +1293,7 @@ function hostRow(s, h) {
 
 function hostsView() {
   const s = currentState();
-  const hosts = s.hosts.map(h => h.alias);
+  const hosts = ownHosts(s).map(h => h.alias);
   const on = hosts.filter(h => { const st = s.statuses[h]; return st && (isUp(st.state) || st.state.kind !== 'off' || failed(st)); });
   const off = hosts.filter(h => !on.includes(h));
   const body = [];
@@ -1153,7 +1331,7 @@ function readLists(h, force = false) {
 function panelsOf(h) {
   const l = lists.get(h);
   const snap = l && l.snap;
-  const out = [{ key: 'status', title: 'Status', icon: 'gauge' }, { key: 'files', title: 'Files', icon: 'folder' }, { key: 'sessions', title: 'Sessions', icon: 'terminal' }];
+  const out = [{ key: 'status', title: 'Status', icon: 'gauge' }, { key: 'tasks', title: 'Tasks', icon: 'layers' }, { key: 'files', title: 'Files', icon: 'folder' }, { key: 'sessions', title: 'Sessions', icon: 'terminal' }];
   if (snap && (snap.slurm != null || snap.pbs != null)) out.push({ key: 'jobs', title: 'Jobs', icon: 'clock' });
   if (snap && snap.docker != null) out.push({ key: 'containers', title: 'Containers', icon: 'box' });
   out.push({ key: 'ports', title: 'Ports', icon: 'network' }, { key: 'diff', title: 'Diff', icon: 'gitcompare' });
@@ -1186,14 +1364,14 @@ function hostView(v) {
   const seg = el('div.seg', panels.map(p => el('button', { class: v.seg === p.key ? 'on' : '', onclick: () => { v.seg = p.key; draw(); } }, t(p.title))));
   const body = el('div.scroll');
   const page = el('div.view',
-    bar(backButton(), dot(hostColor(st, locked)), titled(h, failed(st) ? st.lastError : stateLabel(st && st.state)),
+    bar(backButton(), dot(hostColor(st, locked)), titled(hostName(h), failed(st) ? st.lastError : stateLabel(st && st.state)),
       el('button.tap', { 'aria-label': locked ? t('Unlock') : t('Lock'), onclick: () => invoke('set_locked', { host: h, on: !locked }) }, icon(locked ? 'lock' : 'unlock')),
       el('button.tap', { 'aria-label': t('More'), onclick: () => hostMenu(h) }, icon('list'))),
     seg, body);
   // The segment chosen in sight, when the bar scrolls sideways.
   requestAnimationFrame(() => { const on = seg.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' }); });
   PANELS[v.seg](v, body);
-  if (v.seg !== 'files') {
+  if (v.seg !== 'files' && v.seg !== 'tasks') {
     const f = fromTab(v);
     page.append(el('div.foot', el('button.primary.wide', { onclick: () => openFrom(v, where => openTab(h, where)) },
       icon('plus'), f ? t('New tab') : t('New session'))));
@@ -1562,9 +1740,10 @@ function filesPart(v, body) {
 function sessionsPart(v, body) {
   const h = v.host;
   const only = x => x === h;
+  const again = d => openFrom(v, where => attach(d, where));
   const drawIt = () => {
     if (top() !== v || v.seg !== 'sessions' || !body.isConnected) return;
-    const out = [...groupLists(only), ...detachedLists(only, d => openFrom(v, where => attach(d, where)))];
+    const out = [...groupLists(only), ...(keptOn.has(h) ? shellLists([...keptOn.get(h)].sort((a, b) => b.at - a.at), t('Detached'), again) : detachedLists(only, again))];
     const l = lists.get(h);
     const snap = l && l.snap;
     if (!snap) out.push(el('div.empty', l && l.error ? l.error : t('Reading…')));
@@ -1583,7 +1762,8 @@ function sessionsPart(v, body) {
   };
   drawIt();
   readLists(h, true).then(drawIt);
-  every(10000, () => readLists(h, true).then(drawIt));
+  readKept(h).then(drawIt);
+  every(10000, () => { readLists(h, true).then(drawIt); readKept(h).then(drawIt); });
 }
 
 const windows = n => n === 1 ? t('1 window') : t('{n} windows', { n });
@@ -1796,14 +1976,14 @@ function diffPart(v, body) {
   every(5000, read);
 }
 
-const PANELS = { status: statusPart, files: filesPart, sessions: sessionsPart, jobs: jobsPart, containers: containersPart, ports: portsPart, diff: diffPart };
+const PANELS = { status: statusPart, tasks: tasksPart, files: filesPart, sessions: sessionsPart, jobs: jobsPart, containers: containersPart, ports: portsPart, diff: diffPart };
 
 // MARK: a host's form
 
 function editView(v) {
   const s = currentState();
   const old = v.host || null;
-  const hosts = s.hosts.map(h => h.alias).filter(h => h !== old);
+  const hosts = ownHosts(s).map(h => h.alias).filter(h => h !== old);
   const f = name => asTyped(el('input', { name }));
   const alias = f('alias'), hostname = f('hostname'), user = f('user'), port = f('port');
   port.inputMode = 'numeric';
@@ -1878,7 +2058,7 @@ function settingsView() {
       el('div.list', row({ onclick: () => go({ kind: 'keys' }) }, icon('key'), main(t('SSH keys')), chevron())),
       el('div.sec', t('Terminal')),
       el('div.list',
-        el('div.field', el('label', { style: 'flex:1;width:auto' }, t('Keep shells in tmux')), keep),
+        el('div.field', el('label', { style: 'flex:1;width:auto' }, t('Keep temporary sessions in tmux')), keep),
         el('div.field', el('label', { style: 'flex:1;width:auto' }, t('Font size')), step(-1), size, step(1))),
       el('div.sec', ''),
       el('div.list', row(main(t('Version')), el('span.end', s.version)))),
@@ -1962,6 +2142,7 @@ function drawSoon() {
 
 async function init() {
   await startPage();
+  me = await invoke('tasks_client').then(c => `${c}/phone`, () => null);
   // Every kept shell the app knew of when it last ran, the ones its tabs
   // were on too, is come back to from Detached.
   const kept = await invoke('kept_list').catch(() => []);
@@ -2002,6 +2183,6 @@ async function init() {
   draw();
   pageReady();
   // A probe of a test (SHELLDER_PROBE) reaches the page's own state.
-  window.__phone = { tabs, groups, stack, go, draw, openTab, openPage, showTab };
+  window.__phone = { readTasks, openTask, tabs, groups, stack, go, draw, openTab, openPage, showTab };
 }
 init();

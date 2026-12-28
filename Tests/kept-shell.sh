@@ -38,7 +38,14 @@ cleanup() {
 trap cleanup EXIT
 
 (cd src-tauri && cargo build)
-mkdir "$WORK/state"
+mkdir "$WORK/state" "$WORK/zdot"
+# The shells start with no startup files of the user's.
+echo "PS1='%% '" >"$WORK/zdot/.zshrc"
+sessions() { tmux -L "$SOCK" -f /dev/null list-sessions -F '#{session_name}' 2>/dev/null | sort | tr '\n' ' '; }
+# A shell of another Shellder's, at work, its client gone.
+ZDOTDIR="$WORK/zdot" tmux -L "$SOCK" -f /dev/null new-session -d -s elsewhere \
+    "printf '\\033]7;file://h/tmp#shellder=run\\007'; sleep 987" \; set @shellder-seen 1 \; \
+    set @shellder-cmd "$(($(date +%s) - 60)) sleep 987"
 : >"$WORK/config"
 
 if [ -z "${KEPT_SHELL_SCREEN:-}" ]; then
@@ -64,7 +71,7 @@ if [ -z "${KEPT_SHELL_SCREEN:-}" ]; then
     echo "on a display of its own, ${W}x${H} at $X,$Y"
 fi
 FRONT=$(lsappinfo info -only bundleid "$(lsappinfo front 2>/dev/null)" 2>/dev/null | sed -n 's/.*="\(.*\)"/\1/p')
-python3 Tests/kept-shell/serve.py "$PORT" 120 &
+python3 Tests/kept-shell/serve.py "$PORT" 120 >"$WORK/said" &
 SERVER=$!
 n=0
 until curl -s -o /dev/null "http://127.0.0.1:$PORT/say?l="; do
@@ -73,9 +80,9 @@ until curl -s -o /dev/null "http://127.0.0.1:$PORT/say?l="; do
     sleep 0.1
 done
 SHELLDER_STATE_DIR="$WORK/state" SHELLDER_SSH_CONFIG="$WORK/config" SHELLDER_NO_KEYCHAIN=1 \
-    SHELLDER_TMUX_SOCKET="$SOCK" \
+    SHELLDER_TMUX_SOCKET="$SOCK" ZDOTDIR="$WORK/zdot" SHELL=/bin/zsh \
     SHELLDER_UPDATE_API="http://127.0.0.1:$PORT/none" SHELLDER_PROBE="http://127.0.0.1:$PORT" \
-    src-tauri/target/debug/shellder >"$WORK/app.out" 2>&1 &
+    "${CARGO_TARGET_DIR:-src-tauri/target}/debug/shellder" >"$WORK/app.out" 2>&1 &
 APP=$!
 if [ -n "${DISPLAY_PID:-}" ] && [ -n "$FRONT" ]; then
     (sleep 2; open -b "$FRONT" 2>/dev/null || true) &
@@ -83,13 +90,22 @@ fi
 status=0
 wait "$SERVER" || status=$?
 SERVER=
+cat "$WORK/said"
 if [ "$status" -eq 0 ]; then
-    left=$(tmux -L "$SOCK" -f /dev/null list-sessions 2>/dev/null || true)
-    if [ -n "$left" ]; then
-        echo "the shell did not end with its tab: $left" >&2
+    # Quit as the Dock's Quit does: the shells at rest end, the one at
+    # work stays and so does the one whose long command nobody answered.
+    before=$(sessions)
+    kill "$APP"
+    wait "$APP" 2>/dev/null || true
+    APP=
+    left=$(sessions)
+    long=$(sed -n 's/.*"long":"\([^"]*\)".*/\1/p' "$WORK/said")
+    want=$(printf 'elsewhere\n%s\n' "$long" | sort | tr '\n' ' ')
+    if [ -z "$long" ] || [ "$left" != "$want" ]; then
+        echo "after the quit there is: $left(before it: $before), not $want" >&2
         status=1
     else
-        echo "the shell ended with its tab"
+        echo "the quit ended the shells at rest and left the two others"
     fi
 fi
 [ "$status" -eq 0 ] || { echo "the app's log:" >&2; tail -30 "$WORK/state/shellder.log" >&2 || true; }

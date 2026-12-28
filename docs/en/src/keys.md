@@ -8,7 +8,7 @@ The tables below are the defaults on macOS. On Linux the defaults are the Ctrl+S
 
 | Key | Does |
 | --- | --- |
-| ⌘⇧N | a new [task](console-tabs.md#tasks), with a shell at home on the host of the tab with the keyboard focus (Ctrl+Alt+Shift+N on Linux) |
+| ⌘⇧N | a new [task](console-tabs.md#tasks), with a shell on the host and in the directory of the tab with the keyboard focus (Ctrl+Alt+Shift+N on Linux) |
 | ⌘T | a new shell in the task shown, in the group with the keyboard focus: on the host and in the directory of the tab that has it |
 | ⌘W | closes the tab with the keyboard focus; with no tab open, the window |
 | ⌘⇧T, ⌘Z | the terminal tab closed last comes back, its command run again |

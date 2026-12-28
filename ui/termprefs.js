@@ -8,7 +8,7 @@
 // terminals. Settings draws its cards with the rows and switches here
 // and sends its settings the same way; the rule that spares a field
 // being typed in is its page's and the Host Settings window's host page's too.
-import { invoke, t, el, icon, LOCAL, toast, dialog, menuAt, append, clear, currentState } from './shellder.js';
+import { invoke, t, el, icon, LOCAL, toast, dialog, menuAt, append, clear, currentState, ownHosts } from './shellder.js';
 import { THEMES, resolveTheme, editThemeText, themeText, setThemeFiles, withAlpha } from './themes.js';
 import { describe, fromShortcut, keyOf } from './keys.js';
 
@@ -270,7 +270,9 @@ export function mannersSection(s) {
       : t('What a notification sounds like, played by Shellder itself.') }) : null,
     ...(ts.notifications ? notifyRows(ts) : []),
     toggle(t('Shell integration'), 'terminal.shellIntegration', ts.shellIntegration, false, { tip: t('A shell opened from the Console (bash, zsh or fish) marks its prompts and reports its directory. The Console can then jump between prompts (⌘↑, ⌘↓), open a new tab in the same directory, name the tab after it, tell when a command is done and ask before closing a tab with one running. Shells of tmux and screen sessions started earlier are not covered.') }),
-    toggle(t('Keep shells in tmux'), 'terminal.keepShells', ts.keepShells, false, { tip: t('A new shell tab runs in a tmux session of its own on the host (tmux 3.2 or later). It stays when the connection drops or Shellder quits, and the tab comes back with what it showed.') }),
+    toggle(t('Keep temporary sessions in tmux'), 'terminal.keepShells', ts.keepShells, false, { tip: t('A new shell tab runs in a tmux session of its own on the host (tmux 3.2 or later). It stays when the connection drops, and any Shellder that logs in there can bring it back with what it showed.') }),
+    ts.keepShells ? choice(t('Keep'), 'terminal.keepWhat', ts.keepWhat, [['unfinished', t('Unfinished')], ['all', t('All')]], { sub: true, tip: t('What stays when a window closes or Shellder quits. Unfinished: a shell with a command running, jobs in the background, or output you have not dealt with; the others end. All: every one.') }) : null,
+    ts.keepShells ? field(t('Idle limit'), 'terminal.keepLimit', ts.keepLimit, { number: true, min: 0, max: 200, step: 1, width: 70, sub: true, tip: t('How many idle shells that no tab shows stay on a host. Over it, the ones used longest ago end. A shell at work or detached by hand is never ended.') }) : null,
     toggle(t('Draw with WebGL'), 'terminal.webgl', ts.webgl, false, { tip: t('Faster with much output. The letters are less crisp.') }),
   ]);
 }
@@ -322,7 +324,7 @@ export function quickTerminalSection(s) {
     btn.classList.add('primary');
     document.addEventListener('keydown', takeKey, true);
   };
-  const hosts = [[LOCAL, t('Local')], ...(s.hosts || []).map(h => [h.alias, h.alias])];
+  const hosts = [[LOCAL, t('Local')], ...ownHosts(s).map(h => [h.alias, h.alias])];
   return section(t('Quick terminal'), [
     row([el('span.k', t('Key')), el('span.v', btn, st.quickConsoleKey ? el('button.borderless', { title: t('Take this key off'), onclick: () => setSetting('quickConsoleKey', null) }, icon('close')) : null)],
       { tip: t('The key works in any application. A shell on the host comes in from an edge of the pointer\'s screen, over all other windows, and goes away with the key again, with Esc at its prompt or when the keyboard moves elsewhere. The key needs a modifier, and one taken by the system or another application cannot be had.') }),

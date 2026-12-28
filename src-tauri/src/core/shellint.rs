@@ -25,11 +25,17 @@ const ZSH: &str = include_str!("../../shell-integration/zshenv.zsh");
 const FISH: &str = include_str!("../../shell-integration/shellder.fish");
 
 /// The setup script with the three files in it.
+/// Without their comments: a kept shell's tmux takes a command of 16 KB
+/// at most, and this goes to it in base64 with the directory.
 pub fn setup_script() -> String {
     SETUP
         .replacen("@BASH@", BASH.trim_end(), 1)
         .replacen("@ZSH@", ZSH.trim_end(), 1)
         .replacen("@FISH@", FISH.trim_end(), 1)
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .flat_map(|l| [l, "\n"])
+        .collect()
 }
 
 /// A string as `printf %b` reads it, inside double quotes: every byte an
@@ -87,6 +93,15 @@ pub fn local_setup() -> Result<(PathBuf, PathBuf), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// tmux refuses a command longer than 16384 bytes, the client's other
+    /// words included.
+    #[test]
+    fn the_command_leaves_room_for_a_long_directory() {
+        let dir = format!("/{}", "d".repeat(500));
+        let n = remote_command(Some(&dir)).len();
+        assert!(n < 15_000, "{n}");
+    }
 
     #[test]
     fn setup_carries_the_three_files() {

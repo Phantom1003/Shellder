@@ -14,7 +14,8 @@ use tauri::{AppHandle, Emitter};
 use super::model::Model;
 use crate::core::keychain::{self, SecretKind};
 use crate::core::log;
-use crate::core::term::{Launch, Terminal};
+use crate::core::prefs;
+use crate::core::term::{kept, Launch, Terminal};
 
 /// A terminal of a window, the queue to its writer, and how much of
 /// its output the page has still to parse.
@@ -23,6 +24,9 @@ struct Tab {
     term: Arc<Terminal>,
     keys: Sender<Vec<u8>>,
     flow: Arc<Flow>,
+    /// The page says the user is done with what a kept shell showed
+    /// (`handled` in activity.js): it need not outlive its window.
+    handled: bool,
 }
 
 /// Gone from the terminals, however: its reader waits for the page no
@@ -233,6 +237,7 @@ pub fn open(
                 term,
                 keys,
                 flow,
+                handled: false,
             },
         );
     });
@@ -265,6 +270,40 @@ pub fn hold(label: &str, held: bool) {
     for flow in flows {
         flow.hold(held);
     }
+}
+
+/// The page's word on a kept shell: whether the user is done with it.
+pub fn handled(id: u64, on: bool) {
+    with(|m| {
+        if let Some(tab) = m.get_mut(&id) {
+            tab.handled = on;
+        }
+    });
+}
+
+/// The command the shell started, kept with its session for whoever
+/// lists it.
+pub fn note(id: u64, cmd: &str) {
+    if let Some(t) = get(id) {
+        t.note(cmd);
+    }
+}
+
+/// The kept shells the tabs of each window are on, connected or not, as
+/// its page says them.
+static HELD: Mutex<Option<HashMap<String, HashSet<String>>>> = Mutex::new(None);
+
+fn held<R>(f: impl FnOnce(&mut HashMap<String, HashSet<String>>) -> R) -> R {
+    let mut guard = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(HashMap::new))
+}
+
+pub fn holds(label: &str, names: HashSet<String>) {
+    held(|h| h.insert(label.to_string(), names));
+}
+
+pub fn is_held(name: &str) -> bool {
+    held(|h| h.values().any(|names| names.contains(name)))
 }
 
 /// The thread that writes what is typed into a terminal, in the order it
@@ -343,7 +382,11 @@ pub fn close(id: u64, leave: bool) {
     if let Some(tab) = with(|m| m.remove(&id)) {
         if leave || !tab.term.is_kept() {
             log::info(format!("{}: console terminal closed", tab.term.host));
-            tab.term.close();
+            if tab.term.leave(kept::Leave::There) {
+                hang_up(vec![tab]);
+            } else {
+                tab.term.close();
+            }
             return;
         }
         log::info(format!(
@@ -364,9 +407,59 @@ pub fn close(id: u64, leave: bool) {
     }
 }
 
-/// The window went away: hang up on all of its terminals.
+/// The window went away: hang up on all of its terminals. A kept shell
+/// the user is done with goes too, when Settings do not keep them all.
 pub fn close_window(label: &str) {
-    hang_up_window(label, "console window closed");
+    held(|h| h.remove(label));
+    let gone = take_window(label);
+    for tab in &gone {
+        log::info(format!("{}: console window closed", tab.term.host));
+    }
+    let gone = end_handled(gone);
+    if !gone.is_empty() {
+        hang_up(gone);
+    }
+}
+
+/// Those of `tabs` that are kept shells to end if idle told so, and
+/// given back; the others hung up on here.
+fn end_handled(tabs: Vec<Tab>) -> Vec<Tab> {
+    let all = prefs::load().keeps_idle_shells();
+    tabs.into_iter()
+        .filter(|tab| {
+            let told = !all && tab.handled && tab.term.leave(kept::Leave::IfIdle);
+            if !told {
+                tab.term.close();
+            }
+            told
+        })
+        .collect()
+}
+
+/// The terminals being hung up on by [`hang_up`], for a quit to wait for.
+static LEAVING: AtomicU64 = AtomicU64::new(0);
+
+/// How long a host has to hear what becomes of a shell before its
+/// terminal is hung up on regardless.
+const HEARD: Duration = Duration::from_secs(2);
+
+/// Hang up on `tabs` once their hosts have heard what they were told, on
+/// a thread: this is called where a window goes.
+fn hang_up(tabs: Vec<Tab>) {
+    LEAVING.fetch_add(1, Ordering::SeqCst);
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + HEARD;
+        while tabs.iter().any(|t| !t.term.left()) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for t in &tabs {
+            t.term.close();
+        }
+        while tabs.iter().any(|t| t.term.is_running()) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        LEAVING.fetch_sub(1, Ordering::SeqCst);
+    });
 }
 
 /// The window's page starts afresh (a reload: `cargo tauri dev` does one
@@ -374,37 +467,42 @@ pub fn close_window(label: &str) {
 /// nobody's now, and would hold its sessions on the master beside the new
 /// page's until MaxSessions refused the rest, so it is hung up first.
 pub fn reset_window(label: &str) {
-    hang_up_window(label, "console page reloaded, its terminal hung up");
+    for tab in take_window(label) {
+        log::info(format!(
+            "{}: console page reloaded, its terminal hung up",
+            tab.term.host
+        ));
+        tab.term.close();
+    }
 }
 
-fn hang_up_window(label: &str, why: &str) {
-    let gone: Vec<Arc<Terminal>> = with(|m| {
+/// The window's terminals, no longer among the ones there are.
+fn take_window(label: &str) -> Vec<Tab> {
+    with(|m| {
         let ids: Vec<u64> = m
             .iter()
             .filter(|(_, tab)| tab.label == label)
             .map(|(id, _)| *id)
             .collect();
-        ids.into_iter()
-            .filter_map(|id| m.remove(&id).map(|tab| tab.term.clone()))
-            .collect()
-    });
-    for t in gone {
-        log::info(format!("{}: {why}", t.host));
-        t.close();
-    }
+        ids.into_iter().filter_map(|id| m.remove(&id)).collect()
+    })
 }
 
 /// Every terminal: what quitting hangs up on.
 pub fn close_all() {
-    let all: Vec<Arc<Terminal>> = with(|m| m.drain().map(|(_, tab)| tab.term.clone()).collect());
-    for t in &all {
-        t.close();
+    let tabs: Vec<Tab> = with(|m| m.drain().map(|(_, tab)| tab).collect());
+    let all: Vec<Arc<Terminal>> = tabs.iter().map(|tab| tab.term.clone()).collect();
+    let told = end_handled(tabs);
+    if !told.is_empty() {
+        hang_up(told);
     }
     // Hung up is not gone: the process exits in its own time, and one
     // still there when the app has exited keeps the app "running" for
     // macOS 26. A moment, not for ever.
     let deadline = Instant::now() + Duration::from_secs(3);
-    while all.iter().any(|t| t.is_running()) && Instant::now() < deadline {
+    while (all.iter().any(|t| t.is_running()) || LEAVING.load(Ordering::SeqCst) > 0)
+        && Instant::now() < deadline
+    {
         std::thread::sleep(Duration::from_millis(50));
     }
 }

@@ -26,17 +26,18 @@
 // window. The window has no title bar of its own: the strip under the
 // traffic lights, the tab bars' blank and the right side bar's head are
 // where it is dragged by.
-import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, steadyThumb, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, isRunning, failed, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead, pointAnchor } from './shellder.js';
+import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, steadyThumb, fmtBytes, fmtDuration, fmtFileDate, currentState, watchState, hostColor, statusSummary, isUp, isRunning, failed, dialog, toast, menu, menuAt, closeMenu, popup, closeWindow, setTitle, toggleFullscreen, resizableWidth, LOCAL, hostName, ownHosts, rootOf, isHop, hopReady, hostKey, REAL_DPR, dropPoint, clipboardWrite, clipboardRead, pointAnchor } from './shellder.js';
 import * as keys from './keys.js';
 import { keepImeInput } from './imeinput.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
-import { createFilesView, folderPicker, openedDirs, saveOpenedDirs, rememberDir, OPENED, DRAG, dropRows, TAB } from './filesview.js';
+import { createFilesView, folderPicker, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
 import { createTrail } from './trail.js';
+import { newTag, nameOf, taskKey, TASK_KEY, digest, tabsIn } from './tasks.js';
 import { createPorts } from './ports.js';
 import { createDiffView } from './diffview.js';
 import { ranked, used } from './palette.js';
-import { statusOf, quieted, grouped, busy, ageOf, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER, commandSaid, afterPrompt } from './activity.js';
+import { handled, statusOf, quieted, grouped, busy, ageOf, parseReport, applyReport, dropLive, dropSeen, REPORT_ANSWER, commandSaid, afterPrompt } from './activity.js';
 
 let host = new URLSearchParams(location.search).get('host');   // the host of the tab with the keyboard: the right side bar's, new tabs'
 // The host the window opened on: its layout is kept under it, and a tab
@@ -238,6 +239,7 @@ function watchFor(host) {
     procPending = false;
     const again = readAgain && !error;
     readAgain = false;
+    if (!error && watched('sessions', host)) readKept(host);
     if (watched('ports', host)) { const drawn = await ports.refresh(); if (!drawn) renderSide(); }
     else renderSide();
     renderLeft();
@@ -736,12 +738,15 @@ function watchFor(host) {
     setTimeout(poll, 1500);
   }
 
-  /// The Sessions tab: a part per tool the host has, tmux then screen,
-  /// each with its head (a + for a new session) and its sessions, or a
-  /// word when there is none.
+  /// The Sessions tab: the kept shells no tab shows, when there are any,
+  /// then a part per tool the host has, tmux then screen, each with its
+  /// head (a + for a new session) and its sessions, or a word when there
+  /// is none.
   function sessionRows() {
     if (!snap) return [];
     const out = [];
+    const shells = shellRows();
+    if (shells.length) out.push(head(t('Temporary sessions'), null, []), ...shells.map(shellRow));
     if (snap.tmux !== null) {
       out.push(head('tmux', t('A new tmux session (it survives this window)'), [{ run: () => newSession('tmux') }]));
       if (snap.tmux.length) out.push(...snap.tmux.map(tmuxRow)); else out.push(el('div.note', t('No tmux session is running.')));
@@ -751,6 +756,31 @@ function watchFor(host) {
       if (snap.screen.length) out.push(...snap.screen.map(screenRow)); else out.push(el('div.note', t('No screen session is running.')));
     }
     return out;
+  }
+
+  /// The kept shells here that no tab shows (`readKept`): a click has one
+  /// in a tab of the task shown, taken over from the client it is on.
+  function shellRows() {
+    const mine = new Set(terms.map(x => x.keep));
+    return (keptOn.get(host) || []).filter(r => !mine.has(r.name)).sort((a, b) => b.at - a.at);
+  }
+
+  function shellRow(r) {
+    const dir = r.dir ? isHome(host, r.dir) ? '~' : lastPart(r.dir) : null;
+    const name = clip(r.state === 'run' || !dir ? r.cmd || t('Shell') : dir, 120);
+    const facts = [r.state === 'run' ? t('Running') : null, r.attached ? t('Open elsewhere') : null, t('active {when}', { when: fmtFileDate(r.at) })].filter(Boolean).join(' · ');
+    const h = host;
+    const end = async () => {
+      const q = await dialog({ title: t('End the session “{name}”?', { name }), message: t('Everything running in it ends with it.'), action: t('End'), destructive: true });
+      if (!q.ok) return;
+      try { await invoke('kept_end', { host: h, name: r.name }); } catch (e) { toast(String(e), true); }
+      readKept(h, true);
+    };
+    return el('div.session', { title: t('Open this session in a tab'), onclick: () => { detachedDrop({ host: h, name: r.name }); openTab('shell', '', null, false, { host: h, keep: r.name }); } },
+      icon('terminal'),
+      el('div.text',
+        el('div.row', el('span.name', name), el('div.spacer'), dirActs(r.dir ? [r.dir] : []), act(t('End this session and everything in it'), 'xcircle', end)),
+        el('div.caption', facts), r.dir ? el('div.path', { title: r.dir }, r.dir) : null));
   }
 
   /// The head of the Jobs tab: a + for an interactive job.
@@ -793,7 +823,7 @@ function watchFor(host) {
     const open = () => terms.filter(x => x.term && !x.ended && x.host === host).map(x => [x.kind, x.name]);
     switch (key) {
       case 'status': return [error, snap, cpuPercent, netRates, tree, procPending, procTree && !tree ? treeWanted() : null, [...shownParts()]];
-      case 'sessions': return [error, snap && [snap.tmux, snap.screen], open()];
+      case 'sessions': return [error, snap && [snap.tmux, snap.screen], open(), shellRows()];
       case 'jobs': return [error, snap && [snap.slurm, snap.pbs], open()];
       case 'containers': return [error, snap && [snap.docker], open()];
       case 'ports': return [snap && [snap.listeners, snap.vnc]];
@@ -975,7 +1005,7 @@ function hostMenu(anchor, key, part) {
     part ? { title: t('Active tab'), icon: part.pin ? 'terminal' : 'check', run: () => givePart(key, part, null) } : null,
     { sep: true },
     item(LOCAL, 'laptop'),
-    ...(s ? s.hosts : []).map(h => item(h.alias, 'server'))]);
+    ...ownHosts(s).map(h => item(h.alias, 'server'))]);
 }
 
 /// A part's head, the same in every panel and every part.
@@ -1064,13 +1094,7 @@ function tabOn(h) {
   return y && y.host === h && terms.includes(y) ? y : terms.filter(z => z.host === h).pop() || null;
 }
 
-// MARK: the recent directories
-
-// The recent directories of a card are the ones opened by their path in
-// the Files window, or a task was begun in (*Open here*): filesview.js
-// keeps them (`OPENED`), a list per host. Nothing is gathered from what
-// the shells do, and home is never in it.
-function remember(h, path) { if (!isHome(h, path)) { rememberDir(h, path); renderLeft(); } }
+// MARK: the hosts' directories
 
 /// The home directory of a host, once its Files model has said it.
 const homes = new Map();
@@ -1078,12 +1102,11 @@ const homeOf = h => homes.get(h) || null;
 const isHome = (h, p) => homeOf(h) ? p === homeOf(h) : /^(\/root|\/(home|Users)\/[^/]+)$/.test(p);
 const shortDir = (h, p) => { const home = homeOf(h) || (/^(\/root|\/(home|Users)\/[^/]+)(?=\/|$)/.exec(p) || [])[0]; return !home ? p : p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p; };
 
-/// A task begun from the Targets panel: a shell on `h`, in `path` or at
-/// home. The keyboard goes with it.
+/// A task begun in a directory of `h`, with a shell in it. The keyboard
+/// goes with it.
 function shellTask(h, path = '') {
-  if (path) remember(h, path);
   leaveLeft(false);
-  openTask();
+  openTask({ machine: h, dir: path });
   openTab('shell', path, null, false, { host: h });
 }
 
@@ -1097,41 +1120,12 @@ async function openDirs() {
   return dirs.length;
 }
 
-/// The same into the task shown: a shell in the group with the keyboard.
-function addDir(h, path) { leaveLeft(false); openTab('shell', path, null, false, { host: h }); }
-
-/// A recent directory in a card: a click begins a task in it, a double
-/// click the same one. Its files are the Files panel's or the Files
-/// window's: a card has no tree.
-function dirRow(h, path) {
-  const above = path === '/' ? '' : shortDir(h, path.replace(/\/[^/]*$/, '') || '/');
-  const menuOf = e => {
-    e.preventDefault();
-    menuAt(e.clientX, e.clientY, [
-      { title: t('Open here'), icon: 'terminal', run: () => shellTask(h, path) },
-      { title: t('Add to this task'), icon: 'plus', run: () => addDir(h, path) },
-      { sep: true },
-      { title: t('Open in Files'), icon: 'folder', run: () => showInFiles(path, h) },
-      { title: t('Open in the Files window'), icon: 'link', run: () => filesWindow(h, path) },
-      { title: t('Copy path'), icon: 'copy', run: () => clipboardWrite(path).catch(err => toast(String(err), true)) },
-      { sep: true },
-      { title: t('Remove from list'), icon: 'close', run: () => { saveOpenedDirs(h, openedDirs(h).filter(p => p !== path)); renderLeft(); } }]);
-  };
-  return el('div.wdir', { title: path, onclick: e => { if (e.detail < 2) shellTask(h, path); }, oncontextmenu: menuOf },
-    icon('folder'), el('span.label', isHome(h, path) ? '~' : lastPart(path)), el('span.where', above));
-}
-
 /// A task begun with a file: its preview.
 function fileTask(h, path) {
   leaveLeft(false);
   openTask();
   openPreviewIn(task.focused, { path, name: lastPart(path), size: null }, true, true, h);
 }
-
-/// The heading over a card's directories, with the button that begins a
-/// task anywhere else on the host.
-const dirsHead = h => el('div.thead', el('span.k', t('Recent')),
-  el('button.rowbtn', { title: t('Open a directory or a file…'), 'aria-label': t('Open a directory or a file…'), onclick: e => pickTask(e.currentTarget, h) }, icon('folder')));
 
 /// The keyboard back in the tab that had it, a popup put away with Esc.
 function focusTab() {
@@ -1140,17 +1134,18 @@ function focusTab() {
 }
 
 /// What a new task on `h` begins with, picked in a tree of its files
-/// under the button: a directory is a shell in it, a file its preview.
+/// at the button: a directory is a shell in it, a file its preview, and
+/// the task is the directory's, the file's own for a file.
 /// A path typed is asked about: what cannot be listed but is there is a
 /// file.
 async function pickTask(anchor, h) {
   const source = sourceOf(h);
   const list = path => invoke('files_entries', { host: h, pane: TAB, path, source });
+  // (The row is drawn again while the host logs in: its place is kept.)
+  const r = anchor.getBoundingClientRect();
   let home;
-  anchor.disabled = true;
-  try { home = await homeFor(h); } catch (e) { toast(String(e), true); return; } finally { anchor.disabled = false; }
-  if (!anchor.isConnected) return;
-  folderPicker(anchor, { where: hostName(h), root: home, home, files: { dir: t('Shell'), file: t('Preview') },
+  try { home = await homeFor(h); } catch (e) { toast(String(e), true); return; }
+  folderPicker(anchor.isConnected ? anchor : pointAnchor(r.left, r.bottom + 4), { where: hostName(h), root: home, home, files: { dir: t('Shell'), file: t('Preview') },
     list: async path => (await list(path)).map(i => ({ title: i.name, path: i.path, dir: i.isDir })),
     pick: async (path, dir) => {
       if (dir === null) {
@@ -1181,7 +1176,7 @@ function filesPanelOf(h) {
   const head = el('div.phead'), box = el('div.filesbox'), copies = el('div.copies');
   const view = createFilesView(box, { host: h, single: true, copiesIn: copies, transferHeight: 120,
     onUpload: local ? null : dir => upload(h, dir), onDownload: local ? null : paths => download(h, paths),
-    onOpen: (r, keep) => openPreviewIn(task.focused, r, keep, true, h), onShell: path => { remember(h, path); openTabIn(task.focused, 'shell', path, null, false, { host: h }); }, dropOutside,
+    onOpen: (r, keep) => openPreviewIn(task.focused, r, keep, true, h), onShell: path => openTabIn(task.focused, 'shell', path, null, false, { host: h }), dropOutside,
     onWindow: dir => filesWindow(h, dir) });
   f = { el: el('div.fpanel', head, box, copies), head, box, copies, view, ready: null, scroll: {}, root: null, home: null, back: false };
   filesPanels.set(h, f);
@@ -1337,13 +1332,13 @@ function targetsShown() {
 /// trouble; then try again now, or take over an
 /// external master, when that is what it needs; the lock, where ssh has
 /// ControlMaster (the lock keeps a master up, which elsewhere hardly
-/// matters); and the +, a new task there with a shell at home. A click on
+/// matters); and the +, a new task there in the directory picked. A click on
 /// the row opens its card, or shuts it.
 /// Its menu has the rest: reconnect, disconnect, its page in the Host
 /// Settings window.
 function targetRow(s, alias) {
   const stay = f => e => { e.stopPropagation(); f(e); };
-  const open = () => shellTask(alias);
+  const open = e => pickTask(e.currentTarget, alias);
   const pick = () => toggleCard(alias);
   const shown = alias === cardOpen;
   const plus = el('button.rowbtn.add', { title: t('New task'), 'aria-label': t('New task'), onclick: stay(open) }, icon('plus'));
@@ -1360,8 +1355,7 @@ function targetRow(s, alias) {
   const menuOf = e => {
     e.preventDefault();
     menuAt(e.clientX, e.clientY, [
-      { title: t('New task'), icon: 'plus', run: open },
-      { title: t('Tasks'), icon: 'layers', run: () => cachedTasks(alias, e.clientX, e.clientY) },
+      { title: t('New task'), icon: 'plus', run: () => pickTask(plus, alias) },
       { title: t('Add to the side bar'), icon: 'pin', run: () => showPart(openSide(), alias) },
       { sep: true },
       running ? { title: t('Reconnect'), icon: 'refresh', run: () => invoke('host_action', { host: alias, action: 'reconnect' }) } : null,
@@ -1429,20 +1423,19 @@ let cardOpen = host;
 function setCard(h) { cardOpen = h; }
 function toggleCard(h) {
   setCard(cardOpen === h ? null : h);
-  if (cardOpen) follow(h);
+  if (cardOpen) { follow(h); readTasks(h, true); }
   renderLeft();
   targetsShown();
 }
 
 /// The Targets panel: its head, with the Host Settings window's button
 /// at its right, and the list: this machine, then the hosts, each a card,
-/// its row and, open, under it its summary and the directories opened
-/// last.
+/// its row and, open, under it its summary and the tasks it keeps.
 let tgt = null;
 const cards = new Map();   // by alias: {el, body: {el, stat, dirs} or null}
 function cardBody(h) {
   const stat = el('div.tstat'), dirs = el('div.tdirs');
-  return { stat, dirs, el: el('div.tbody', stat, dirsHead(h), dirs) };
+  return { stat, dirs, el: el('div.tbody', stat, el('div.thead', el('span.k', t('Tasks'))), dirs) };
 }
 
 function targetsPanel() {
@@ -1453,7 +1446,7 @@ function targetsPanel() {
     leftBody.append(tgt.head, tgt.list);
   }
   const s = currentState();
-  const hosts = s ? s.hosts : [];
+  const hosts = ownHosts(s);
   const reload = t('Reload ~/.ssh/config'), edit = t('Edit ~/.ssh/config');
   tgt.head.replaceChildren(el('span', t('Targets')),
     el('button.rowbtn', { title: reload, 'aria-label': reload, disabled: !s || s.reloading, onclick: () => invoke('reload_config') }, icon('refresh')),
@@ -1471,7 +1464,7 @@ function targetsPanel() {
       const put = c.body.el.parentElement !== c.el;
       if (put) c.el.append(c.body.el);
       c.body.stat.replaceChildren(...compactStatus(a));
-      const dirs = openedDirs(a).map(p => dirRow(a, p));
+      const dirs = keptRows(a).map(r => taskRow(a, r));
       c.body.dirs.replaceChildren(...dirs.length ? dirs : [el('div.note', t('None'))]);
     } else if (c.body) c.body.el.remove();
     return c.el;
@@ -1499,7 +1492,7 @@ function hostTrouble(s, alias) {
 /// next of the same host.
 function troubles(s) {
   if (!s) return [];
-  return s.hosts.map(h => ({ alias: h.alias, color: hostTrouble(s, h.alias), st: s.statuses[h.alias] }))
+  return ownHosts(s).map(h => ({ alias: h.alias, color: hostTrouble(s, h.alias), st: s.statuses[h.alias] }))
     .filter(x => x.color)
     .map(x => ({ ...x, key: `${x.alias}\n${x.color}\n${x.st.lastError || (x.st.state.kind === 'error' ? x.st.state.message : '')}` }));
 }
@@ -1519,7 +1512,7 @@ function hostTroubleMark() {
 
 /// The hosts' states changed: the Targets panel and its button's dot, and
 /// a host that came up is read for its row.
-function watchHosts() { syncWatches(); renderLeft(); renderSide(); readCard(true); }
+function watchHosts() { syncWatches(); renderLeft(); renderSide(); readCard(true); tasksDue(); }
 
 /// The host selected is `h` from now on: the tab with the keyboard runs
 /// there, or its card was opened. The parts of the right side bar's
@@ -1585,7 +1578,7 @@ function pinToWheel(alias, on) {
 /// pinned.
 function wheelLayout() {
   const s = currentState();
-  const all = s ? s.hosts.map(h => h.alias) : [];
+  const all = ownHosts(s).map(h => h.alias);
   if (all.length < WHEEL_SLOTS) return { all, slices: [LOCAL, ...all], rest: [], pinned: [], room: 0 };
   const room = WHEEL_SLOTS - 2;
   const pinned = wheelPins().filter(a => all.includes(a)).slice(0, room);
@@ -2403,7 +2396,7 @@ function watchSideHold() {
 /// host is read, a reading now), and the + for another host.
 function drawSideHead(key, title) {
   const s = currentState();
-  const more = [LOCAL, ...(s ? s.hosts.map(h => h.alias) : [])].some(h => !shownIn(key).includes(h));
+  const more = [LOCAL, ...ownHosts(s).map(h => h.alias)].some(h => !shownIn(key).includes(h));
   const again = t('Read it again now ({key})', { key: keyName('refresh') });
   sideHead.replaceChildren(
     el('span.label', { 'data-tauri-drag-region': true }, title),
@@ -2704,7 +2697,7 @@ function renderLeft() {
 /// What the open card would be drawn from.
 function cardInputs(h) {
   const { snap: s, cpu, error: bad } = cardReading(h);
-  return [s && [s.os, s.uptime === null ? null : fmtDuration(s.uptime), s.cpus, s.memory, s.gpus, s.disks, s.network], cpu === null ? null : Math.round(cpu), bad, openedDirs(h), homeOf(h)];
+  return [s && [s.os, s.uptime === null ? null : fmtDuration(s.uptime), s.cpus, s.memory, s.gpus, s.disks, s.network], cpu === null ? null : Math.round(cpu), bad, rowsDrawn(h), reachable(h), homeOf(h)];
 }
 
 /// What the left side bar would be drawn from: nothing is drawn while
@@ -2712,7 +2705,7 @@ function cardInputs(h) {
 function leftInputs() {
   const s = currentState();
   const shown = !leftOn() ? null : leftTab === 'activity'
-    ? [taskItems(Date.now()), activityAll.filter(i => i.window !== MY_WINDOW), detachedList(), Math.floor(Date.now() / 5000)]
+    ? [taskItems(Date.now()), activityAll.filter(i => i.window !== MY_WINDOW), detachedList(), rowsDrawn(LOCAL), Math.floor(Date.now() / 5000)]
     : [s && s.hosts, s && s.statuses, s && s.locked, s && s.enabled, s && s.platform, s && s.reloading, s && s.paths.sshConfig, cur().error,
        cardOpen, cardOpen && cardInputs(cardOpen)];
   return JSON.stringify([leftTab, leftHidden, host, shown, waitingCount(), hostTroubleMark(), leftKbd]);
@@ -2892,6 +2885,7 @@ function followLastTheme() {
 /// hosts found without a tmux for it are not asked again in this run.
 const KEEP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 const NO_TMUX = 69;
+const TAKEN = 75;   // another client took the shell over
 const noKeep = new Set();
 function keepName() {
   const r = new Uint8Array(8);
@@ -2912,7 +2906,7 @@ function keptQuiet(x) {
   p.registerDcsHandler({ intermediates: '$', final: 'q' }, quiet);
 }
 
-const TSET_DEFAULT = { font: '', lineHeight: 1.15, cursor: 'block', cursorBlink: true, scrollback: 10000, themeLight: 'default', themeDark: 'default', opacity: 1, blurStrength: 0, padding: 2, copyOnSelect: false, pasteProtection: true, confirmClose: true, bell: 'flash', bellSound: '', notifications: true, noticeSound: '', notify: {}, longCommand: 10, shellIntegration: true, keepShells: true, webgl: false };
+const TSET_DEFAULT = { font: '', lineHeight: 1.15, cursor: 'block', cursorBlink: true, scrollback: 10000, themeLight: 'default', themeDark: 'default', opacity: 1, blurStrength: 0, padding: 2, copyOnSelect: false, pasteProtection: true, confirmClose: true, bell: 'flash', bellSound: '', notifications: true, noticeSound: '', notify: {}, longCommand: 10, shellIntegration: true, keepShells: true, keepWhat: 'unfinished', keepLimit: 10, webgl: false };
 const tset = () => (currentState() && currentState().settings && currentState().settings.terminal) || TSET_DEFAULT;
 const FONT_STACK = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const fontFamily = () => { const f = (tset().font || '').trim(); return f ? `${f}, ${FONT_STACK}` : FONT_STACK; };
@@ -3112,7 +3106,8 @@ window.__shellder = {
 // user's, or null: `taskName`), root (the layout: a group or a split),
 // focused (the group with the keyboard), zoomed (the group shown alone,
 // ⌘⇧↩, or null), el (the box its layout is in), at (when it was last
-// shown, counted)}. "Session" is only what runs on a host by itself: a
+// shown, counted)}, and what it is on the machine that keeps it
+// (`identity`). "Session" is only what runs on a host by itself: a
 // tmux or screen session, which a tab of a task attaches.
 const tasks = [];        // the newest first
 let task = null;         // the one shown
@@ -3142,15 +3137,22 @@ const groups = () => task ? groupsOf(task.root) : [];
 const everyGroup = () => tasks.flatMap(k => groupsOf(k.root));
 const tabsOf = k => groupsOf(k.root).flatMap(g => g.tabs);
 
-/// A task with one empty group, in neither the list nor the page yet.
-/// A task's name for itself, kept with its layout: what tells a task
-/// read from another machine (`cachedTasks`) from one already here.
-const TASK_KEY = /^[A-Za-z0-9_-]{1,40}$/;
-const taskKey = () => 't' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('');
+/// What a task is on the machine that keeps it (*the tasks the machines
+/// keep*, below), for one just begun: `key`, its file's name there;
+/// `machine` and `dir`, where it was begun, null until its first tab says
+/// (`bindTask`); `tag`, the name it got (tasks.js); `known`, the machine
+/// has it; `sum`, what it said there last (`digest`); `lost`, the tabs of
+/// it that cannot be opened here; `entered`, shown since the window
+/// opened, so that it is this window's; `due`, still to be taken, its
+/// machine not having been up; `taken`, another client has it now;
+/// `touched`, when it was last written or taken.
+const identity = () => ({ key: taskKey(), name: null, machine: null, dir: '', tag: null, known: false, sum: null, lost: null,
+  entered: true, due: false, taken: false, away: false, ending: false, missing: 0, touched: 0, claiming: null, syncing: null });
 
+/// A task with one empty group, in neither the list nor the page yet.
 function newTask(name = null, theme = null, previews = null) {
   const g = newGroup(theme, previews);
-  const k = { id: nextTask++, key: taskKey(), name, root: g, focused: g, zoomed: null, el: el('div.taskbox'), at: 0 };
+  const k = { id: nextTask++, ...identity(), name, root: g, focused: g, zoomed: null, el: el('div.taskbox'), at: 0 };
   g.task = k;
   return k;
 }
@@ -3179,8 +3181,8 @@ function showTask(k) {
   }
   for (const g of groups()) {
     if (g.active) { g.active.activity = g.active.bell = g.active.done = null; lookedAt(g.active); }
-    for (const x of g.tabs) if (x.asleep) { if (x.term) connect(x); else { x.asleep = false; x.preview = previewIn(x.box, x.host, { path: x.name, name: x.title, size: x.size }); } }
   }
+  enter(k);
 }
 
 /// A task shown, the keyboard in the tab that had it there.
@@ -3193,13 +3195,30 @@ function goTask(k) {
 }
 
 /// A new task in front, for what is opened next to go into; the one
-/// shown while it has no tab.
-function openTask() {
-  if (!tabsOf(task).length) return task;
-  const k = newTask(null, task.focused.theme, task.focused.previews);
-  tasks.unshift(k);
-  showTask(k);
+/// shown while it has no tab. `is` is where it is begun, and more of its
+/// `identity` for one that comes back.
+function openTask(is = {}) {
+  let k = task;
+  if (!tabsOf(k).length) Object.assign(k, identity());
+  else {
+    k = newTask(null, task.focused.theme, task.focused.previews);
+    tasks.unshift(k);
+    showTask(k);
+  }
+  Object.assign(k, is);
+  if (k.machine && !k.tag && !quick) k.tag = newTag(tagsOn(k.machine));
   return k;
+}
+
+/// A task without a machine is its first tab's: that tab's directory and
+/// the machine it is on; for a host reached through another machine that
+/// other one, which is what this machine's ssh config knows.
+function bindTask(k, x) {
+  if (quick || k.machine) return;
+  k.machine = rootOf(x.host);
+  const dir = x.kind === 'shell' ? x.cwd || x.name : x.kind === 'preview' ? x.name.replace(/\/[^/]*$/, '') || '/' : x.kind === 'diff' ? x.root : '';
+  k.dir = x.host === k.machine && dir || '';
+  if (!k.tag) k.tag = newTag(tagsOn(k.machine));
 }
 
 /// A task without a tab goes, the one shown before it taking its place;
@@ -3213,40 +3232,63 @@ function removeTask(k) {
   if (k === task) goTask(tasks.reduce((a, b) => b.at > a.at ? b : a)); else renderTerms();
 }
 
-/// Every tab of the task closed, asked about once when a command runs.
+/// Whether what runs in these tabs may go: asked about once, when a
+/// command runs in one of them.
+async function mayStop(tabs, title, action) {
+  const at = tabs.filter(x => x.term && !x.ended && x.running);
+  if (!at.length || !tset().confirmClose) return true;
+  const r = await dialog({ title,
+    message: at.length === 1 ? t('{cmd} is still running in a tab.', { cmd: at[0].running.cmd || t('A command') }) : t('{n} commands are still running in its tabs.', { n: at.length }),
+    action, destructive: true });
+  return r.ok;
+}
+
+/// *Close*: the task leaves this window and stays on its machine, its
+/// temporary sessions with it, to be opened again from there. What runs
+/// in a tab that is no such session ends with the tab.
 async function closeTask(k) {
-  const busyTabs = tabsOf(k).filter(x => x.term && !x.ended && x.running);
-  if (busyTabs.length && tset().confirmClose) {
-    const r = await dialog({ title: t('Close this task?'),
-      message: busyTabs.length === 1 ? t('{cmd} is still running in a tab.', { cmd: busyTabs[0].running.cmd || t('A command') }) : t('{n} commands are still running in its tabs.', { n: busyTabs.length }),
-      action: t('Close'), destructive: true });
-    if (!r.ok) return;
-  }
-  for (const x of tabsOf(k)) await closeTab(x, true);
+  if (!await mayStop(tabsOf(k).filter(x => !x.keep), t('Close this task?'), t('Close'))) return;
+  if (!tasks.includes(k)) return;
+  await putAway(k);
+  letGo(k);
+}
+
+/// *End*: the task goes from its machine, and its shells end.
+async function endTask(k) {
+  if (!await mayStop(tabsOf(k), t('End this task?'), t('End')) || !tasks.includes(k)) return;
+  k.ending = true;
+  // A tab whose terminal is gone, or that was never connected here, still
+  // has its shell on the host.
+  for (const x of tabsOf(k)) if (x.keep && (x.ended || x.id === null)) endShell(x.host, x.keep);
+  for (const x of tabsOf(k)) closeTab(x, true);
+}
+const endShell = (h, name) => hopReady(h).then(() => invoke('kept_end', { host: h, name })).catch(() => {});
+
+/// The task's tabs closed with nothing ended: hung up on, their shells
+/// left where they are.
+function letGo(k) {
+  k.away = true;
+  for (const x of tabsOf(k)) closeTab(x, true, true);
 }
 
 async function renameTask(k) {
   const r = await dialog({ title: t('Rename'), input: true, preset: taskName(k), action: t('Rename') });
-  if (!r.ok) return;
-  k.name = String(r.value || '').trim() || null;
+  if (!r.ok || !tasks.includes(k)) return;
+  // One not shown yet is taken first: its machine's copy may be newer.
+  if (!k.entered) { k.entered = true; k = await claim(k) || k; }
+  const name = String(r.value || '').trim();
+  k.name = name && name !== nameOf({ tag: k.tag }, t) ? name : null;
   renderTerms();
 }
 
 const lastPart = p => p.split('/').filter(Boolean).pop() || '/';
 
-/// The task's name: the one it was given, else its oldest tab's: the
-/// directory a shell is in, or its host while that is home, a file's
-/// name, a session's.
-function taskName(k) {
-  if (k.name) return k.name;
-  const all = tabsOf(k);
-  if (!all.length) return t('New task');
-  const x = all.reduce((a, b) => b.uid < a.uid ? b : a);
-  if (!x.term) return x.title;
-  if (x.kind !== 'shell') return x.name;
-  const dir = x.cwd || x.was || x.name;
-  return dir && dir !== '/' && dir !== '~' && !isHome(x.host, dir) ? lastPart(dir) : hostName(x.host);
-}
+const taskName = k => nameOf(k, t);
+
+/// A task's directory as its rows say it, with the machine for one that
+/// is not this one.
+const dirWords = (h, dir) => dir ? shortDir(h, dir) : '~';
+const taskWhere = k => !k.machine ? null : k.machine === LOCAL ? dirWords(LOCAL, k.dir) : `${hostName(k.machine)}:${dirWords(k.machine, k.dir)}`;
 
 /// A group, with `theme` as its terminals' background and `previews` as
 /// its previews' (null: the system's).
@@ -3485,6 +3527,7 @@ function addTab(g, x, at = g.tabs.length) {
   if (x.term) x.term.options.theme = theme(groupDark(g));
   if (x.themeBtn) drawThemeButton(x);
   if (g.bell && x.bellBtn && !x.armed) armBell(x, true);
+  if (g.task) bindTask(g.task, x);
 }
 
 /// Take a tab out of its group; the group's active tab becomes the one
@@ -3504,7 +3547,7 @@ function moveTab(x, g, at) {
   if (from === g && at !== undefined && at > g.tabs.length) at = g.tabs.length;
   addTab(g, x, at);
   showActive(from);
-  if (!from.tabs.length && from !== g) { if (from.parent) removeGroup(from); else removeTask(from.task); }
+  if (!from.tabs.length && from !== g) { if (from.parent) removeGroup(from); else { endFile(from.task); removeTask(from.task); } }
   select(x);
 }
 
@@ -3940,7 +3983,7 @@ function openTabIn(g, kind, name, command, temporary = false, { restore = true, 
   term.onBell(() => rang(x));
   term.onSelectionChange(() => { if (tset().copyOnSelect && term.hasSelection()) clipboardWrite(term.getSelection()).catch(() => {}); });
   box.oncontextmenu = e => termMenu(e, x);
-  term.onData(data => { if (x.offer) hideOffer(x); typedInto(x); if (!x.ended) invoke('term_write', { id: x.id, data }).catch(() => {}); else if (data === '\r') connect(x); });
+  term.onData(data => { if (x.offer) hideOffer(x); typedInto(x, data); if (!x.ended) invoke('term_write', { id: x.id, data }).catch(() => {}); else if (data === '\r') connect(x); });
   // Binary input (a paste that is not text): bytes as a latin1 string.
   term.onBinary(data => { if (!x.ended) invoke('term_write', { id: x.id, data }).catch(() => {}); });
   term.onResize(({ cols, rows }) => { if (!x.ended && x.id !== null) invoke('term_resize', { id: x.id, cols, rows }).catch(() => {}); });
@@ -4311,6 +4354,11 @@ function shellMarks(x) {
     const [kind, ...rest] = data.split(';');
     switch (kind) {
       case 'A': {
+        // `back`: a kept shell come back to says where it is. What it
+        // shows is for the user to deal with: a key typed says they did.
+        x.atPrompt = true;
+        if (rest.includes('back=1')) x.due = true;
+        activitySoon();
         if (x.progress) setProgress(x, '0');
         if (x.records.size) { dropLive(x.records); activitySoon(); }
         const marker = term.registerMarker(0);
@@ -4326,7 +4374,9 @@ function shellMarks(x) {
       }
       // (A prompt drawn anew says it again, where it ends now.)
       case 'B': { const m = current(); if (m && !m.c) { if (m.b) m.b.dispose(); m.b = term.registerMarker(0); m.bCol = term.buffer.active.cursorX; } break; }
-      case 'C': { const m = current(); if (m) { m.cmd = commandSaid(rest) || commandText(x, m); if (m.b) { m.b.dispose(); m.b = null; } m.c = term.registerMarker(0); m.start = Date.now(); m.typedAt = null; x.running = m; activitySoon(); } break; }
+      case 'C': { const m = current(); if (m) { m.cmd = commandSaid(rest) || commandText(x, m); if (m.b) { m.b.dispose(); m.b = null; } m.c = term.registerMarker(0); m.start = startSaid(rest) || Date.now(); m.typedAt = null; x.running = m; activitySoon();
+        // Kept with the shell, for whoever finds it on its host.
+        if (x.keep && x.id !== null && m.cmd && !startSaid(rest)) invoke('kept_note', { id: x.id, cmd: m.cmd }).catch(() => {}); } break; }
       case 'D': {
         const m = x.running;
         x.running = null;
@@ -4473,6 +4523,10 @@ function dropMark(m) {
   m.marker.dispose();
 }
 
+/// When a command began that was running before the tab came back to its
+/// shell (tmuxcc.rs `word`), else 0.
+const startSaid = params => { const s = params.find(p => /^start=\d{1,12}$/.test(p)); return s ? Number(s.slice(6)) * 1000 : 0; };
+
 /// The command typed at the prompt `m`, read off the screen as it
 /// starts: from the prompt's end (B) to the line before the cursor, the
 /// wrapped lines joined; without a B (a theme that draws its prompt
@@ -4507,13 +4561,14 @@ function commandDone(x, m, told = false) {
   const secs = m.start ? (Date.now() - m.start) / 1000 : 0;
   const failed = m.exit !== null && m.exit !== 0;
   const up = onTop(x);
-  const watched = up && document.hasFocus() && !document.hidden;
+  const inFront = up && document.hasFocus() && !document.hidden;
+  if (secs >= longCommand()) x.due = true;
   // A command may have changed the tree the Diff panel shows.
   if (watched('diff', x.host)) setTimeout(() => readDiff(x.host), 300);
   // For the Activity list: a failure, or the end of a command that took
   // a while, in a tab nobody was looking at.
   if (!seen(x) && (failed || secs >= longCommand())) { x.finished = { ok: !failed, exit: m.exit, cmd: m.cmd, at: Date.now() }; activitySoon(); }
-  if (watched) return;
+  if (inFront) return;
   if (!up) { x.done = failed ? 'fail' : 'ok'; renderTerms(); }
   if (told) return;
   // A failure is always told, a success when it took a while.
@@ -4766,8 +4821,12 @@ function said(x, title, body) {
 
 /// A key typed into a running command: it reads the keyboard (a remote
 /// shell, a REPL, an agent), so it is at work only while it writes.
-function typedInto(x) {
+/// One typed at the prompt says the user is done with what is above it
+/// (`due`); the focus coming and going, which a program may have the
+/// terminal say, is no key.
+function typedInto(x, data) {
   if (x.running && !x.ended) x.running.typedAt = Date.now();
+  else if (x.due && data !== '\x1b[I' && data !== '\x1b[O') { x.due = false; activitySoon(); }
 }
 
 /// OSC 7501, a program's own word on its state (ui/activity.js).
@@ -4793,14 +4852,14 @@ function programStatus(x, data) {
 const factsOf = x => ({
   question: x.question, attention: x.attention, records: x.records, progress: x.progress,
   running: x.ended ? null : x.running, full: x.term.buffer.active.type === 'alternate',
-  lastOut: x.lastOut ?? null, ended: x.finished,
+  lastOut: x.lastOut ?? null, ended: x.finished, prompt: x.atPrompt, due: x.due,
 });
 
 /// The tab as a row of the list: 'idle' for one with nothing to say.
 function activityOf(x, now) {
   // The terminal is gone and the tab still there (the connection
   // dropped, the login failed): listed as such, to be connected again.
-  if (x.ended && !x.asleep) return quick ? null : { tab: x.uid, state: 'lost', title: clip(titleOf(x), 120), host: x.host, place: null, message: x.exit != null ? t('Exit status {code}', { code: x.exit }) : null, since: x.endedAt || 0, progress: null, watched: !!(x.armed || x.rearm), kept: !!x.keep };
+  if (x.ended && !x.asleep) return quick ? null : { tab: x.uid, state: 'lost', title: clip(titleOf(x), 120), host: x.host, place: null, message: x.exit === TAKEN ? t('Open elsewhere') : x.exit != null ? t('Exit status {code}', { code: x.exit }) : null, since: x.endedAt || 0, progress: null, watched: !!(x.armed || x.rearm), kept: !!x.keep };
   const s = statusOf(factsOf(x), now);
   const cmd = (x.running && x.running.cmd) || (x.finished && x.finished.cmd) || null;
   // At rest: a shell at its prompt, a full-screen program. Listed by
@@ -4835,10 +4894,15 @@ function reportActivity() {
   const now = Date.now();
   const entries = [];
   let marks = false;
+  sayKept();
   // In the order of the tabs, group by group: the order the panel keeps
   // the ones at rest in.
   for (const x of new Set([...everyGroup().flatMap(g => g.tabs), ...terms])) {
     if (!x.term) continue;
+    if (x.keep && !x.ended && x.id !== null) {
+      const done = handled(factsOf(x));
+      if (done !== !!x.saidDone) { x.saidDone = done; invoke('term_handled', { id: x.id, on: done }).catch(() => {}); }
+    }
     // A program typed into that was at work and writes no more is back
     // at a prompt of its own: listed as ended when nobody saw it, once
     // for each time it stops.
@@ -4857,6 +4921,17 @@ function reportActivity() {
   activitySaid = saying;
   renderLeft();
   invoke('activity_report', { entries }).catch(() => {});
+}
+
+/// The kept shells this window's tabs are on, said to the app: what a
+/// host has besides is what no tab shows (`kept_shells`).
+let heldSaid = '[]';
+function sayKept() {
+  const names = terms.filter(x => x.keep).map(x => x.keep).sort();
+  const saying = JSON.stringify(names);
+  if (saying === heldSaid) return Promise.resolve();
+  heldSaid = saying;
+  return invoke('kept_holds', { names }).catch(() => {});
 }
 
 let activityAll = [];      // the tabs of every window, as the app last sent them
@@ -4895,17 +4970,40 @@ function activityRow(i, marked, run, menu = null) {
     i.state === 'idle' || !i.since ? null : el('span.age', i.state === 'working' && i.progress !== null && i.progress !== undefined ? `${i.progress}% · ${age}` : i.state === 'failed' || i.state === 'done' || i.state === 'lost' ? t('{time} ago', { time: age }) : age));
 }
 
-/// The kept shells that no tab shows (`closeTab`), for the Activity
-/// panel's *Detached*: `{host, name, title, at}` in localStorage, which
-/// every window shares. What is on the hosts is not asked: a shell that
-/// ended there since is a new one when it is come back to.
+/// The kept shells whose tab went and left them (`closeTab`), for the
+/// Tasks panel's *Detached*: `{host, name, title, at}` in localStorage,
+/// which every window shares. One found gone when its host's are read
+/// (`readKept`) is taken off.
 const DETACHED_KEY = 'kept-detached';
 function detachedList() {
   try { const l = JSON.parse(localStorage.getItem(DETACHED_KEY)); return Array.isArray(l) ? l.filter(d => d && typeof d.host === 'string' && KEEP_NAME.test(d.name || '')) : []; } catch { return []; }
 }
 function detachedSave(list) {
-  try { localStorage.setItem(DETACHED_KEY, JSON.stringify(list.slice(-100))); } catch {}
+  const text = JSON.stringify(list.slice(-100));
+  try { if (localStorage.getItem(DETACHED_KEY) === text) return; localStorage.setItem(DETACHED_KEY, text); } catch {}
   drawActivity();
+}
+
+/// The kept shells a host has that no tab of this app shows, whichever
+/// Shellder began them, by host, for its Sessions panel: read there with
+/// the panel's reading, no more than once in `KEPT_EVERY` unless
+/// something has just changed (`now`). The reading also ends the idle
+/// ones over the limit (`kept_shells`).
+const KEPT_EVERY = 10000;
+const keptRead = new Map(), keptOn = new Map();
+async function readKept(h, now = false) {
+  if (quick || (!now && Date.now() - (keptRead.get(h) || 0) < KEPT_EVERY)) return;
+  keptRead.set(h, Date.now());
+  await sayKept();
+  // (Not one detached while the reading is under way.)
+  const were = new Set(detachedList().filter(d => d.host === h).map(d => d.name));
+  let rows;
+  try { rows = await invoke('kept_shells', { host: h }); } catch { return; }
+  if (!Array.isArray(rows)) return;
+  keptOn.set(h, rows.map(({ ago, ...r }) => ({ ...r, at: Math.round(Date.now() / 1000 - ago) })));
+  for (const r of rows) were.delete(r.name);
+  if (were.size) detachedSave(detachedList().filter(d => d.host !== h || !were.has(d.name)));
+  if (watched('sessions', h)) renderSide();
 }
 const detachedAdd = d => detachedSave([...detachedList().filter(o => o.host !== d.host || o.name !== d.name), d]);
 const detachedDrop = d => detachedSave(detachedList().filter(o => o.host !== d.host || o.name !== d.name));
@@ -4914,7 +5012,7 @@ const detachedDrop = d => detachedSave(detachedList().filter(o => o.host !== d.h
 function attachKept(d) {
   detachedDrop(d);
   leaveLeft(false);
-  openTask();
+  openTask(isHop(d.host) ? {} : { machine: d.host, dir: d.dir || '' });
   openTabIn(task.focused, 'shell', '', null, false, { host: d.host, keep: d.name });
 }
 
@@ -4923,7 +5021,7 @@ function detachedMenu(e, d) {
   menuAt(e.clientX, e.clientY, [
     { title: t('Attach'), run: () => attachKept(d) },
     { sep: true },
-    { title: t('End'), run: () => invoke('kept_end', { host: d.host, name: d.name }).then(() => detachedDrop(d)).catch(err => dialog({ title: t('Cannot end this shell'), message: String(err) })) },
+    { title: t('End'), run: () => invoke('kept_end', { host: d.host, name: d.name }).then(() => { detachedDrop(d); readKept(d.host, true); }).catch(err => dialog({ title: t('Cannot end this shell'), message: String(err) })) },
   ]);
 }
 
@@ -4948,12 +5046,13 @@ function tabItem(x, now) {
     const dir = x.cwd || x.was || (x.osc ? null : x.name);
     a.title = dir ? isHome(x.host, dir) ? '~' : lastPart(dir) : x.osc || t('Shell');
   }
-  return { ...a, window: MY_WINDOW, icon: x.kind === 'shell' ? 'terminal' : x.kind === 'preview' ? 'doc' : x.kind === 'diff' ? 'gitcompare' : 'play', shown: x === activeTab() };
+  return { ...a, window: MY_WINDOW, on: x.group.task.machine && x.host !== x.group.task.machine ? hostName(x.host) : null, icon: x.kind === 'shell' ? 'terminal' : x.kind === 'preview' ? 'doc' : x.kind === 'diff' ? 'gitcompare' : 'play', shown: x === activeTab() };
 }
 const taskItems = now => tasks.map(k => {
-  const hosts = [...new Set(tabsOf(k).map(x => x.host))], name = taskName(k);
-  return { id: k.id, name, where: hosts.length > 1 || hosts.length && hostName(hosts[0]) !== name ? hosts.map(hostName).join(', ') : null,
-    current: k === task, items: tabsOf(k).map(x => tabItem(x, now)) };
+  const all = tabsOf(k), items = all.map(x => tabItem(x, now)), x = all[0];
+  // A shell at rest in the task's directory says no more than the task.
+  const only = all.length === 1 && x.kind === 'shell' && x.host === k.machine && items[0].state === 'idle' && !x.running && !items[0].message && dirWords(x.host, x.cwd || x.was || x.name) === dirWords(k.machine, k.dir);
+  return { id: k.id, name: taskName(k), where: taskWhere(k), taken: k.taken, current: k === task, only, items };
 });
 
 function taskTab(i) {
@@ -4962,7 +5061,7 @@ function taskTab(i) {
   const age = i.state === 'idle' || !i.since ? null : ageOf(i.since, Date.now());
   const row = el('div.arow', { class: i.state + (i.shown ? ' at' : ''), title: i.title, onclick: () => activityGo(i), oncontextmenu: e => x && !x.term ? tabMenu(e, x) : activityMenu(e, i) },
     icon(i.state === 'idle' ? i.icon || 'terminal' : ACTIVITY_ICON[i.state]),
-    el('div.what', el('div.title', i.title), i.message ? el('div.msg', i.message) : null,
+    el('div.what', el('div.title', i.title, i.on ? el('span.on', i.on) : null), i.message ? el('div.msg', i.message) : null,
       progress ? el('div.bar', el('div', { style: `width:${i.progress}%` })) : null),
     i.watched ? icon('bell', 'watched') : null,
     age ? el('span.age', progress ? `${i.progress}% · ${age}` : age) : null);
@@ -4970,27 +5069,28 @@ function taskTab(i) {
 }
 
 /// The Tasks panel, the left side bar's first: the window's tasks, the
-/// newest first, each its name, its host and its tabs with what they are
-/// doing; the tasks of the other windows; the kept shells no tab shows. A
+/// newest first, each its name, its directory and its tabs with what they
+/// are doing; the tasks of the other windows; the ones this machine keeps
+/// that no window has open; the kept shells no tab shows. A
 /// click on a task shows it as it was left, one on a tab brings that up. A
-/// task that is one tab of the same name, or a shell at home, is the one
-/// line.
+/// task that is one shell at rest in its directory is the one line.
 function tasksPanel() {
   const box = el('div.alist.apanel');
   for (const k of taskItems(Date.now())) {
     const real = tasks.find(o => o.id === k.id);
-    const only = k.items.length === 1 && [k.name, '~'].includes(k.items[0].title) && !k.items[0].message ? k.items[0] : null;
+    const only = k.only ? k.items[0] : null;
     const waits = k.items.some(i => i.state === 'waiting');
     const menuOf = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
       { title: t('Rename…'), icon: 'pencil', run: () => renameTask(real) },
       { sep: true },
-      { title: t('Close'), icon: 'close', run: () => closeTask(real) }]); };
-    const card = el('div.ktask', { class: k.current ? 'current' : '', dataset: { task: String(k.id) },
+      { title: t('Close'), icon: 'close', run: () => closeTask(real) },
+      { title: t('End'), icon: 'trash', run: () => endTask(real) }]); };
+    const card = el('div.ktask', { class: (k.current ? 'current' : '') + (k.taken ? ' taken' : ''), dataset: { task: String(k.id) },
       ondragover: e => { if (!dragged) return; e.preventDefault(); markTask(card); }, ondragleave: () => card.classList.remove('droptarget'),
       ondrop: e => { if (!dragged) return; e.preventDefault(); const x = takeDragged(); if (x) dropOnTask(x, card, e.target); } },
-      el('div.krow', { title: k.name, onclick: () => { leaveLeft(false); goTask(real); }, oncontextmenu: menuOf },
+      el('div.krow', { title: k.name, onclick: () => { leaveLeft(false); goTask(real); if (real.taken) takeBack(real); }, oncontextmenu: menuOf },
         only ? icon(only.state === 'idle' ? only.icon : ACTIVITY_ICON[only.state]) : null,
-        el('span.name', k.name), waits ? el('span.dot') : null, k.where ? el('span.where', k.where) : null,
+        el('span.name', k.name), waits ? el('span.dot') : null, k.taken ? el('span.where', t('Open elsewhere')) : k.where ? el('span.where', k.where) : null,
         el('button.rowbtn.shut', { title: t('Close'), 'aria-label': t('Close'), onclick: e => { e.stopPropagation(); closeTask(real); } }, icon('close'))),
       only ? null : k.items.map(taskTab));
     // A task of one line is its tab's row too.
@@ -5012,6 +5112,10 @@ function tasksPanel() {
     const where = [...o.hosts].map(hostName).join(', ');
     box.append(el('div.ktask', el('div.krow', { title: o.name, onclick: () => activityGo(o.items[0]) }, el('span.name', o.name), o.items.some(i => i.state === 'waiting') ? el('span.dot') : null, where !== o.name ? el('span.where', where) : null), o.items.map(taskTab)));
   }
+  const open = new Set([...others.values()].map(o => o.name));
+  const kept = keptRows(LOCAL).filter(r => !tasks.some(k => k.key === r.id) && !open.has(nameOf(r.task, t)));
+  if (kept.length) box.append(el('div.asect', t('This machine'), el('span.n', String(kept.length))));
+  for (const r of kept) box.append(taskRow(LOCAL, r));
   const gone = detachedList();
   if (gone.length) box.append(el('div.asect', t('Detached'), el('span.n', String(gone.length))));
   for (const d of gone.sort((a, b) => b.at - a.at)) box.append(activityRow({ window: null, tab: null, state: 'detached', title: d.title, host: d.host, place: null, message: null, since: d.at, progress: null }, false, () => attachKept(d), e => detachedMenu(e, d)));
@@ -5048,7 +5152,7 @@ function activityAct(x, action, remote) {
     case 'connect': if (x.ended) connect(x); break;
     case 'detach': if (x.keep) closeTab(x, true, true); break;
     case 'unread': x.finished = { ok: true, kept: true, cmd: (x.running && x.running.cmd) || null, at: Date.now() }; activitySoon(); break;
-    case 'seen': lookedAt(x); if (x.done) { x.done = null; renderTerms(); } break;
+    case 'seen': x.due = false; lookedAt(x); if (x.done) { x.done = null; renderTerms(); } break;
     case 'close':
       // The question about a running command is asked where it can be
       // answered: this window comes up with the tab first.
@@ -5178,7 +5282,7 @@ function paletteItems() {
   }
   // The hosts last: there may be many, and a name typed finds one.
   const s = currentState();
-  for (const h of [LOCAL, ...(s ? s.hosts.map(h => h.alias) : [])]) {
+  for (const h of [LOCAL, ...ownHosts(s).map(h => h.alias)]) {
     const name = hostName(h), icon = h === LOCAL ? 'laptop' : 'server';
     // The quick terminal has one shell, which a host picked takes over.
     if (quick) { if (h !== host) out.push({ id: `host:${h}`, kind: t('Host'), icon, title: t('The quick terminal on {host}', { host: name }), more: h, run: () => switchQuick(h) }); continue; }
@@ -5545,11 +5649,15 @@ function toggleZoom() { setZoom(task.zoomed || groups().length < 2 ? null : task
 /// screen until Return, so what it said can be read.
 const LOST = 255;
 function wake(x) {
-  if (x && x.term && x.ended && (x.asleep || x.exit === LOST) && terms.includes(x)) connect(x);
+  if (x && x.term && x.ended && !x.group.task.claiming && (x.asleep || x.exit === LOST) && terms.includes(x)) connect(x);
 }
 
 async function connect(x) {
-  x.ended = x.asleep = false;
+  // A task another client has by now is taken back whole.
+  if (x.group.task.taken) { takeBack(x.group.task); return; }
+  // One whose connection was lost: it may have been taken meanwhile.
+  if (x.exit === LOST && x.group.task.known) x.group.task.due = true;
+  x.ended = x.asleep = x.leaving = false;
   x.term.reset();
   for (const m of [...x.marks]) dropMark(m);
   x.marks = [];
@@ -5560,6 +5668,7 @@ async function connect(x) {
   x.osc = null;
   x.kitty = null;
   x.question = x.attention = x.finished = null;
+  x.atPrompt = x.due = x.saidDone = false;
   x.records.clear();
   activitySoon();
   if (x.progress) setProgress(x, '0');
@@ -5567,7 +5676,7 @@ async function connect(x) {
   x.rearm = false;
   x.exit = null;
   if (!x.box.classList.contains('hidden')) x.fit.fit();
-  x.term.write(`\x1b[2m${x.host === LOCAL ? t('Starting a shell on this machine…') : t('Connecting to {host}…', { host: x.host })}\x1b[0m\r\n`);
+  x.term.write(`\x1b[2m${x.host === LOCAL ? t('Starting a shell on this machine…') : t('Connecting to {host}…', { host: hostName(x.host) })}\x1b[0m\r\n`);
   renderTerms();
   // The temporary tab may be given to another session while this login
   // is under way: the ssh that comes back then is not the tab's any more
@@ -5579,10 +5688,13 @@ async function connect(x) {
   // connecting), so the size as it is once the id is here is sent again.
   const sent = { cols: x.term.cols, rows: x.term.rows };
   try {
-    const id = await invoke('term_open', { host: x.host, command: x.command, dir: x.kind === 'shell' && !x.command ? x.name || null : null, keep: x.keep || null, ...sent });
-    if (x.gen !== gen) { early.delete(id); invoke('term_close', { id }).catch(() => {}); return; }
+    if (isHop(x.host)) { await hopReady(x.host); if (x.gen !== gen) return; }
+    const id = await invoke('term_open', { host: x.host, command: x.command, dir: x.kind === 'shell' && !x.command ? (x.keep && x.was) || x.name || null : null, keep: x.keep || null, ...sent });
+    if (x.gen !== gen) { early.delete(id); invoke('term_close', { id, leave: !!x.leaving }).catch(() => {}); return; }
     x.id = id;
+    tasksDue();
     takeHeldBack(x);
+    if (x.keep) setTimeout(() => readKept(x.host, true), 3000);
     if (x.term.cols !== sent.cols || x.term.rows !== sent.rows) invoke('term_resize', { id, cols: x.term.cols, rows: x.term.rows }).catch(() => {});
     if (x === activeTab()) x.term.focus();
   } catch (e) {
@@ -5660,7 +5772,9 @@ function termExit(x, code) {
   // A clean end (exit, a tmux or screen detach) closes the tab; any
   // other leaves its last words on screen, Return tries again.
   if (code === 0) { closeTab(x); return; }
-  x.term.write(`\r\n\x1b[2m[${t('{name} is closed (exit status {code}). Return connects again.', { name: titleOf(x), code })}]\x1b[0m\r\n`);
+  if (code === TAKEN) readTasks(x.group.task.machine, true);
+  if (code === TAKEN) x.term.write(`\r\n\x1b[2m[${t('Open elsewhere. Return brings it back.')}]\x1b[0m\r\n`);
+  else x.term.write(`\r\n\x1b[2m[${t('{name} is closed (exit status {code}). Return connects again.', { name: titleOf(x), code })}]\x1b[0m\r\n`);
   renderTerms();
   renderSide();
   pollSoon(x.host);
@@ -5756,7 +5870,8 @@ function watchTrailButtons() {
 
 /// Close the tab: hang up (a tmux client detaches, the session lives on);
 /// a preview lets its file go. A group left without a tab goes, and a
-/// task left without one, unless it is the only one. A kept shell ends with its tab, unless it is to
+/// task left without one, which ends it on its machine too, unless it is
+/// the window's only one, which stays, empty and nobody's. A kept shell ends with its tab, unless it is to
 /// be left on its host (`leave`: *Detach*), or cannot be told to end
 /// (its terminal is gone): it is then listed as detached, to come back
 /// to or to end from there, and never left where nothing shows it.
@@ -5767,7 +5882,9 @@ async function closeTab(x, force = false, leave = false) {
     if (!r.ok) return;
     if (x.ended || !terms.includes(x)) return;
   }
-  if (x.keep && (leave || x.ended)) detachedAdd({ host: x.host, name: x.keep, title: clip(titleOf(x), 120), at: Date.now() });
+  const k = x.group.task;
+  x.leaving = leave;
+  if (x.keep && !k.away && !k.ending && (leave || (x.ended && x.exit !== 0))) detachedAdd({ host: x.host, name: x.keep, title: clip(titleOf(x), 120), at: Date.now() });
   if (!x.ended && x.id !== null) invoke('term_close', { id: x.id, leave }).catch(() => {});
   // A login still under way is the tab's no more: the terminal it comes
   // back with is hung up on (`connect`), not left running on the host,
@@ -5788,19 +5905,22 @@ async function closeTab(x, force = false, leave = false) {
   x.ended = true;
   for (const k of ['watch', 'waitTimer', 'offerTimer', 'scrollTimer', 'progressTimer', 'flashTimer']) clearTimeout(x[k]);
   noticesSeen(x);
-  if (x.term && x.restore) {
-    closed.push({ group: x.group, alone: tabsOf(x.group.task).length === 1 ? { name: x.group.task.name } : null, kind: x.kind, name: x.name, command: x.again || x.command, again: x.again, host: x.host });
+  if (x.term && x.restore && !k.away && !k.ending) {
+    closed.push({ group: x.group, alone: tabsOf(k).length === 1 ? { name: k.name, tag: k.tag, machine: k.machine, dir: k.dir } : null, kind: x.kind, name: x.name, command: x.again || x.command, again: x.again, host: x.host });
     if (closed.length > CLOSED_KEPT) closed.shift();
   }
   const g = detachTab(x);
   terms.splice(terms.indexOf(x), 1);
   activitySoon();
   if (x.term) { dropWebgl(x); x.term.dispose(); } else x.preview.dispose();
+  // A task ends with its last tab, unless it was only put away.
+  if (!tabsOf(k).length) { if (!k.away) endFile(k); if (tasks.length < 2) Object.assign(k, identity()); }
   if (!g.tabs.length && g.parent) removeGroup(g);
   else if (!g.tabs.length && tasks.length > 1) removeTask(g.task);
   else if (g.active && g.task === task && task.focused === g) select(g.active);
   else { showActive(g); renderTerms(); renderSide(); }
   if (x.term) pollSoon(x.host);
+  if (x.keep) setTimeout(() => readKept(x.host, true), 1500);
 }
 
 /// ⌘W: the tab with the keyboard goes; with no tab open, the window.
@@ -5825,7 +5945,7 @@ function reopenClosed() {
   let g = c.group;
   if (!everyGroup().includes(g)) {
     // It was all its task had: the task comes back with it.
-    if (c.alone) openTask().name = c.alone.name;
+    if (c.alone) openTask(c.alone);
     g = task.focused;
   }
   openTabIn(g, c.kind, c.name, c.command, false, { again: c.again, host: c.host });
@@ -5880,7 +6000,7 @@ function tabEl(x, g) {
   const tip = tabTip(x);
   // A tab of another host than the one the window opened on says which
   // on the tab.
-  const where = x.host === homeHost ? null : el('span.where', { title: t('On {host}', { host: hostName(x.host) }) }, x.host === LOCAL ? t('Local') : x.host);
+  const where = x.host === homeHost ? null : el('span.where', { title: t('On {host}', { host: hostName(x.host) }) }, x.host === LOCAL ? t('Local') : hostName(x.host));
   // What happened in the tab while it was not up: the bell, a command
   // done (green) or failed (red), new output; gone when it is selected.
   const mark = x.bell ? el('span.mark.bell', { title: t('The bell rang here') })
@@ -5943,7 +6063,7 @@ function renderTerms(save = true) {
     clear(g.ends);
     g.el.classList.toggle('focused', g === task.focused);
     for (const x of g.tabs) g.tabsEl.append(tabEl(x, g));
-    g.add = el('button.add', { title: t('A new shell on {host} ({key})', { host: hostName(hostForNew()), key: keyName('new-tab') }), onclick: () => { task.focused = g; newShell(); } }, icon('plus'));
+    g.add = el('button.add', { title: t('A new shell on {host} ({key})', { host: hostName(hostForNew()), key: keyName('new-tab') }), onclick: () => { task.focused = g; newShell(); }, oncontextmenu: e => plusMenu(e, g) }, icon('plus'));
     (g.addOut ? g.ends : g.tabsEl).append(g.add);
     g.ends.append(g.bellBtn, g.toggle,
       task.zoomed === g ? el('button.splitbtn', { title: t('Shown alone: bring the other groups back ({key})', { key: keyName('zoom') }), onclick: () => setZoom(null) }, icon('unzoom'))
@@ -6006,54 +6126,321 @@ function saveLayout() {
   if (restoring || !task || quick) return;
   const stays = g => g.tabs.some(x => x.restore);
   const kept = tasks.filter(k => groupsOf(k.root).some(stays));
-  const out = kept.map(k => ({ id: k.key, name: k.name || undefined, layout: serialize(k.root), focused: groupsOf(k.root).filter(stays).indexOf(k.focused) }));
+  const out = kept.map(k => ({ ...taskBody(k), machine: k.machine || undefined, known: k.known, sum: k.sum || undefined }));
   try { localStorage.setItem(layoutKey(), JSON.stringify({ tasks: out, current: kept.indexOf(task) })); } catch {}
-  publishTasks(out.map((o, i) => ({ ...o, title: clip(taskName(kept[i]), 120) })));
+  syncSoon();
 }
 
-/// The tasks written on this machine for a Shellder on another that logs
-/// in here (`core::taskcache`), a moment after they last changed.
-let publishing = null;
-function publishTasks(list) {
-  clearTimeout(publishing);
-  publishing = setTimeout(() => invoke('tasks_publish', { window: homeHost, tasks: list }).catch(() => {}), 1500);
+// MARK: the tasks the machines keep
+
+// A task is kept by the machine its directory is on (`core::tasks`): a
+// file there, which every client that reaches the machine lists and
+// opens. This window writes the ones it has open, a moment after they
+// changed; one opened elsewhere since is the other client's, says so
+// (`taken`) and is written no more until it is taken back. Nothing here
+// logs in anywhere: a machine that is not up is caught up with once it
+// is (`tasksDue`), and meanwhile its tasks are the ones read last.
+
+let me = null;   // this window among the clients, `<Shellder>/<window>`
+/// A machine is there to ask while its master is up, or, for one that has
+/// none (no ControlPath), once a tab or a reading of it has logged in.
+const reachable = h => !!h && (rowUp(currentState(), h) || terms.some(x => x.term && x.host === h && x.id !== null && !x.ended) || !!(watches.has(h) && watches.get(h).running && watches.get(h).snap));
+
+/// The task as its machine keeps it, in this machine's names for hosts.
+function taskBody(k) {
+  const stays = g => g.tabs.some(x => x.restore);
+  return { id: k.key, name: k.name || undefined, tag: k.tag || undefined, dir: k.dir || undefined, layout: serialize(k.root),
+    focused: Math.max(0, groupsOf(k.root).filter(stays).indexOf(k.focused)), lost: k.lost || undefined };
 }
 
-/// The tasks of the Shellder that runs on host `h`, as a menu at the
-/// pointer: one opens here, its tabs on the hosts this machine knows.
-async function cachedTasks(h, x, y) {
-  let windows;
-  try { windows = await invoke('tasks_cached', { host: h }); } catch (e) { toast(String(e), true); return; }
-  const items = [];
-  for (const w of windows) {
-    if (items.length) items.push({ sep: true });
-    for (const c of w.tasks) {
-      const others = c.hosts.filter(o => o !== h);
-      items.push({ title: [c.title || c.name || hostName(h), ...others].join(' · '), icon: 'layers', run: () => openCached(c) });
-    }
-  }
-  if (!items.length) { toast(t('No tasks')); return; }
-  menuAt(x, y, items);
+let syncTimer = null;
+function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(() => { for (const k of [...tasks]) syncTask(k); }, 1500); }
+
+/// The task written on its machine when it says something new.
+function syncTask(k) {
+  if (k.syncing) return k.syncing;
+  if (!me || quick || k.taken || k.due || k.claiming || k.away || k.ending || !(k.entered || !k.known) || !reachable(k.machine) || !tabsOf(k).some(x => x.restore)) return Promise.resolve();
+  const body = JSON.parse(JSON.stringify(taskBody(k))), sum = digest(body);
+  if (k.known && k.sum === sum) return Promise.resolve();
+  k.touched = performance.now();
+  return k.syncing = (async () => {
+    let said = null;
+    try { said = await invoke('task_write', { host: k.machine, by: me, new: !k.known, task: body }); } catch {}
+    k.touched = performance.now();
+    k.syncing = null;
+    if (!said || !tasks.includes(k)) return;
+    if (said === 'taken') { markTaken(k); return; }
+    if (said === 'gone') { goneFrom(k); return; }
+    const isNew = !k.known;
+    k.known = true;
+    k.sum = sum;
+    if (isNew) readTasks(k.machine, true);
+    // (Saves the layout, and comes back here if it changed meanwhile.)
+    saveLayout();
+  })();
 }
 
-/// A task read from another machine, in front; the one already here when
-/// it was opened before.
-function openCached(c) {
-  const have = tasks.find(k => k.key === c.id);
-  if (have) { goTask(have); return; }
-  const was = task;
+/// The task is this window's from now on. What another client made of it
+/// since comes in its place; the task to go on with, null when there is
+/// none any more.
+function claim(k) {
+  if (k.claiming) return k.claiming;
+  if (!me || !k.known) return Promise.resolve(k);
+  if (!reachable(k.machine)) { k.due = true; return Promise.resolve(k); }
+  k.touched = performance.now();
+  return k.claiming = (async () => {
+    let got;
+    try { got = await invoke('task_take', { host: k.machine, by: me, id: k.key }); } catch { got = undefined; }
+    k.touched = performance.now();
+    k.claiming = null;
+    if (!tasks.includes(k)) return null;
+    k.due = got === undefined;
+    if (k.due) return k;
+    if (!got) return goneFrom(k);
+    k.taken = false;
+    k.missing = 0;
+    if (got.by !== me && digest(got.task) !== k.sum) return rebuild(k, got.task);
+    syncSoon();
+    renderLeft();
+    return k;
+  })();
+}
+
+/// The task as its machine has it, in the place of `k`, whose tabs are
+/// hung up on.
+function rebuild(k, body) {
+  const shown = k === task, was = task;
+  const n = putBack({ ...body, machine: k.machine, known: true, sum: digest(body) });
+  tasks.splice(tasks.indexOf(n), 1);
+  tasks.splice(tasks.indexOf(k), 0, n);
+  n.entered = k.entered;
+  if (shown) { task = null; showTask(n); goTask(n); } else raise(was);
+  letGo(k);
+  saveLayout();
+  return n;
+}
+
+/// `restoreTask` for a task that has to come whatever is left of it: with
+/// no tab that opens here, a shell in its directory.
+function putBack(saved) {
   restoring = true;
-  let k = null;
-  try { k = restoreTask({ id: c.id, name: c.name, layout: c.layout, focused: 0 }); } catch {}
-  if (!k) { restoring = false; raise(was); return; }
+  try {
+    return restoreTask(saved) || restoreTask({ ...saved, layout: { tabs: [{ host: saved.machine, kind: 'shell', name: saved.dir || '' }], active: 0 } });
+  } finally { restoring = false; }
+}
+
+/// The task was ended elsewhere: it goes here too, unless something still
+/// runs in it, which begins it anew.
+function goneFrom(k) {
+  if (tabsOf(k).some(x => x.term && !x.ended)) { Object.assign(k, { known: false, taken: false, due: false, missing: 0 }); syncSoon(); return k; }
+  letGo(k);
+  return null;
+}
+
+function markTaken(k) {
+  k.taken = true;
+  k.due = false;
+  renderLeft();
+}
+
+/// A task another client has, this window's again, its terminals too.
+async function takeBack(k) {
+  k.taken = false;
+  if (await claim(k) !== k) return;
+  for (const x of tabsOf(k)) if (x.term && x.ended && !x.asleep) connect(x);
+  wakeTabs(k);
+}
+
+/// The task's tabs that have not been started since the window opened.
+function wakeTabs(k) {
+  for (const x of tabsOf(k)) {
+    if (!x.asleep) continue;
+    if (x.term) { connect(x); continue; }
+    x.asleep = false;
+    const show = () => { if (terms.includes(x)) x.preview = previewIn(x.box, x.host, { path: x.name, name: x.title, size: x.size }); };
+    if (isHop(x.host)) hopReady(x.host).then(show, show); else show();
+  }
+}
+
+/// A task shown: taken first when its machine is there to ask, which
+/// takes a moment and not longer, so that its tabs start once.
+async function enter(k) {
+  if (!k.entered) {
+    k.entered = true;
+    if (k.known && reachable(k.machine)) k = await Promise.race([claim(k), new Promise(r => setTimeout(r, 3000, k))]);
+    else k.due = k.known;
+    if (!k) { if (!quick && tasks.length === 1 && !tabsOf(task).length) openTab('shell', '', null); return; }
+  }
+  if (tasks.includes(k)) wakeTabs(k);
+}
+
+/// The tasks each machine keeps, as last read: {rows, at, busy, again}.
+/// Kept in localStorage too, for a machine that is not up.
+const machines = new Map();
+const LISTED = 'tasks-of:', ENDED = 'tasks-ended', UNSENT = 'tasks-unsent';
+const storedList = key => { try { const l = JSON.parse(localStorage.getItem(key)); return Array.isArray(l) ? l : []; } catch { return []; } };
+const store = (key, l) => { try { if (l.length) localStorage.setItem(key, JSON.stringify(l)); else localStorage.removeItem(key); } catch {} };
+function machineOf(h) {
+  let m = machines.get(h);
+  if (!m) machines.set(h, m = { rows: storedList(LISTED + h).filter(r => r && TASK_KEY.test(r.id || '') && r.task && r.task.layout), at: 0, busy: false, again: false });
+  return m;
+}
+
+/// What a machine keeps, for its card: without the ones ended here that
+/// it has not heard of yet, and with the ones put away here before it
+/// ever had them.
+function keptRows(h) {
+  const ended = new Set(storedList(ENDED).filter(o => o.host === h).map(o => o.id));
+  const unsent = storedList(UNSENT).filter(o => o.host === h).map(o => ({ id: o.id, by: me, task: o.task }));
+  const rows = machineOf(h).rows.filter(r => !ended.has(r.id) && !unsent.some(o => o.id === r.id));
+  return [...rows, ...unsent].sort((a, b) => nameOf(a.task, t).localeCompare(nameOf(b.task, t)));
+}
+const rowsDrawn = h => keptRows(h).map(r => [r.id, nameOf(r.task, t), r.task.dir, tasks.some(k => k.key === r.id)]);
+const tagsOn = h => [...tasks.filter(k => k.machine === h).map(k => k.tag), ...machineOf(h).rows.map(r => r.task.tag)];
+
+/// A machine's tasks read, ten seconds apart unless something has just
+/// changed (`now`): for its card, and for the ones of them open here.
+async function readTasks(h, now = false) {
+  if (quick || !me || !reachable(h)) return;
+  const m = machineOf(h);
+  if (m.busy) { m.again = m.again || now; return; }
+  if (!now && Date.now() - m.at < ROW_EVERY - 1000) return;
+  m.busy = true;
+  m.at = Date.now();
+  const from = performance.now();
+  let rows = null;
+  try {
+    await flush(h);
+    rows = await invoke('tasks_list', { host: h });
+  } catch {}
+  m.busy = false;
+  if (Array.isArray(rows)) {
+    m.rows = rows;
+    store(LISTED + h, rows);
+    for (const k of tasks.filter(k => k.machine === h && k.known && !k.claiming && !k.syncing && k.touched < from)) heard(k, rows.find(r => r.id === k.key));
+    renderLeft();
+  }
+  if (m.again) { m.again = false; readTasks(h, true); }
+}
+
+/// What its machine says of a task open here.
+function heard(k, r) {
+  // (Once is not enough: a file is moved into its place.)
+  if (!r) { if (++k.missing > 1) goneFrom(k); return; }
+  k.missing = 0;
+  if (r.by === me || k.due) return;
+  if (k.entered && !k.taken) markTaken(k);
+  Object.assign(k, { name: r.task.name || null, tag: r.task.tag || k.tag, dir: r.task.dir || '' });
+}
+
+/// What a machine was not there to be told: tasks ended, and tasks put
+/// away.
+async function flush(h) {
+  for (const o of storedList(ENDED).filter(o => o.host === h)) {
+    await invoke('task_end', { host: h, id: o.id });
+    store(ENDED, storedList(ENDED).filter(p => p.id !== o.id));
+  }
+  for (const o of storedList(UNSENT).filter(o => o.host === h)) {
+    // (One another client has written since is that client's.)
+    await invoke('task_write', { host: h, by: me, new: o.new, task: o.task });
+    store(UNSENT, storedList(UNSENT).filter(p => p.id !== o.id));
+  }
+}
+
+/// What waited for a machine to be up, or for another try; `tick`, the
+/// readings of the tasks open here and of the card on screen as well.
+function tasksDue(tick = false) {
+  if (quick || !me || document.hidden) return;
+  for (const k of [...tasks]) if (k.due && k.entered && reachable(k.machine)) claim(k);
+  const asked = new Set(tasks.filter(k => k.known && k.machine).map(k => k.machine));
+  if (targetsOn() && cardOpen) asked.add(cardOpen);
+  if (leftOn() && leftTab === 'activity') asked.add(LOCAL);
+  for (const h of asked) readTasks(h);
+  if (tick) for (const k of [...tasks]) syncTask(k);
+}
+
+/// The task as it stands left on its machine, before its tabs go.
+async function putAway(k) {
+  if (!k.machine || k.taken || !me || !tabsOf(k).some(x => x.restore)) return;
+  const settled = async () => { await k.syncing; await syncTask(k); };
+  await Promise.race([settled(), new Promise(r => setTimeout(r, 3000))]);
+  const task = JSON.parse(JSON.stringify(taskBody(k)));
+  if (k.known && k.sum === digest(task)) {
+    const m = machineOf(k.machine);
+    m.rows = [...m.rows.filter(r => r.id !== k.key), { id: k.key, by: me, task }];
+    store(LISTED + k.machine, m.rows);
+  } else if (!k.taken) store(UNSENT, [...storedList(UNSENT).filter(o => o.id !== k.key), { host: k.machine, id: k.key, new: !k.known, task }]);
+}
+
+/// The task's file gone from its machine, now or once that is up. One
+/// another client has is left to it, unless it was told to end.
+async function endFile(k) {
+  const { machine: h, key: id, taken, ending } = k;
+  if (quick || !h || (taken && !ending)) return;
+  const syncing = k.syncing;
+  if (!k.known && !syncing) return;
+  store(ENDED, [...storedList(ENDED).filter(o => o.id !== id), { host: h, id }]);
+  const m = machineOf(h);
+  m.rows = m.rows.filter(r => r.id !== id);
+  store(LISTED + h, m.rows);
+  await syncing;
+  readTasks(h, true);
+}
+
+/// A task a machine keeps, in front: the one of this window when it is
+/// open here.
+function openKept(h, r) {
+  leaveLeft(false);
+  const have = tasks.find(k => k.key === r.id);
+  if (have) { goTask(have); if (have.taken) takeBack(have); return; }
+  const was = task, sent = storedList(UNSENT).find(o => o.id === r.id);
+  store(UNSENT, storedList(UNSENT).filter(o => o.id !== r.id));
+  const k = putBack({ ...r.task, id: r.id, machine: h, known: !(sent && sent.new), sum: sent ? null : digest(r.task) });
+  if (!k) { raise(was); return; }
   tasks.splice(tasks.indexOf(k), 1);
   tasks.unshift(k);
   task = null;
   showTask(k);
-  restoring = false;
-  goTask(k);
+  goTask(tasks.includes(k) ? k : task);
   if (!tabsOf(was).length) removeTask(was);
   saveLayout();
+}
+
+async function renameKept(h, r) {
+  const d = await dialog({ title: t('Rename'), input: true, preset: nameOf(r.task, t), action: t('Rename') });
+  if (!d.ok) return;
+  const name = String(d.value || '').trim();
+  try {
+    const got = await invoke('task_take', { host: h, by: me, id: r.id });
+    if (got) await invoke('task_write', { host: h, by: me, new: false, task: { ...got.task, name: name && name !== nameOf({ tag: got.task.tag }, t) ? name : null } });
+  } catch (e) { toast(String(e), true); }
+  readTasks(h, true);
+}
+
+/// *End* for a task that is not open here: its shells, then its file.
+async function endKept(h, r) {
+  const name = nameOf(r.task, t);
+  const d = await dialog({ title: t('End {name}?', { name }), message: t('Its shells end too.'), action: t('End'), destructive: true });
+  if (!d.ok) return;
+  for (const x of [...tabsIn(r.task.layout), ...(r.task.lost || [])]) if (KEEP_NAME.test(x.keep || '') && x.host && !x.far) endShell(x.host, x.keep);
+  store(UNSENT, storedList(UNSENT).filter(o => o.id !== r.id));
+  endFile({ machine: h, key: r.id, known: true, taken: false, ending: true, syncing: null });
+  renderLeft();
+}
+
+/// A task a machine keeps as a row, in the machine's card and in the
+/// Tasks panel: its name and its directory. A click opens it.
+function taskRow(h, r) {
+  const k = tasks.find(o => o.key === r.id), name = nameOf(r.task, t), up = reachable(h);
+  const open = () => openKept(h, r);
+  const menuOf = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
+    { title: t('Open'), icon: 'layers', run: open },
+    { title: t('Rename…'), icon: 'pencil', disabled: !up && !k, run: () => k ? renameTask(k) : renameKept(h, r) },
+    { sep: true },
+    k ? { title: t('Close'), icon: 'close', run: () => closeTask(k) } : null,
+    { title: t('End'), icon: 'trash', run: () => k ? endTask(k) : endKept(h, r) }]); };
+  return el('div.krow.kept', { class: (k ? 'here' : '') + (up ? '' : ' off'), title: `${name}\n${dirWords(h, r.task.dir)}`, onclick: e => { if (e.detail < 2) open(); }, oncontextmenu: menuOf },
+    icon('layers'), el('span.name', name), el('span.where', dirWords(h, r.task.dir)));
 }
 
 /// A group's saved tabs with its plain shells (a shell tab running no
@@ -6131,7 +6518,9 @@ function restoreTask(saved) {
   try { tree = build(saved.layout); } catch { return null; }
   if (!tree) return null;
   const all = groupsOf(tree);
-  const k = { id: nextTask++, key: TASK_KEY.test(saved.id || '') ? saved.id : taskKey(), name: typeof saved.name === 'string' && saved.name ? saved.name : null, root: tree, focused: all[saved.focused] || all[0], zoomed: null, el: el('div.taskbox'), at: 0 };
+  const word = v => typeof v === 'string' && v ? v : null;
+  const k = { id: nextTask++, ...identity(), key: TASK_KEY.test(saved.id || '') ? saved.id : taskKey(), name: word(saved.name), machine: word(saved.machine), dir: word(saved.dir) || '', tag: word(saved.tag),
+    known: !!saved.known, sum: word(saved.sum), lost: Array.isArray(saved.lost) && saved.lost.length ? saved.lost : null, entered: false, root: tree, focused: all[saved.focused] || all[0], zoomed: null, el: el('div.taskbox'), at: 0 };
   for (const g of all) g.task = k;
   tasks.push(k);
   // In the window while its tabs are made: a terminal opened out of
@@ -6157,12 +6546,32 @@ function restoreTask(saved) {
 }
 
 /// Where a new shell starts: the directory of the shell with the
-/// keyboard, when it says where it is (the
-/// shell integration); home otherwise.
-const cwdForNew = () => { const x = activeTab(); return x && x.term && x.kind === 'shell' && x.cwd ? x.cwd : ''; };
+/// keyboard, when it says where it is (the shell integration), else the
+/// task's on its machine, home on any other host.
+const cwdForNew = () => { const x = activeTab(); return x && x.term && x.kind === 'shell' && x.cwd ? x.cwd : task.machine === hostForNew() ? task.dir : ''; };
 /// And on which host: the one of the tab with the keyboard, whatever
 /// card was opened since.
-const hostForNew = () => (activeTab() || { host }).host;
+const hostForNew = () => (activeTab() || { host: task && task.machine || host }).host;
+
+/// A right click on a tab row's +: a shell somewhere else. The task's
+/// directory, the hosts its machine's ssh config names, which are reached
+/// through it, and this machine's own.
+async function plusMenu(e, g) {
+  e.preventDefault();
+  const { clientX: x, clientY: y } = e;
+  const k = g.task, m = k.machine || LOCAL;
+  const on = (h, dir = '') => () => { if (tasks.includes(k)) openTabIn(everyGroup().includes(g) ? g : k.focused, 'shell', dir, null, false, { host: h }); };
+  let names = [];
+  if (!quick && m !== LOCAL && reachable(m)) names = await Promise.race([invoke('hop_names', { via: m }).catch(() => []), new Promise(r => setTimeout(r, 2000, []))]) || [];
+  const own = ownHosts(currentState()).map(h => h.alias);
+  menuAt(x, y, [
+    { title: taskWhere(k) || '~', icon: 'folder', run: on(m, k.dir) },
+    { sep: true },
+    ...names.map(n => ({ title: `${hostName(m)} › ${n}`, icon: 'server', run: on(`${m}~${n}`) })),
+    { sep: true },
+    { title: t('Local'), icon: 'laptop', run: on(LOCAL) },
+    ...own.map(h => ({ title: h, icon: 'server', run: on(h) }))]);
+}
 const newShell = () => openTab('shell', cwdForNew(), null, false, { host: hostForNew() });
 
 /// The window's actions by name (`keys.js` says which key is which);
@@ -6171,7 +6580,7 @@ function runAction(a, e) {
   const tab = n => task.focused.tabs[n];
   switch (a) {
     case 'new-tab': newShell(); break;
-    case 'new-task': if (!quick) { const h = hostForNew(); openTask(); openTab('shell', '', null, false, { host: h }); } break;
+    case 'new-task': if (!quick) { const h = hostForNew(), dir = cwdForNew(); openTask(); openTab('shell', dir, null, false, { host: h }); } break;
     case 'search': { const x = activeTab(); if (x && x.term) openSearch(x); else if (x && x.preview) x.preview.find(); break; }
     case 'close-tab': closeFocusedTab(); break;
     case 'close-group': closeFocusedGroup(); break;
@@ -6266,7 +6675,7 @@ async function init() {
     if (x) termData(x, data); else heldBack(id).data.push(data);
   });
   // A shell detached or come back to in another window.
-  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); else if (e.key && e.key.startsWith(OPENED)) renderLeft(); });
+  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); });
   await listen('term-exit', ({ id, code }) => {
     const x = terms.find(y => y.id === id);
     if (x) termExit(x, code); else heldBack(id).exit = code;
@@ -6280,6 +6689,7 @@ async function init() {
   leftEl.classList.toggle('collapsed', leftHidden);
   watchLeft();
   setInterval(readCard, ROW_EVERY);
+  setInterval(() => tasksDue(true), ROW_EVERY);
   // The window's keys (`keys.js`): what the terminal did not take.
   // The letters' size is the window's too, so it works from the column.
   document.addEventListener('keydown', e => {
@@ -6325,13 +6735,10 @@ async function init() {
       action: t('Close'), destructive: true });
     if (r.ok) { closing = true; closeWindow(); }
   });
-  // The page going away under the window (a reload: `cargo tauri dev`
-  // does one on every change under ui/) is not the window closing, which
-  // is what hangs its terminals up: they are hung up here, and in case
-  // this never ran, by the next page's term_reset below.
-  window.addEventListener('pagehide', () => {
-    for (const x of terms) if (x.term && !x.ended && x.id !== null) invoke('term_close', { id: x.id, leave: true }).catch(() => {});
-  });
+  // (The page going away under the window, a reload, says nothing: the
+  // next page's term_reset below hangs its terminals up. A window that
+  // closes hides its page too, and what becomes of its kept shells is
+  // the app's to decide then, terminals.rs `close_window`.)
   restoring = true;
   tasks.push(newTask(null, quick ? lastTheme() : null));
   raise(tasks[0]);
@@ -6351,6 +6758,7 @@ async function init() {
   // before a tab of this page opens: a reset after that would take it.
   await invoke('term_reset').catch(() => {});
   // As the window was closed, what it was opened for in front; or a shell.
+  if (!quick) me = await invoke('tasks_client').then(c => `${c}/${MY_WINDOW.replace(/[^\w.-]/g, '_')}`, () => null);
   const restored = restoreLayout();
   restoring = false;
   await listen('open-dir', openDirs);

@@ -42,7 +42,18 @@
     settings_page: () => null,
     activity_report: () => null,
     activity_act: () => false,
+    tasks_client: () => 'doc',
+    tasks_list: ({ host }) => scene.tasks && scene.tasks[host] || [],
+    task_write: () => 'ok',
+    task_take: ({ host, id }) => (scene.tasks && scene.tasks[host] || []).find(r => r.id === id) || null,
+    task_end: () => null,
+    hop_names: () => [],
+    hop_ready: () => null,
     kept_end: () => null,
+    kept_shells: () => null,
+    kept_holds: () => null,
+    kept_note: () => null,
+    term_handled: () => null,
     activity_list: () => scene.activity || [],
     set_setting: ({ key, value }) => {
       const at = key.split('.'); let o = state.settings;

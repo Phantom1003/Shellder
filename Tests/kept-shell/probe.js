@@ -15,6 +15,39 @@
   const T = window.__TAURI__;
   const invoke = T.core.invoke;
   const label = T.window.getCurrentWindow().label;
+  // The clock is the server's: a window nobody can see (the screen is
+  // locked) has its timers held back by WebKit, for minutes in the end,
+  // and the page takes itself for hidden.
+  const due = new Map();
+  let nextTimer = 1e9;
+  const timer = again => (f, ms = 0, ...args) => { due.set(++nextTimer, { f, args, at: performance.now() + ms, every: again ? Math.max(ms, 40) : 0 }); return nextTimer; };
+  for (const [set, clear, again] of [['setTimeout', 'clearTimeout', false], ['setInterval', 'clearInterval', true]]) {
+    const was = window[clear].bind(window);
+    window[set] = timer(again);
+    window[clear] = id => { if (!due.delete(id)) was(id); };
+  }
+  const early = [...window.__FRAMES.entries()];
+  for (const [id] of early) window.cancelAnimationFrame(id);
+  window.requestAnimationFrame = f => window.setTimeout(() => f(performance.now()), 16);
+  window.cancelAnimationFrame = id => window.clearTimeout(id);
+  for (const [, f] of early) window.requestAnimationFrame(f);
+  // What goes wrong in the page is said: an error in a mark's handler
+  // stops the terminal, and nothing else tells.
+  window.addEventListener('error', e => say(`FAIL ${label}: ${e.message} (${e.filename}:${e.lineno})`));
+  const tick = () => {
+    const now = performance.now();
+    for (const [id, d] of [...due]) {
+      if (d.at > now || !due.has(id)) continue;
+      if (d.every) d.at = now + d.every; else due.delete(id);
+      try { d.f(...d.args); } catch (e) { say(`FAIL ${label}: ${e.stack || e}`); }
+    }
+    const img = new Image();
+    img.onload = img.onerror = tick;
+    img.src = `${DOOR.origin}/wait?t=${now}${Math.random()}`;
+  };
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  document.hasFocus = () => true;
+
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   let said = Promise.resolve();
@@ -26,6 +59,7 @@
     }));
     return said;
   };
+  tick();
   async function until(what, ms, test) {
     const t = performance.now();
     for (;;) {
@@ -79,9 +113,11 @@
     const tab = await until('the tab\'s button', 5000, () => $$('.ttab').find(el => el.classList.contains('active')) || $$('.ttab').pop());
     (await menuItem(tab, 'Detach')).click();
     await until('the tab to go', 5000, () => !S.terms.includes(x));
+    // (Listed at once, and again as the host has it.)
+    await sleep(2500);
     const kept = JSON.parse(localStorage.getItem('kept-detached') || '[]');
     if (!kept.some(d => d.name === name)) throw new Error('the detached shell is not kept in the list');
-    $('#tabs .tab').click();
+    if (!$('.apanel')) (await until('the left side bar', 5000, () => $('#ltabs .tab'))).click();
     const row = await until('the row under Detached', 5000, () => $('.apanel .arow.detached'));
     await say('detached, and listed in the Activity panel');
 
@@ -104,7 +140,38 @@
     // Closed: the shell ends with its tab.
     S.close(y);
     await until('the tab to close', 5000, () => !S.terms.includes(y));
+
+    // One another Shellder began (Tests/kept-shell.sh did), at work with
+    // no client: in the host's Sessions panel with its command, not in the
+    // Tasks panel, and brought back by a click, in the task shown.
+    (await until('the Sessions button', 5000, () => $('#tabs .tab[data-key=sessions]'))).click();
+    const other = await until('the shell this app did not begin', 40000, () => $$('#side-body .session').find(r => r.textContent.includes('sleep 987')));
+    if (!other.textContent.includes('Running')) throw new Error('its row does not say that it runs');
+    if ($('.apanel') && $('.apanel').textContent.includes('sleep 987')) throw new Error('the Tasks panel lists a shell of the host\'s');
+    other.click();
+    const z = await until('its tab', 5000, () => S.terms.find(q => q.keep === 'elsewhere'));
+    await until('its command known to run', 15000, () => z.running && z.running.cmd === 'sleep 987');
+    if (Date.now() - z.running.start < 2000) throw new Error('its command is said to have just started');
+    await say('a shell begun elsewhere is in the Sessions panel with its command and brought back');
+
+    // What the quit leaves (the script looks once the app is gone): two
+    // shells at their prompt, one that ran a command seen to its end and
+    // one whose command took long, and the one at work.
+    const fresh = async () => {
+      const n = S.terms.length;
+      $('.termtabs .add').click();
+      const q = await until('another tab', 5000, () => S.terms.length > n && S.terms[S.terms.length - 1]);
+      await until('its prompt', 15000, () => q.atPrompt);
+      return q;
+    };
+    await invoke('set_setting', { key: 'terminal.longCommand', value: 1 });
+    const long = await fresh();
+    await type(long, 'sleep 2\r');
+    await until('the long command\'s end', 15000, () => long.due && !long.running);
+    const idle = await fresh();
     await sleep(1500);
+    if (long.saidDone) throw new Error('the output of a long command nobody answered counts as dealt with');
+    await say(`names ${JSON.stringify({ idle: idle.keep, long: long.keep })}`);
     await say('DONE');
   } catch (e) {
     await say(`FAIL ${label}: ${e && e.message || e}`);

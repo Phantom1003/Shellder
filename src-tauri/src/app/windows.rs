@@ -695,6 +695,16 @@ fn build_unpainted(
         .ok_or(())
     {
         if let Ok(url) = serde_json::to_string(&url) {
+            // Nor may WebKit put the page to sleep, as it does some
+            // seconds after a locked screen or a covered window hides it.
+            b = b.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+            // The frames the page waits for are in `__FRAMES`: none comes
+            // where nobody can see the window, and the probe may run them.
+            b = b.initialization_script(
+                "(() => { const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), waits = window.__FRAMES = new Map(); \
+                 window.requestAnimationFrame = f => { const id = raf(t => { waits.delete(id); f(t); }); waits.set(id, f); return id; }; \
+                 window.cancelAnimationFrame = id => { waits.delete(id); caf(id); }; })();",
+            );
             b = b.initialization_script(format!(
                 "window.addEventListener('DOMContentLoaded', () => {{ const s = document.createElement('script'); s.src = {url} + '/probe.js?t=' + Date.now(); document.head.append(s); }});"
             ));

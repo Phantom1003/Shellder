@@ -449,6 +449,26 @@ impl Terminal {
         }
     }
 
+    /// What is to become of a kept shell's session, said to its tmux
+    /// before the terminal is hung up on ([`Terminal::left`] says when
+    /// that has been heard). False for any other terminal, or a session
+    /// not there yet.
+    pub fn leave(&self, how: kept::Leave) -> bool {
+        self.control.as_ref().is_some_and(|c| kept::leave(c, how))
+    }
+
+    /// Nothing said to the session is on its way any more.
+    pub fn left(&self) -> bool {
+        !self.is_running() || self.control.as_ref().is_none_or(|c| kept::heard(c))
+    }
+
+    /// The command a kept shell started, kept with its session.
+    pub fn note(&self, cmd: &str) {
+        if let Some(c) = &self.control {
+            kept::note(c, cmd);
+        }
+    }
+
     /// Hang up: what closing the window means. ssh exits, the reader
     /// thread reaps it and reports. A kept shell's session stays.
     pub fn close(&self) {

@@ -133,6 +133,11 @@ pub struct Terminal {
     pub shell_integration: Option<bool>,
     /// A new shell tab's shell is kept on its host (`core::term::kept`).
     pub keep_shells: Option<bool>,
+    /// Which of them stay when their window closes: "all", or the ones
+    /// with something unfinished in them (the default).
+    pub keep_what: Option<String>,
+    /// How many idle ones no tab shows a host keeps.
+    pub keep_limit: Option<u32>,
     /// Draw with WebGL (off: the DOM renderer, whose letters WebKit
     /// draws itself, crisper than a glyph atlas).
     pub webgl: Option<bool>,
@@ -144,6 +149,13 @@ impl Prefs {
     }
     pub fn show_menu_bar_icon(&self) -> bool {
         self.show_menu_bar_icon.unwrap_or(true)
+    }
+    /// A kept shell stays whatever it is at.
+    pub fn keeps_idle_shells(&self) -> bool {
+        self.terminal.keep_what.as_deref() == Some("all")
+    }
+    pub fn keep_limit(&self) -> u32 {
+        self.terminal.keep_limit.unwrap_or(10).min(200)
     }
     pub fn auto_update(&self) -> bool {
         self.auto_update.unwrap_or(true)

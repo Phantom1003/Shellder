@@ -1,5 +1,5 @@
 import { invoke, listen, startPage, pageReady, t, el, append, clear, icon, fmtDuration, abbreviateHome, watchState, currentState,
-         stateLabel, statusSummary, hostColor, isUp, isRunning, failed, dialog, toast, commonKeys, resizableWidth, menu, clipboardWrite } from './shellder.js';
+         stateLabel, statusSummary, hostColor, isUp, isRunning, failed, dialog, toast, commonKeys, resizableWidth, menu, clipboardWrite, ownHosts } from './shellder.js';
 import { ruleRows, ruleSummary } from './reconnect.js';
 import { setSetting, sparingFields } from './termprefs.js';
 
@@ -28,12 +28,12 @@ const detailPane = detailEl.parentElement;
 let sidebarDrawn = '';
 
 function renderSidebar(s) {
-  if (!s.hosts.some(h => h.alias === selection)) selection = s.hosts[0] ? s.hosts[0].alias : null;
-  const drawn = JSON.stringify([selection, s.hosts, s.statuses, s.resolved, s.resolveErrors, s.locked]);
+  if (!ownHosts(s).some(h => h.alias === selection)) selection = ownHosts(s)[0] ? ownHosts(s)[0].alias : null;
+  const drawn = JSON.stringify([selection, ownHosts(s), s.statuses, s.resolved, s.resolveErrors, s.locked]);
   if (drawn === sidebarDrawn) return;
   sidebarDrawn = drawn;
   clear(hostsEl);
-  for (const h of s.hosts) {
+  for (const h of ownHosts(s)) {
     const st = s.statuses[h.alias];
     const r = s.resolved[h.alias];
     const sub = r ? (r.user ? `${r.user}@${r.hostname}` : r.hostname)
@@ -130,8 +130,8 @@ let detailDrawn = '';
 
 function detailKey(s) {
   const alias = selection;
-  const entry = s.hosts.find(h => h.alias === alias);
-  if (!entry) return JSON.stringify([null, s.hosts.length > 0]);
+  const entry = ownHosts(s).find(h => h.alias === alias);
+  if (!entry) return JSON.stringify([null, ownHosts(s).length > 0]);
   return JSON.stringify([entry, s.statuses[alias], s.resolved[alias], s.resolveErrors[alias], s.locked.includes(alias), s.enabled.includes(alias),
     s.idleModes, s.settings.reconnect, s.settings.hostReconnect[alias], s.secrets[alias], s.keychainRefusal, s.platform.controlMaster, s.platform.embedded, s.paths]);
 }
@@ -151,14 +151,14 @@ function redrawDetail() {
 const drawDetail = sparingFields(detailEl, s => {
   detailDrawn = detailKey(s);
   clear(detailEl);
-  const entry = s.hosts.find(h => h.alias === selection);
+  const entry = ownHosts(s).find(h => h.alias === selection);
   // The pane is rebuilt in place, so its scroll offset would carry over to
   // the next host. Back to the top when the host changes; a re-render of
   // the same host (status ticks, a revealed secret) keeps the reader's place.
   const alias0 = entry ? entry.alias : null;
   if (alias0 !== shownAlias) { shownAlias = alias0; detailEl.scrollTop = 0; }
   if (!entry) {
-    detailEl.append(el('div.empty', el('img', { src: 'emblem.png' }), el('div', s.hosts.length ? t('Select a host') : t('No Host entries in ~/.ssh/config'))));
+    detailEl.append(el('div.empty', el('img', { src: 'emblem.png' }), el('div', ownHosts(s).length ? t('Select a host') : t('No Host entries in ~/.ssh/config'))));
     return;
   }
   const alias = entry.alias;

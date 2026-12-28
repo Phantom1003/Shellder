@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use shellder::core::prompt::{Kind, PromptHandler, PromptRequest};
 use shellder::core::ssh;
+use shellder::core::term::kept::{Leave, TAKEN};
 use shellder::core::term::Terminal;
 
 mod common;
@@ -294,8 +295,53 @@ fn whole(server: &Server, host: &str, flood: bool) {
         t.shows("kept-still\r\n");
     }
 
+    // Another client takes it over: the first hears that, and the shell
+    // is the same.
+    let mut other = Tab::open(server, host, 100, 30);
+    // (A flood has pushed the first lines out of what the pane holds.)
+    other.shows(if flood { "flood-over" } else { "all-printed" });
+    assert_eq!(t.ends(), TAKEN);
+    let mut t = other;
+
+    // Left with the word that it may end if it is at rest: it says it is
+    // not, and stays, though the client goes at once.
+    let says = |state: &str| {
+        format!(
+            "printf '\\033]7;file://h/x#shellder={state}\\007'; echo sa\"id\"-{state}; sleep 30\r"
+        )
+    };
+    t.term.write(says("run").as_bytes()).unwrap();
+    t.shows("said-run\r\n");
+    leave(t);
+    assert!(
+        server.sessions().starts_with("tab:"),
+        "{}",
+        server.sessions()
+    );
+
     // Ended: the session goes with the terminal.
+    let mut t = Tab::open(server, host, 100, 30);
+    t.shows("said-run");
     t.term.end();
     assert_eq!(t.ends(), 0);
     assert_eq!(server.sessions(), "");
+
+    // And one at rest is ended by that word.
+    let mut t = Tab::open(server, host, 80, 24);
+    t.term.write(says("idle").as_bytes()).unwrap();
+    t.shows("said-idle\r\n");
+    leave(t);
+    assert_eq!(server.sessions(), "");
+}
+
+/// Gone as with its window, once the client was heard.
+fn leave(mut t: Tab) {
+    assert!(t.term.leave(Leave::IfIdle));
+    let end = Instant::now() + Duration::from_secs(5);
+    while !t.term.left() {
+        assert!(Instant::now() < end, "not heard");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    t.term.close();
+    t.ends();
 }

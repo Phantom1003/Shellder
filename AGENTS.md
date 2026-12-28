@@ -53,7 +53,10 @@ the lock), a host's page (its panels, the Console's right side bar's:
 Status, the Console's cards, swap files, disks' buttons and signals to
 processes included, Files, Sessions, the host's tabs and kept shells
 and then its tmux and screen sessions, Jobs and Containers where the
-host has them (`readLists`, `panelsOf`), Ports with what listens there,
+host has them (`readLists`, `panelsOf`), Tasks (`tasksPart`: the ones
+the host keeps, each opened as a session with `g.task` set,
+`openTask`, written back by `writeTask` with the layout of the Console
+that made it kept, tasks.js's `changed`), Ports with what listens there,
 and Diff; and *New session*) and *Settings* (the SSH keys, kept
 shells, the font size). A tab is a terminal, a file's preview or a
 diff (`openPage`, its box kept in `#terms` with the terminals' while
@@ -152,23 +155,37 @@ at the next start every one is under *Detached*.
   taken out for the phone's host form, the file replaced whole through a
   temporary one), `keygen` (the keys in `~/.ssh` the phone lists, makes
   and imports),
-  `taskcache` (a Console window's tasks written on this machine for a
-  Shellder on another that logs in here: a file a window, named after
-  the host the window opened on, in `${XDG_CACHE_HOME:-~/.cache}/shellder/tasks`,
-  `<state>/cache/tasks` for a copy with a state directory of its own,
-  the tasks whole with what each host named in them resolves to;
-  console.js's `publishTasks` sends them after every `saveLayout`,
-  `tasks_publish`; only the machine whose tasks they are writes them.
-  `tasks_cached` reads a host's, one command, and gives them in this
-  machine's aliases, `localize`: "this machine" is the host read from,
-  another host is found by HostName, User and Port, a tab on one not
-  found left out, and on any host but the one read from no command is
-  taken from the file, a tmux or screen session attached to by name
-  and any other command's tab left out, since the file is that
-  account's word and the command would run with this machine's logins;
-  the Targets row's menu's *Tasks* lists them, `cachedTasks`, and
-  `openCached` opens one as a task of this window, a task's `key`, kept
-  in the layout as `id`, telling one already open),
+  `tasks` (the tasks a machine keeps: a file a task in
+  `${XDG_STATE_HOME:-~/.local/state}/shellder/tasks` on the machine its
+  directory is on, `<state>/tasks` for this machine under a state
+  directory of a copy's own; two lines, `shellder-task CLIENT` and the
+  JSON, `{id, name, tag, dir, layout, focused}`, read and written by an
+  `sh` there, no Shellder needed. `CLIENT` is the window that has it,
+  a random word of the state directory's (`<state>/client`) and the
+  window's label, and only that one writes it: `task_write` says `ok`,
+  `taken` or `gone`, `task_take` makes it the caller's and gives what it
+  says, `tasks_list` and `task_end` are the rest. The hosts in a file
+  are the machine's own: `theirs` and `ours` map them, a tab on the
+  machine itself having none, one on a host its ssh config names that
+  name (here `hops`' `VIA~NAME`), one only the writer knows its address,
+  `far`, opened where a host here has the same; no command is taken from
+  the file for a `far` tab, since the file is that account's word. What
+  cannot be opened is `lost`, kept in the page's task and written back),
+  `hops` (a host only another machine's ssh config names, reached
+  through that machine: `VIA~NAME` everywhere in the app, `A › b` in the
+  pages, `hostName`. `resolve` asks the machine, `ssh -G` and its
+  known_hosts there, and what it says is read as addresses and names,
+  checked character by character; `write_config` writes
+  `<state>/hops.config`, which includes the user's config and which
+  every ssh that names such a host gets as `-F` (`ssh::base_args_for`),
+  so all else is as for any host. A ProxyJump or ProxyCommand of the
+  machine's is run on the machine, never here. The keys stay there: the
+  entry's `IdentityAgent` is a socket of ours, joined to an `ssh-agent`
+  started on the machine for the while; embedded ssh does the same over
+  channels. `Model::reach` (`hop_ready`) has to have run before anything
+  names one, which shellder.js's `invoke` sees to for every command with
+  a `host`; `hop_names` lists a machine's. They are in `hosts` with
+  `via` set and in no list a user sees, `ownHosts`),
   `paste` (a picture on the clipboard pasted into a terminal as a
   file's path: the PNG written to the state directory's `paste`, or
   copied by `transfer` into `${TMPDIR:-/tmp}/shellder-paste-UID` on the
@@ -182,7 +199,9 @@ at the next start every one is under *Detached*.
   command's answer as a block, and the commands it sends, what is typed
   as `send-keys -H`, the size, the pane's content and modes asked for
   on coming back and the bytes that draw them, `restore`; it starts no
-  process), `term/kept` (a kept shell, *Keep shells in tmux*,
+  process), `term/kept` (a kept shell, a *temporary session*, 临时会话, in the
+  interface and the books, the maintainer's name for it; *Keep
+  temporary sessions in tmux*,
   `terminal.keepShells`, on by default, tmux never required: a shell
   tab's shell in a tmux session on its host, on a server of the app's own, `-L shellder -f /dev/null`, the
   tab its client in control mode on pipes, `ssh -T`, no screen pty;
@@ -190,18 +209,59 @@ at the next start every one is under *Detached*.
   has `screen` otherwise; the reader drops the pane's output until its
   capture is answered, since all of it is in the capture, and draws
   the pane again after a `%pause`; `close` hangs up and leaves the
-  session, which is what a window closed, a page reloaded and a quit
-  do, `end` sends `kill-session`, which is a tab closed,
-  `terminals::close` with `leave` false; the command looks for tmux
+  session, which is what a page reloaded does and a connection that
+  drops amounts to, `end` sends `kill-session`, which is a tab closed,
+  `terminals::close` with `leave` false; a window closed and a quit
+  decide by what the shell is at (`terminals::end_handled`): the page
+  has said of each tab whether the user is done with it (`term_handled`,
+  activity.js's `handled`: at its prompt, nothing unseen, asked or
+  reported there, and a key typed since a long command ended or since
+  the tab came back to it, `x.due`), and such a shell is told to end if
+  it is idle (`Terminal::leave`, tmux's own `if-shell` on the host, so a
+  command begun meanwhile keeps it), unless `terminal.keepWhat` is
+  `all`; tmux's `destroy-unattached` is not used, since a dropped
+  connection would end the shell too; what a shell is at is known on its
+  host: the integration ends the directory it reports with
+  `#shellder=idle`, `jobs` or `run`, which tmux keeps as `pane_path`
+  whether or not a client is there (said last at a prompt, after a hook
+  that reports the directory too, oh-my-zsh's), and the client writes
+  `@shellder-seen`, `@shellder-cmd` (when the command began and its
+  words) and `@shellder-left` (*Detach*) on the session; `kept::rows`
+  reads a host's, whichever Shellder began them (`kept_shells`), a shell
+  without a word taken for idle when it is alone on its terminal and for
+  unknown otherwise, and each such reading ends the idle ones over
+  `terminal.keepLimit` that no client is on, no tab of this app holds
+  (`kept_holds`) and nobody detached, the ones used longest ago first
+  (`surplus`); a client that attaches detaches the other (`-A -D`), whose
+  terminal ends with 75, `TAKEN`; a terminal come back to is told what
+  the shell is at as marks of ours (`tmuxcc::word`: `133;A;back=1`, or a
+  `133;C` with `start=`); the client starts the server by itself first,
+  tried again, and with `exit-empty` off for that moment: two clients
+  that found no server at the same time both failed on tmux 3.5a; its
+  input goes through a `cat`, and a client still there two seconds after
+  that ended is killed: tmux keeps a control client until its output is
+  taken, so one whose connection dropped under a flood stayed for ever
+  and its shell seemed to be shown by another client; the
+  command looks for tmux
   on the PATH and then where Homebrew and MacPorts put it, which the
   PATH of a command given to ssh lacks on a Mac; a host without tmux
   3.2 has the command exit 69, `NO_TMUX`, and console.js opens the tab again
   as a plain shell; the tab carries the session's name, `x.keep`, in
-  the saved layout too; tmux answers a program's questions to the
+  the saved layout too; the server gets `set -gq allow-passthrough on`,
+  not for the tab, which gets a pane's output as written, but for the
+  programs that say nothing when they find it off (Claude Code's
+  notifications, which also need a channel chosen in its `/config`: its
+  `auto` knows iTerm2, kitty and Ghostty by name and no other);
+  tmux answers a program's questions to the
   terminal itself, so console.js keeps xterm.js from answering them a
-  second time, `keptQuiet`; the shells no tab shows are a list in
-  localStorage, `kept-detached`, the Tasks panel's *Detached*,
-  ended through `kept_end`),
+  second time, `keptQuiet`; what a host has is in its Sessions panel
+  (`shellRows`, under *Temporary sessions*), read with the panel's reading
+  (`readKept`, every ten seconds at most), and not in the Tasks panel,
+  which is no host's: it was there for a day and the maintainer had it
+  moved; the Tasks panel's *Detached* is only the shells whose tab in
+  this app went and left them, a list in localStorage, `kept-detached`,
+  a shell found gone from its host taken off it; both end one through
+  `kept_end`),
   `git` (the Console's Diff panel: a tree's status, a file's diff, the
   log and a commit, each one command through `remote::shell_within`,
   `git --no-optional-locks -c core.quotepath=off`, porcelain v2 with
@@ -227,7 +287,9 @@ at the next start every one is under *Detached*.
   which sets the prompt after every hook, our B mark lost, and with its
   transient prompt draws the line anew as the command starts: every
   command was once listed by its last word; bash takes them from the
-  history's last entry and says nothing when that is not a new one).
+  history's last entry and says nothing when that is not a new one;
+  the comments are taken out of what is sent, since tmux refuses a
+  command of more than 16 KB, which a kept shell's is one of).
 * `src-tauri/src/app/`: `model` (the state every window draws from, and the
   `PromptHandler` that answers ssh; `TerminalView` spells out the
   terminals' settings with their defaults), `files` (the Files model, one
@@ -407,10 +469,12 @@ at the next start every one is under *Detached*.
   ones at rest last and in places that do not change, and `busy` the
   rows without the ones at rest; console.js draws the tabs twice: the
   Tasks panel (`tasksPanel`, the left side bar's first, its key in the
-  page still `activity`: this window's tasks, each its name, its hosts
-  and its tabs with what they are doing, a task of one tab of its name
-  one line; then the other windows' by window and task, out of what
-  their pages said; then the kept shells *Detached*; a tab's
+  page still `activity`: this window's tasks, each its name, its
+  directory (`taskWhere`) and its tabs with what they are doing, a task
+  that is one idle shell in its directory one line; then the other
+  windows' by window and task, out of what their pages said; then *This
+  machine*, the ones it keeps that no window has open; then the kept
+  shells *Detached*; a tab's
   right click, `activityMenu`, switches the tab's bell, marks it
   unread or seen, closes it, done here for a tab of this window,
   `activityAct`, and handed to the tab's own window through
@@ -679,10 +743,21 @@ and the integration tests in `src-tauri/tests/`:
   at how far behind a client is only when more output comes, so the
   flood has to go on past the pause), ended with its session; then the
   same without the flood on the throwaway sshd of `tests/common`, the
-  login's questions answered on the asking pty. Twenty seconds; skipped
+  login's questions answered on the asking pty; taken over by another
+  client, and left with the word to end if idle, which one at work
+  outlives. Half a minute; skipped
   without tmux 3.2; CI does not run it. A tmux server that ends by
   itself leaves its socket file in `/tmp/tmux-UID`: the test removes
   it.
+* `kept_leave.rs`: what becomes of a kept shell as its tab goes, on this
+  machine with a zsh and the shell integration: at its prompt it ends,
+  at work it stays, is listed with its command and says so to the
+  terminal that comes back, taken over it says that, and over the limit
+  the idle one used longest ago ends. Eight seconds; skipped without
+  tmux or zsh; CI does not run it. `kept`'s ignored unit test does the
+  listing in a Debian container, bash, zsh, fish and dash, and four
+  clients started at once with no server: `cargo test --lib a_linux_hosts
+  -- --ignored`, with Docker.
 * `tmux_control.rs`: `core::tmuxcc` against a real tmux, a server of the
   test's own (its socket named after the test's pid, no config file,
   killed and its socket file removed at the end): a client on pipes with
@@ -869,9 +944,11 @@ user's own tmux server), and
 machine's Console and no Host Settings window may come by itself, the Console's
 Targets panel has to have this machine and both hosts with their locks
 and their + and no switch, this machine's card open right under its row
-with its summary, *Recent* saying it is empty, and its folder button,
-which has to begin a task with a preview for a file and with a shell for
-a folder, the Files panel's button in the right side bar, whose one part is this machine's and which
+with its summary and the one task the window began, named after a
+colour and a thing, and its +, which has to begin a task with a preview
+for a file and with a shell for a folder, that task put away by *Close*,
+still in the card, opened again under its name and gone from the
+machine's files after *End*, the Files panel's button in the right side bar, whose one part is this machine's and which
 takes a host added as a pinned part with the same buttons and lets it go
 again, and has a folded part right under a short one; *Open here* in the Files window has
 to begin one task in the Console, whose Tasks panel has to list a command
@@ -890,8 +967,12 @@ end): `Tests/kept-shell/probe.js` turns the setting on, opens a shell
 tab, and holds the page to it: a kept one, its output, one answer and
 not two to a program that asks for the cursor's place, *Detach* by
 the tab's menu, the row under *Detached*, the tab that comes back
-with every line once and the same shell, and no session left once the
-tab is closed. CI does not run it.
+with every line once and the same shell, no session left once the
+tab is closed, a shell begun by another client in the host's Sessions
+panel with its command and brought back, and after a quit the shells at rest gone and the one
+at work and the one whose long command nobody answered still there. The
+probe runs the page's timers and frames by its server's clock, so the
+test does its work with the screen locked too. CI does not run it.
 
 `Tests/activity.sh` runs `Tests/activity/test.mjs` in node (its own test
 runner, no npm): `ui/activity.js` on facts made there: a shell at its
@@ -904,6 +985,31 @@ records kept and dropped), and the command as the shell or the screen
 says it. Gathering the facts from a terminal and
 drawing the list are console.js's and are not run; CI does not run the
 script.
+
+`Tests/tasks.sh` runs `Tests/tasks/test.mjs` in node the same way:
+`ui/tasks.js`: the names drawn, none twice, a digest that says the same
+for the same task, a layout with tabs taken out and put in. CI does not
+run the script.
+
+`Tests/hops.sh` goes to hosts behind another machine, against two
+containers (`Tests/hops/containers.sh`: `box`, whose port is published
+here, and one behind it that only the box has keys for; Docker):
+`src-tauri/tests/hops.rs`, ignored otherwise, run with the ssh binary
+and with embedded ssh at the same time: a key with and without a
+passphrase, one behind the box's own ProxyCommand and ProxyJump,
+commands, copies, a master, a task written, taken and refused, and no
+agent left on the box. Half a minute; CI does not run it.
+
+`Tests/task-clients.sh` has one task on two clients in the app itself,
+a Console and the phone's page with embedded ssh, on the same
+containers and the display that is no screen
+(`Tests/task-clients/probe.js`; the two wait for each other through
+`serve.py`'s `/until`): begun on the box with a shell on a host only the
+box knows, opened on the phone with both shells as they were, open
+elsewhere in the Console and taken back with the phone's tab in it, put
+away, opened again from the card, and ended with its shells on both
+hosts. `TASK_CLIENTS_MASTER=1` gives the Console's box a ControlPath.
+Half a minute; CI does not run it.
 
 `Tests/palette.sh` runs `Tests/palette/test.mjs` in node the same way:
 `ui/palette.js` on lists made there: a word at a word's start before
@@ -1074,7 +1180,7 @@ inherited (`open` would not pass them).
 | `SHELLDER_NO_KEYCHAIN` | `1`: the vault reads as empty and is never written, so a test copy (an unsigned debug build above all) raises no keychain dialog on the user's screen | unset |
 | `SHELLDER_TMUX_SOCKET` | the socket name of the tmux server the kept shells are on (`core::term::kept`), on this machine and on the hosts: a test copy's own, which the test kills | `shellder` |
 | `SHELLDER_PHONE` | `1`: the phone's page (`ui/phone.html`, one `phone` window) instead of the Console, as on a phone | unset |
-| `SHELLDER_PROBE` | a URL (debug builds only): every page loads `probe.js` from it once drawn, a script of yours that reads the real web view (computed styles, what a wheel does, `invoke` calls) and reports back, say with an `<img>` GET to the same server; for a session that has no screen to look at | unset |
+| `SHELLDER_PROBE` | a URL (debug builds only): every page loads `probe.js` from it once drawn, a script of yours that reads the real web view (computed styles, what a wheel does, `invoke` calls) and reports back, say with an `<img>` GET to the same server; for a session that has no screen to look at (WebKit then does not put a page it takes for hidden to sleep, and the frames the page waits for, none of which come then, are in `window.__FRAMES` for the probe to run) | unset |
 
 Things that are **not** isolated:
 
@@ -1316,14 +1422,12 @@ Gotchas:
   `open_window` with `main` and a host is `show_host`: the window's
   page may not exist yet to hear `select-host`, so the host is also
   kept for it to ask for, `host_to_show`), and that panel (`targetsPanel`
-  in console.js) begins tasks: whatever is opened from it is a task of
-  its own (`shellTask`), unless *Add to this task* is asked
-  for (`addDir`). A
+  in console.js) opens tasks and begins them (`shellTask`). A
   row is the dot, the name, the state in words when it is in trouble,
   retry or take over when it needs them, the
   lock where ssh has ControlMaster (`platform.controlMaster` and not
   `embedded`: a ControlMaster's matter that a platform without one
-  hardly needs), and a + that begins a task there with a shell at home;
+  hardly needs), and a + that begins a task there (`pickTask`);
   no Connect switch; reconnect,
   disconnect and the host's page are in the row's menu, through the
   same commands (`set_locked`, `host_action`). A click on a row opens
@@ -1333,24 +1437,18 @@ Gotchas:
   address, the cores and the memory and a row of meters, the CPU, the
   memory, the GPUs and the root disk, as high on every host whatever it
   has, a line for each having been refused as wordy; the rest in the
-  tooltips) and, under a heading with
-  a folder button (`dirsHead`), the recent directories (`dirRow`), or
-  *None*. The button picks what a task there begins with (`pickTask`,
-  filesview.js's `folderPicker` with `files`, listed by `files_entries`):
-  a folder is a shell in it, a file its preview (`fileTask`). It opened
-  the Files window once, which the maintainer refused: that window is
-  for copies. A count of the tmux sessions on the row, a
-  field for a path in the card and a + for it were tried and refused:
-  the sessions are the right side bar's, a path is typed in the picker or
-  the Files window. The directories listed are only the ones opened by their path
-  there or that a shell was opened in with *Open here*, in the card, its picker, in
-  the Files panel or in the Files window
-  (filesview.js's `rememberDir`; localStorage's `opened-dirs:` and the
-  host, which every window shares, eight at most), home never: gathering them from where
-  the shells had been was tried and refused by the maintainer. A click
-  on one begins a task there. The card shows no files: a directory's
+  tooltips) and, under *Tasks*, the tasks the machine keeps (`taskRow`,
+  `keptRows`), or *None*. The row's + picks what a new one begins with
+  (`pickTask`, filesview.js's `folderPicker` with `files`, listed by
+  `files_entries`): a folder is a shell in it, a file its preview
+  (`fileTask`). It opened the Files window once, which the maintainer
+  refused: that window is for copies. A count of the tmux sessions on
+  the row and a field for a path in the card were tried and refused: the
+  sessions are the right side bar's, a path is typed in the picker or
+  the Files window. The card listed recent directories once; the
+  maintainer had the tasks put in their place. The card shows no files: a directory's
   tree under its row was there once, and the maintainer had it taken
-  out, a directory that is not listed being picked with the button;
+  out, a directory being picked with the +;
   *Open here* in the Files window begins a task too (`open_dir`: `show_home`'s
   Console, told by `open-dir` and asked for by its page once it has
   started, `dirs_to_open`, since the window may only be built then; the
@@ -1438,8 +1536,9 @@ Gotchas:
   go on and their pages keep their place. `groups()` is the task shown's,
   `everyGroup()` all of them; `openTask` puts a new one in front (an
   empty one is used up first), `goTask` shows one, a tab selected shows
-  its own. Its name is the one given, else the directory, file or
-  session of its oldest tab, the host's at home (`taskName`). It goes
+  its own. Its name is the one given, else its `tag`, a colour and an animal,
+  a fruit or a vegetable no other task of its machine has (`newTag`,
+  kept in English and shown in the page's language). It ends
   with its last tab, except the window's last, which stays empty. A tab
   is moved to another by dragging it, or its row in the Tasks panel
   (`dragsTab`), onto that task's row (onto a tab's row there: into
@@ -1447,10 +1546,28 @@ Gotchas:
   menu. ⌘⇧N begins one, ⌘T opens a shell in the one shown, on the host
   and in the directory of the tab with the keyboard (`hostForNew`,
   `cwdForNew`), whatever card is open. The saved layout is
-  `{tasks: [{name, layout, focused}], current}`; every task comes back
+  `{tasks: [{id, name, tag, machine, dir, known, sum, layout, focused}], current}`; every task comes back
   with its tabs `asleep`, which connect, or read their file, when it is
   first shown (`showTask`), so that a start logs in only where the task
   shown is.
+* **The machine a task's directory is on keeps the task** (`core::tasks`;
+  *the tasks the machines keep* in console.js, `ui/tasks.js` for what
+  needs no page). The maintainer's rule: a task is bound to a directory,
+  the machine with that directory is responsible for it, the Targets
+  panel lists what each machine keeps, and the client needs no ssh
+  config but that machine's (`core::hops`). A task's `machine`, `dir`
+  and `tag` come with its first tab (`bindTask`), the machine of one
+  begun on a host behind another being the outer one (`rootOf`).
+  `syncSoon` writes it when its `digest` changed; `claim` takes it when
+  it is first shown and `rebuild` puts another client's version in its
+  place; `heard` finds it taken (`markTaken`, *Open elsewhere*) or gone;
+  a kept shell that another client took (`TAKEN`) has its task looked at
+  at once. Nothing of this logs in anywhere: a machine that is not
+  `reachable` is caught up with later (`tasksDue`, `due`; `tasks-ended`
+  and `tasks-unsent` in localStorage, `flush`), its rows being the ones
+  read last (`tasks-of:`). `closeTask` puts a task away, its tabs hung
+  up on, `endTask` ends it (`endFile`, `endShell`), and so does its last
+  tab closed. The quick terminal keeps none.
 * **A page never gets an HTML drop on macOS.** wry hands every drag to
   Tauri's drag-drop handler, which answers that it took it, so WebKit is
   not told of the drop and `ondrop` never fires, for the page's own
