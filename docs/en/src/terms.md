@@ -85,7 +85,7 @@ The file tree is drawn in two places: in each pane of the Files window, with eve
 | **disclosure arrow** | 展开箭头 | The arrow at a folder's left that opens and closes it in the tree. | the chevron |
 | **path bar** | 路径栏 | The folder's path under the file toolbar, each part a button; a click beside them makes it a field to type a path into. | the address bar, breadcrumbs |
 | **favourites** | 收藏夹 | The folders kept under the file toolbar's star, a list for each host and one for this machine, each with a name of its own if given one; its panel also has the *recent* folders (最近访问), shown last, and the *places* (常用位置): the terminal's directory, the home directory and a few fixed folders. | bookmarks, pinned folders, a folder menu |
-| **folder picker** | 文件夹选择器 | The small tree of folders, a path to type above it, that a new session's folder button and the folder's name in the Files panel open. | a tree of the host's folders |
+| **folder picker** | 文件夹选择器 | The small tree of folders, a path to type above it, that a host's + in the Targets panel and the folder's name in the Files panel open. | a tree of the host's folders |
 | **copies strip** | 复制状态条 | The one line under the Files window's panes, and at the foot of the Files panel while there are copies: the copy under way with its progress, how many wait, *Clear*. | Transfers; the strip (in the code) |
 | **copies list** | 复制列表 | Every copy of this host, opened from the copies strip. | the list underneath, history |
 | **name question** | 重名提问 | The dialog asked when a copy lands on a name that is taken: *Replace*, *Skip*, *Apply to all*. | their questions |
@@ -112,10 +112,9 @@ The left side bar (Tasks, Targets, the settings button), the task shown in the m
 | **host behind a machine** | 机器后面的主机 | A host that only another machine's ssh config names, reached through that machine with the keys kept there; shown as `gpu-box › node-3`. | hop; `VIA~NAME` in the code |
 | **settings button** | 设置按钮 | The gear at the foot of the left side bar's panel switcher, which opens the Settings window. | the gear in the top bar; `keysbtn` |
 | **right side bar** | 右侧栏 | The region at the window's right, the left side bar's mirror: its panel switcher down the window's edge and one panel, Status, Sessions, Ports, Diff, Files, or Jobs and Containers where a host has them. A panel is a list of hosts, a part each; it folds away (⌘⇧S), the switcher staying. | the column, the side bar |
-| **part** | 分栏 | One host's share of a panel of the right side bar, the same in every panel: a head with the host, and under it what the panel says of that host. It either follows the tab with the keyboard or is pinned to a host. | section, sub-tab, sub-column |
-| **part head** | 分栏标题 | The line at the top of a part: the host, which a click changes, its pin and, when the panel has several parts, a chevron that folds the part and a cross that takes it out. | `parthead` in the code |
-| **pin** | 图钉 | The button of a part head that says whether the part stays on its host (filled) or follows the tab with the keyboard. |  |
-| **add host** | 添加主机 | *+ Host* at the top of a panel: adds a part for another host, pinned to it. |  |
+| **part** | 分栏 | One host's share of a panel of the right side bar, the same in every panel: a head with the host, and under it what the panel says of that host. The host that keeps the task shown has one. | section, sub-tab, sub-column |
+| **part head** | 分栏标题 | The line at the top of a part: the host, whose name opens the list of hosts, and, when the panel has several parts, a chevron that folds the part and a cross that takes it out. | `parthead` in the code |
+| **add host** | 添加主机 | *+ Host* at the top of a panel: adds a part for another host, above the others. |  |
 | **panel switcher** | 面板切换条 | A side bar's strip of icons, down the window's edge. | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **panel button** | 面板按钮 | An icon of a panel switcher: it shows its panel, and the shown panel's button folds its side bar. | tab; `.tabstrip .tab` |
 | **Status panel** | 状态面板 | The host's readings, in cards. | the Status tab; 状态页, “状态”标签页 |

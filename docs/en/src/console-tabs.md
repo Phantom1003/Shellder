@@ -14,7 +14,7 @@ A task is not a session. A session, in this book, is what runs on a host under t
 
 | Way | What the task begins with |
 |---|---|
-| + in the head of the Tasks panel, or ⌘⇧N | A shell on the host and in the directory of the tab with the keyboard focus. |
+| + in the head of the Tasks panel, or ⌘⇧N | A shell in the directory chosen in the [New task sheet](#its-name-and-its-directory). |
 | + on a host's row in the [Targets panel](console.md#the-targets-panel) | A shell in the folder picked, or the preview of the file picked. |
 | *Open here* in the context menu of a folder in the [Files window](files-window.md#context-menus) | A shell in that folder. |
 | *Move to a new task* in a tab's context menu | That tab. |
@@ -23,7 +23,23 @@ What is opened from the right side bar goes into the task shown.
 
 ### Its name and its directory
 
-A new task gets a name made of a colour and an animal, a fruit or a vegetable, such as *Teal Otter*, that no other task of its machine has. *Rename…* in the context menu of its row gives it another. Beside the name, in grey, is the task's directory: the one it was begun in.
+A new task gets a name made of a colour and an animal, a fruit or a vegetable, such as *Teal Squirrel*, that no other task of its machine has. The silhouette before the name shows that animal, fruit or vegetable in that colour, and stays when the task is given another name. Under the name, in grey, is the task's directory.
+
+⌘⇧N asks for both, and for the host:
+
+{{#include figures/console-new-task.html}}
+
+- **Name**: left empty, the task gets the name shown in grey. A click on the silhouette draws another.
+- **Host**: the machine the directory is on, which keeps the task. A click on it lists the others.
+- **Directory**: starts as the directory of the tab with the keyboard focus. Click through the folders, or type (`~` is home): what is typed filters them, ↑ and ↓ mark one, and Tab or ↩ goes into it. ↩ with none marked creates the task. On a host that is not up, *Connect* lists its folders.
+
+A directory that is not there is said in the sheet, which stays open.
+
+All three can be changed later: press the pencil that is on the task's row under the pointer, choose *Edit…* in the row's context menu, or double-click the directory in the row. A task given to another host is kept by that host from then on. Its tabs stay where they run, and the shells in them go on.
+
+To change the name alone, double-click it in the Tasks panel: it becomes a field. ↩ or a click elsewhere keeps what was typed, Esc keeps the old name, and an empty field brings back the name the task got at first.
+
+A `cd` in a shell does not change the task's directory. When the shell shown in the task is in another one, on the task's host or on another, the menu also has *Set to* with that place, which makes it the task's.
 
 ### Where a task is kept
 
@@ -160,7 +176,7 @@ The **Tasks panel** is a panel of the left side bar. It has every task of this w
 
 From top to bottom:
 
-- **This window's tasks**, the newest first, the one shown highlighted. A **task row** has the task's name, an orange dot while one of its tabs waits, and in grey the task's directory, with the machine for one that is not this one; *Open elsewhere* stands there instead while another client has the task. Under it is a row for each tab, with the tab's host when that is not the task's machine. A task that is one idle shell in its directory is a single line.
+- **This window's tasks**, each a card of its own, the newest first, the one shown brighter. A **task row** has the task's silhouette, its name, an orange dot while one of its tabs waits, and under the name, in grey, the task's directory, with the machine for one that is not this one; *Open elsewhere* stands there instead while another client has the task. Under it is a row for each tab, with the tab's host when that is not the task's machine. A task that is one idle shell in its directory has no such rows.
 - ***Other windows***: their tasks and tabs. A click on one brings its window forward.
 - ***This machine***: the tasks this machine keeps that no window has open. A click opens one.
 - ***Detached***: the [temporary sessions](console-terminals.md#temporary-sessions) that no tab shows, detached or closed while their connection was lost. A click brings one back in a task of its own; its row's menu has *Attach* and *End*.
@@ -185,7 +201,7 @@ A tab is looked at when it is the one shown in its group, its task is the one sh
 
 ### The rows' menus
 
-A right click on a task row has *Rename…*, [*Close* and *End*](#closing-and-ending-a-task). A right click on the row of a terminal tab acts on that tab, in whichever window it is:
+A right click on a task row has [*Edit…*](#its-name-and-its-directory), [*Close* and *End*](#closing-and-ending-a-task). A right click on the row of a terminal tab acts on that tab, in whichever window it is:
 
 | Item | What it does |
 |---|---|

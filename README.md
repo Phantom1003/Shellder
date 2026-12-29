@@ -99,3 +99,9 @@ shellder add-secret myserver password
 The full manual, covering connecting and locking, keep-alive modes, how prompts
 are answered and matched to hosts, code signing and keychain behaviour, and
 isolated testing, is in [docs/manual.md](docs/manual.md).
+
+## Credits
+
+The silhouettes that mark the tasks are from
+[game-icons.net](https://game-icons.net), made by Lorc, Delapouite and Caro
+Asercion, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

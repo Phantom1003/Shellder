@@ -100,7 +100,9 @@ const FILES_SIZES: Sizes = Sizes {
 };
 const CONSOLE_SIZES: Sizes = Sizes {
     default: (1000.0, 640.0),
-    min: (760.0, 420.0),
+    // Half of the smallest screen, and a quarter: its page folds the side
+    // bars there is no room for (console.js, `fitWindow`).
+    min: (400.0, 300.0),
 };
 const TERMPREFS_SIZES: Sizes = Sizes {
     default: (620.0, 760.0),

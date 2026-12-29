@@ -30,9 +30,11 @@ import { invoke, listen, startPage, pageReady, t, el, clear, append, icon, stead
 import * as keys from './keys.js';
 import { keepImeInput } from './imeinput.js';
 import { xtermTheme, themeIsDark, setThemeFiles, withAlpha, paletteBackground } from './themes.js';
-import { createFilesView, folderPicker, DRAG, dropRows, TAB } from './filesview.js';
+import { createFilesView, folderPicker, typedPath, DRAG, dropRows, TAB } from './filesview.js';
 import { createPreview } from './preview.js';
 import { createTrail } from './trail.js';
+import { taskMark } from './taskmark.js';
+import { composer } from './composer.js';
 import { newTag, nameOf, taskKey, TASK_KEY, digest, tabsIn } from './tasks.js';
 import { createPorts } from './ports.js';
 import { createDiffView } from './diffview.js';
@@ -710,19 +712,17 @@ function watchFor(host) {
   const makePorts = () => createPorts(host, { listeners: () => snap ? snap.listeners : [], vncServers: () => snap ? snap.vnc : [], onChange: () => { if (watched('ports', host)) renderSide(true); } });
   let ports = makePorts();
 
-  /// The dialog a new tmux or screen session is made with: its name (or
-  /// none, and the tool numbers it), the directory it starts in (its home
-  /// when empty; the folder button picks one from a tree of the host's
-  /// folders, or this machine's own dialog for Local) and a command to
-  /// run in it instead of the shell, which the session ends with.
+  /// The sheet a new tmux or screen session is made with: its name (or
+  /// none, and the tool numbers it), the directory it starts in and a
+  /// command to run in it instead of the shell, which the session ends
+  /// with.
   async function newSession(kind) {
     const h = host;
-    const r = await dialog({ title: t('New {kind} session', { kind }), action: t('Open'), fields: [
-      { name: 'name', label: t('Name'), placeholder: t('Optional') },
-      { name: 'dir', label: t('Directory'), placeholder: t('Home'), button: { icon: 'folder', title: t('Choose a folder on {host}', { host: hostName(h) }), run: (anchor, field) => pickDirectory(anchor, field, h) } },
-      { name: 'cmd', label: t('Command'), placeholder: t('Shell') }] });
-    if (!r.ok) return;
-    const { name, dir, cmd } = r.values;
+    const r = await composer({ title: t('New {kind} session', { kind }), action: t('Open'), mark: () => icon('terminal'), name: { value: '', hint: () => t('New {kind} session', { kind }) },
+      hosts: [hostFace(h)], host: h, dir: '~', folders, command: true,
+      check: async v => ({ ...v, dir: await dirTyped(h, v.dir, true) }) });
+    if (!r) { focusTab(); return; }
+    const { name, dir, cmd } = r;
     // tmux takes the directory and the command as options of its own;
     // screen starts where the shell is and runs the command in place of
     // it, so the directory is a `cd` before it and the command goes
@@ -876,22 +876,23 @@ const live = () => [...watches.values()].filter(w => w.running);
 // MARK: the parts of a panel
 
 // Every panel of the right side bar is a list of hosts, a part each, and
-// every part is the same: a head with its host (a click chooses another),
-// a pin and, when there are several, a chevron that folds it and a button
-// that takes it out; under it what the panel says of that host. The + at
-// the panel's top adds a host.
+// every part is the same: a head with its host and, when there are
+// several, a chevron that folds it and a button that takes it out; under
+// it what the panel says of that host.
 //
-// A part's host is pinned, or the part follows the tab with the keyboard
-// (the host selected): at most one part does. No host is in a panel
-// twice, so when the host selected has a part of its own already the one
-// that follows stays as it was, and nothing jumps; the part of the host
-// selected has its name lit. What of a panel depends on a tab (the Diff
-// panel's tree, the process tree) is, in every part, that of the tab
-// last used on its host (`tabOn`).
+// The host the task shown is bound to has a part in every panel. When
+// that changes (another task shown, or the task given to another host)
+// the new one's part comes on top and the others stay (`settle`), as they
+// do when a host is added by hand; only its own button takes one out. No
+// host is in a panel twice, and one that has a part keeps its place. A
+// change of tab changes no part: the part of the tab's host has its name
+// lit, and what of a panel depends on a tab (the Diff panel's tree, the
+// process tree) is, in every part, that of the tab last used on its host
+// (`tabOn`).
 //
-// `slots` is a panel's list by its key: {host, pin, shut (folded), size
-// (its share of the height)}, kept on this machine, without the host of
-// the part that follows.
+// `slots` is a panel's list by its key: {host, shut (folded), size (its
+// share of the height), least (its least height, once dragged under the
+// usual one)}, kept on this machine.
 const PANELS = ['status', 'sessions', 'ports', 'diff', 'files', 'jobs', 'containers'];
 const SLOTS_KEY = 'console-side-hosts';
 const slots = {};
@@ -899,25 +900,32 @@ const slots = {};
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem(SLOTS_KEY)); } catch {}
   for (const key of PANELS) {
-    const list = (kept && Array.isArray(kept[key]) ? kept[key] : []).filter(o => o && typeof o === 'object' && (o.pin ? typeof o.host === 'string' : true))
-      .map(o => ({ host: o.pin ? o.host : null, pin: !!o.pin, shut: !!o.shut, size: o.size > 0 ? Number(o.size) : 1 }));
-    slots[key] = list.length ? list : [{ host: null, pin: false, shut: false, size: 1 }];
+    slots[key] = (kept && Array.isArray(kept[key]) ? kept[key] : []).filter(o => o && typeof o.host === 'string')
+      .map(o => ({ host: o.host, shut: !!o.shut, size: o.size > 0 ? Number(o.size) : 1, least: o.least > 0 ? Number(o.least) : undefined }));
   }
 })();
 
 function saveSlots() {
-  const out = {};
-  for (const key of PANELS) out[key] = slots[key].map(o => ({ ...o, host: o.pin ? o.host : null }));
-  try { localStorage.setItem(SLOTS_KEY, JSON.stringify(out)); } catch {}
+  try { localStorage.setItem(SLOTS_KEY, JSON.stringify(slots)); } catch {}
 }
 
-/// The part that follows goes to the host selected, in every panel,
-/// unless that host has a part there.
+const newPart = h => ({ host: h, shut: false, size: 1 });
+
+/// The host the task shown is bound to; the one selected for a task that
+/// is bound to none yet.
+const boundHost = () => task && task.machine || host;
+let boundTo = null;     // as the parts were last put
+
+/// The host of the task shown changed: a part for it on top of every
+/// panel that has none. Only then, so that one taken out stays out.
 function settle() {
-  for (const key of PANELS) {
-    const free = slots[key].find(o => !o.pin);
-    if (free && !slots[key].some(o => o.host === host)) free.host = host;
-  }
+  const h = boundHost();
+  if (quick || restoring || h === boundTo) return;
+  boundTo = h;
+  for (const key of PANELS) if (!slots[key].some(o => o.host === h)) slots[key].unshift(newPart(h));
+  saveSlots();
+  syncWatches();
+  renderSide(true);
 }
 
 /// The parts of the panel `key` as they are shown: the ones whose host
@@ -925,8 +933,8 @@ function settle() {
 function partsOf(key) {
   const s = currentState();
   const known = h => h === LOCAL || h === host || !s || s.hosts.some(o => o.alias === h);
-  const list = slots[key].filter(o => o.host !== null && known(o.host));
-  return list.length ? list : [{ host, pin: false, shut: false, size: 1 }];
+  const list = slots[key].filter(o => known(o.host));
+  return list.length ? list : [newPart(boundHost())];
 }
 const shownIn = key => partsOf(key).map(o => o.host);
 /// The hosts whose parts are unfolded, all that a part alone is.
@@ -938,19 +946,18 @@ const watched = (key, h) => showing(key) && hostsOf(key).includes(h);
 
 function setParts(key, list) {
   slots[key] = list;
-  settle();
   saveSlots();
   syncWatches();
   renderSide(true);
 }
 
-/// A host pinned in the panel `key`, at its end; one it has already is
-/// unfolded.
+/// A host added to the panel `key`, on top; one it has already is
+/// unfolded where it is.
 function addPart(key, h) {
   asked.add(h);
-  const has = partsOf(key).find(o => o.host === h);
-  if (has) has.shut = false;
-  setParts(key, has ? slots[key] : [...slots[key], { host: h, pin: true, shut: false, size: 1 }]);
+  const parts = partsOf(key), has = parts.find(o => o.host === h);
+  if (has) has.shut = false; else sideBody.scrollTop = 0;
+  setParts(key, has ? slots[key] : [newPart(h), ...(slots[key].length ? slots[key] : parts)]);
 }
 
 /// The panel `key` brought up with a part for `h`.
@@ -960,17 +967,6 @@ function showPart(key, h) {
   if (immersive) enterSide(); else if (sideHidden) setSideHidden(false);
   addPart(key, h);
   renderSideNow();
-}
-
-/// A part's host chosen: `h` pinned there, or (null) the part following
-/// the tab from now on, which one part does at a time.
-function givePart(key, part, h) {
-  let list = slots[key].includes(part) ? slots[key] : [part];
-  if (h === null) {
-    list = list.filter(o => o.pin || o.host !== null);
-    for (const o of list) o.pin = o !== part;
-  } else { asked.add(h); part.host = h; part.pin = true; }
-  setParts(key, list);
 }
 
 // The hosts read in this run because the user went there: selected, or
@@ -994,18 +990,12 @@ function syncWatches() {
 
 const label = h => h === LOCAL ? t('Local') : h;
 
-/// The hosts to choose from for the panel `key`, the ones it has left
-/// out; for a part, its own ticked and first the tab's.
-function hostMenu(anchor, key, part) {
-  const s = currentState();
+/// The hosts for the panel `key`: a click adds one, the ones it has
+/// ticked.
+function hostMenu(anchor, key) {
   const taken = new Set(shownIn(key));
-  const item = (h, name) => part && h === part.host && part.pin ? { title: label(h), icon: 'check', run: () => {} }
-    : taken.has(h) && !(part && h === part.host) ? null : { title: label(h), icon: name, run: () => part ? givePart(key, part, h) : addPart(key, h) };
-  menu(anchor, [
-    part ? { title: t('Active tab'), icon: part.pin ? 'terminal' : 'check', run: () => givePart(key, part, null) } : null,
-    { sep: true },
-    item(LOCAL, 'laptop'),
-    ...ownHosts(s).map(h => item(h.alias, 'server'))]);
+  const item = (h, name) => ({ title: label(h), icon: taken.has(h) ? 'check' : name, run: () => addPart(key, h) });
+  menu(anchor, [item(LOCAL, 'laptop'), ...ownHosts(currentState()).map(h => item(h.alias, 'server'))]);
 }
 
 /// A part's head, the same in every panel and every part.
@@ -1016,12 +1006,11 @@ function partHead(key, part, count) {
   const small = (cls, title, name, run) => el('button.rowbtn', { class: cls, title, 'aria-label': title, onclick: run }, icon(name));
   return el('div.parthead', { class: several && h === host ? 'now' : '', ondblclick: e => { if (several && !e.target.closest('button')) fold(); } },
     several ? el('button.rowbtn.fold', { class: shut ? '' : 'open', title: shut ? t('Unfold') : t('Fold'), 'aria-label': shut ? t('Unfold') : t('Fold'), 'aria-expanded': String(!shut), onclick: fold }, icon('chevron')) : null,
-    el('button.who', { title: h === LOCAL ? t('This machine') : `${h}\n${statusSummary(s && s.statuses[h])}`, onclick: e => hostMenu(e.currentTarget, key, part) },
+    el('button.who', { title: h === LOCAL ? t('This machine') : `${h}\n${statusSummary(s && s.statuses[h])}`, onclick: e => hostMenu(e.currentTarget, key) },
       h === LOCAL ? icon('laptop') : el('span.dot', { class: hostColor(s && s.statuses[h], !!s && s.locked.includes(h)) }),
       el('span.label', label(h)), icon('chevrondown')),
     shut && key === 'status' && watches.has(h) ? watchOf(h).brief() : null,
     el('div.spacer'),
-    small(part.pin ? 'pin on' : 'pin', part.pin ? t('Follow the active tab') : t('Stay on this host'), 'pin', () => givePart(key, part, part.pin ? null : h)),
     several ? small('', t('Remove'), 'close', () => setParts(key, slots[key].filter(o => o !== part))) : null);
 }
 
@@ -1034,11 +1023,15 @@ const grow = o => o.size * 100;
 /// drawing and whenever a content or a body changes its height: WebKit
 /// takes a `max-height: max-content` here from the box as it is squeezed.
 /// Under a file tree's last row there is room to press for its folder.
-const TREE_FOOT = 28, PART_LEAST = 110;
+/// None gets lower than PART_LEAST by itself; the line between two drags
+/// one down to its head, PART_HEAD high.
+const TREE_FOOT = 28, PART_LEAST = 110, PART_HEAD = 28;
+const leastOf = o => o && o.least || PART_LEAST;
 const partSizes = new ResizeObserver(() => fitParts());
 let partsSeen = new Set();   // what `partSizes` watches
 function fitParts() {
   const boxes = [...sideBody.children], several = boxes.length > 1;
+  const parts = new Map(partsOf(openSide()).map(o => [o.host, o]));
   const height = x => x.getBoundingClientRect().height;
   const full = boxes.map(box => {
     const view = box.querySelector('.pane .tree, .partbody:not(.fill)');
@@ -1048,8 +1041,9 @@ function fitParts() {
     return Math.ceil(height(box) - height(view) + height(inner)) + (view.matches('.tree') ? TREE_FOOT : 0);
   });
   boxes.forEach((box, i) => {
-    const most = several && full[i] ? `${full[i]}px` : '', least = most ? `${Math.min(full[i], PART_LEAST)}px` : '';
-    if (box.style.maxHeight !== most) { box.style.maxHeight = most; box.style.minHeight = least; }
+    const most = several && full[i] ? `${full[i]}px` : '', least = most ? `${Math.min(full[i], leastOf(parts.get(box.dataset.host)))}px` : '';
+    if (box.style.maxHeight !== most) box.style.maxHeight = most;
+    if (box.style.minHeight !== least) box.style.minHeight = least;
   });
 }
 
@@ -1058,7 +1052,8 @@ function fitParts() {
 const partHidden = box => Math.max(...[...box.querySelectorAll('.partbody, .tree')].map(x => x.scrollHeight - x.clientHeight));
 
 /// The line between two unfolded parts, which drags: the two share their
-/// height anew, neither getting more than what is in it takes.
+/// height anew, neither getting more than what is in it takes. One let go
+/// at little more than its head is folded.
 function partDivider(key, above, below) {
   const boxOf = o => [...sideBody.children].find(b => b.dataset.host === o.host);
   // The pixels a size of one comes to, which a part shown whole falls
@@ -1071,17 +1066,28 @@ function partDivider(key, above, below) {
     if (px === Infinity) return;
     const boxes = [above, below].map(boxOf);
     const [a, b] = boxes.map(x => x.offsetHeight), [moreA, moreB] = boxes.map(partHidden), from = e.clientY;
-    const least = Math.min(PART_LEAST, a, b);
-    const lo = Math.max(least, a - moreB), hi = Math.min(a + b - least, a + moreA);
+    const lo = Math.max(PART_HEAD, a - moreB), hi = Math.min(a + b - PART_HEAD, a + moreA);
+    const was = [above, below].map(o => ({ size: o.size, least: o.least }));
+    let heights = null;
     const move = m => {
       const top = Math.max(lo, Math.min(hi, a + m.clientY - from));
-      above.size = top / px; below.size = (a + b - top) / px;
-      boxes[0].style.flexGrow = grow(above); boxes[1].style.flexGrow = grow(below);
+      heights = [top, a + b - top];
+      [above, below].forEach((o, i) => {
+        o.size = heights[i] / px;
+        o.least = heights[i] < PART_LEAST ? Math.round(heights[i]) : undefined;
+        boxes[i].style.flexGrow = grow(o);
+        boxes[i].style.minHeight = `${Math.min(heights[i], PART_LEAST)}px`;
+      });
     };
-    const up = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); saveSlots(); };
+    const up = () => {
+      window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true);
+      const i = heights ? heights.findIndex(h => h < PART_HEAD * 2) : -1;
+      // Unfolded again, it is as it was before.
+      if (i >= 0) { Object.assign([above, below][i], was[i], { shut: true }); setParts(key, slots[key]); } else saveSlots();
+    };
     window.addEventListener('mousemove', move, true);
     window.addEventListener('mouseup', up, true);
-  }, ondblclick: () => { above.size = below.size = (above.size + below.size) / 2; setParts(key, slots[key]); } });
+  }, ondblclick: () => { above.size = below.size = (above.size + below.size) / 2; above.least = below.least = undefined; setParts(key, slots[key]); } });
 }
 
 /// The tab of `h` that what depends on one is read from: the active one
@@ -1104,9 +1110,9 @@ const shortDir = (h, p) => { const home = homeOf(h) || (/^(\/root|\/(home|Users)
 
 /// A task begun in a directory of `h`, with a shell in it. The keyboard
 /// goes with it.
-function shellTask(h, path = '') {
+function shellTask(h, path = '', is = {}) {
   leaveLeft(false);
-  openTask({ machine: h, dir: path });
+  openTask({ machine: h, dir: path, ...is });
   openTab('shell', path, null, false, { host: h });
 }
 
@@ -1356,7 +1362,7 @@ function targetRow(s, alias) {
     e.preventDefault();
     menuAt(e.clientX, e.clientY, [
       { title: t('New task'), icon: 'plus', run: () => pickTask(plus, alias) },
-      { title: t('Add to the side bar'), icon: 'pin', run: () => showPart(openSide(), alias) },
+      { title: t('Add to the side bar'), icon: 'server', run: () => showPart(openSide(), alias) },
       { sep: true },
       running ? { title: t('Reconnect'), icon: 'refresh', run: () => invoke('host_action', { host: alias, action: 'reconnect' }) } : null,
       running || on ? { title: t('Disconnect'), icon: 'stop', run: () => invoke('host_action', { host: alias, action: 'disconnect' }) } : null,
@@ -1515,14 +1521,12 @@ function hostTroubleMark() {
 function watchHosts() { syncWatches(); renderLeft(); renderSide(); readCard(true); tasksDue(); }
 
 /// The host selected is `h` from now on: the tab with the keyboard runs
-/// there, or its card was opened. The parts of the right side bar's
-/// panels that follow it show it, and its readings start; the host left
-/// is read on only where a part shows it.
+/// there, or its card was opened. Its readings start; the host left is
+/// read on only where a part of the right side bar shows it.
 function follow(h) {
   if (quick || !h || h === host) return;
   host = h;
   setTitle(hostTitle());
-  settle();
   syncWatches();
   renderSide();
   renderLeft();
@@ -2103,6 +2107,7 @@ function setImmersive(on) {
   document.body.classList.toggle('immersive', on);
   if (!on && sideVisit) { sideVisit = false; document.body.classList.remove('sidevisit'); }
   if (!on && leftVisit) { leftVisit = false; document.body.classList.remove('leftvisit'); }
+  if (!on) fitWindow(true);
   shownNow();
   // The terminals padded afresh (`fitTerm`: none in immersive mode), once
   // the bars have gone or come back.
@@ -2171,9 +2176,53 @@ const sideKey = () => 'console-side';
 const savedSide = () => { try { return localStorage.getItem(sideKey()) || 'status'; } catch { return 'status'; } };
 let side = savedSide();
 
-/// The panels of the right side bar, in places that do not change: Jobs
-/// and Containers, which not every host has, come last, while a host of
-/// theirs or the one selected has any, or they are open.
+// The order of the panels' buttons, which a drag of one changes; kept on
+// this machine for every window. Jobs and Containers, which not every
+// host has, come last until then, so that the others keep their places.
+const ORDER_KEY = 'console-side-order';
+let panelOrder = [];
+function readOrder() {
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(ORDER_KEY)); } catch {}
+  panelOrder = [...new Set([...(Array.isArray(kept) ? kept.filter(k => PANELS.includes(k)) : []), ...PANELS])];
+}
+readOrder();
+
+/// A panel's button pressed: a drag up or down the strip moves it among
+/// the others, and is no click then. (Mouse events: an HTML drag lands
+/// nowhere on macOS.)
+function dragPanel(e, key) {
+  if (e.button !== 0) return;
+  const tab = e.currentTarget, from = e.clientY;
+  let moved = false;
+  const move = m => {
+    if (!moved && Math.abs(m.clientY - from) < 5) return;
+    if (!moved) { moved = true; tab.classList.add('dragged'); }
+    const others = [...tabsBox.children].filter(x => x !== tab);
+    const next = others.find(x => { const r = x.getBoundingClientRect(); return m.clientY < r.top + r.height / 2; }) || null;
+    if (tab.nextElementSibling !== next) tabsBox.insertBefore(tab, next);
+  };
+  const up = () => {
+    window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true);
+    tab.classList.remove('dragged');
+    if (!moved) return;
+    const still = c => { c.stopPropagation(); c.preventDefault(); };
+    window.addEventListener('click', still, true);
+    setTimeout(() => window.removeEventListener('click', still, true));
+    // The panels without a button now keep their places among the rest.
+    const next = tab.nextElementSibling, rest = panelOrder.filter(k => k !== key);
+    const before = tab.previousElementSibling;
+    rest.splice(before ? rest.indexOf(before.dataset.key) + 1 : next ? rest.indexOf(next.dataset.key) : 0, 0, key);
+    panelOrder = rest;
+    try { localStorage.setItem(ORDER_KEY, JSON.stringify(panelOrder)); } catch {}
+    renderSide(true);
+  };
+  window.addEventListener('mousemove', move, true);
+  window.addEventListener('mouseup', up, true);
+}
+
+/// The panels of the right side bar in their order: Jobs and Containers
+/// while a host of theirs or the one selected has any, or they are open.
 function sideTabs() {
   const has = (key, at) => openSide() === key || [host, ...shownIn(key)].some(h => { const w = watches.get(h), v = w && w.has; return !!(v && v[at]); });
   return [
@@ -2183,7 +2232,7 @@ function sideTabs() {
     { key: 'diff', title: t('Diff'), icon: 'gitcompare' },
     { key: 'files', title: t('Files'), icon: 'folder' },
     has('jobs', 0) ? { key: 'jobs', title: t('Jobs'), icon: 'clock' } : null,
-    has('containers', 1) ? { key: 'containers', title: t('Containers'), icon: 'box' } : null].filter(Boolean);
+    has('containers', 1) ? { key: 'containers', title: t('Containers'), icon: 'box' } : null].filter(Boolean).sort((a, b) => panelOrder.indexOf(a.key) - panelOrder.indexOf(b.key));
 }
 
 // The column folds away to its strip of tabs and the terminals take the
@@ -2191,8 +2240,9 @@ function sideTabs() {
 // open, a drag of its edge well under its minimum width, or ⌘⇧S; a
 // click on a tab, or a drag back out, brings it back. The choice is
 // kept on this machine.
-function setSideHidden(hidden, remember = true) {
+function setSideHidden(hidden, remember = true, fitted = false) {
   sideHidden = hidden;
+  if (!fitted) fitBeside('side', hidden);
   if (remember) { try { localStorage.setItem('console-side-hidden', sideHidden ? '1' : '0'); } catch {} }
   // Folded or unfolded at once, a drag of its edge under way included,
   // which holds the drawing of what is in it.
@@ -2205,6 +2255,47 @@ function toggleSide() {
   // leaves first); folding and unfolding are for the window with bars.
   if (immersive) { if (sideVisit) leaveSide(); else enterSide(); return; }
   setSideHidden(!sideHidden);
+}
+
+// MARK: the room for the side bars
+
+// A window without room for both side bars beside the terminals (half a
+// small screen) first squeezes them (app.css), then folds one away and at
+// last both, the right one first; they come back with the room. One
+// opened by hand there stays, and the other folds until it is shut. None
+// of this is kept: `cramped` says why one is folded, for want of room in
+// the window ('window') or beside the other one, by that one's name.
+const STRIP = 39, LEFT_LEAST = 180, SIDE_LEAST = 300, TERM_LEAST = 300;
+const cramped = { left: null, side: null };
+let windowWidth = innerWidth;
+const roomFor = (left, side) => STRIP + (left ? LEFT_LEAST : 0) + (side ? SIDE_LEAST : STRIP) + TERM_LEAST <= innerWidth;
+
+function foldFor(which, why) {
+  cramped[which] = why;
+  if (which === 'left') setLeftHidden(!!why, false, true); else setSideHidden(!!why, false, true);
+}
+
+/// The window has another width, or (`anew`) its bars again.
+function fitWindow(anew = false) {
+  const wider = anew || innerWidth > windowWidth, narrower = anew || innerWidth < windowWidth;
+  windowWidth = innerWidth;
+  if (quick || immersive) return;
+  if (narrower) {
+    if (!sideHidden && !roomFor(!leftHidden, true)) foldFor('side', 'window');
+    if (!leftHidden && !roomFor(true, !sideHidden)) foldFor('left', 'window');
+  }
+  if (!wider) return;
+  if (cramped.left && roomFor(true, !sideHidden)) foldFor('left', null);
+  if (cramped.side && roomFor(!leftHidden, true)) foldFor('side', null);
+}
+
+/// `which` was opened or shut by hand (or for the keyboard's visit).
+function fitBeside(which, hidden) {
+  const other = which === 'left' ? 'side' : 'left', otherHidden = other === 'left' ? leftHidden : sideHidden;
+  cramped[which] = null;
+  if (quick || immersive) return;
+  if (!hidden) { if (!otherHidden && !roomFor(true, true)) foldFor(other, which); }
+  else if (cramped[other] === which) foldFor(other, null);
 }
 
 // MARK: the keyboard in the column
@@ -2395,8 +2486,6 @@ function watchSideHold() {
 /// The panel's head: its name, what is of all its parts (how often a
 /// host is read, a reading now), and the + for another host.
 function drawSideHead(key, title) {
-  const s = currentState();
-  const more = [LOCAL, ...ownHosts(s).map(h => h.alias)].some(h => !shownIn(key).includes(h));
   const again = t('Read it again now ({key})', { key: keyName('refresh') });
   sideHead.replaceChildren(
     el('span.label', { 'data-tauri-drag-region': true }, title),
@@ -2406,7 +2495,7 @@ function drawSideHead(key, title) {
       for (const w of live()) w.start();
     } }, INTERVALS.map(n => el('option', { value: n, selected: n === interval }, t('every {n}s', { n })))),
     el('button.rowbtn', { title: again, 'aria-label': again, onclick: () => runAction('refresh') }, icon('refresh')),
-    el('button.addhost', { title: t('Add a host'), disabled: !more, onclick: e => hostMenu(e.currentTarget, key, null) }, icon('plus'), t('Host')));
+    el('button.addhost', { title: t('Add a host'), onclick: e => hostMenu(e.currentTarget, key) }, icon('plus'), t('Host')));
 }
 
 function drawSide(now = false) {
@@ -2425,7 +2514,7 @@ function drawSide(now = false) {
   tabsBox.replaceChildren(...all.map(x => {
     const open = x.key === key && !sideHidden;
     return el('button.tab', { class: open ? 'active' : '', title: x.title, 'aria-label': x.title, 'data-key': x.key,
-      onclick: () => { if (open) setSideHidden(true); else showSideTab(x.key); } }, icon(x.icon));
+      onmousedown: e => dragPanel(e, x.key), onclick: () => { if (open) setSideHidden(true); else showSideTab(x.key); } }, icon(x.icon));
   }));
   if (sideHidden) return;
   drawSideHead(key, all.find(x => x.key === key).title);
@@ -2433,6 +2522,7 @@ function drawSide(now = false) {
   // Files tree taken out of the page and put back would start at the
   // top: `mountFiles`).
   const parts = partsOf(key), several = parts.length > 1;
+  const top = sideBody.scrollTop;
   const tops = new Map([...sideBody.querySelectorAll('.partbody')].map(b => [b.dataset.host, b.scrollTop]));
   for (const f of filesPanels.values()) if (f.el.isConnected) keepPanelScroll(f);
   clear(sideBody);
@@ -2458,6 +2548,7 @@ function drawSide(now = false) {
   }
   // Where each was, once all of them have their heights.
   fitParts();
+  sideBody.scrollTop = top;
   for (const b of sideBody.querySelectorAll('.partbody:not(.fill)')) if (tops.get(b.dataset.host)) b.scrollTop = tops.get(b.dataset.host);
   for (const f of filesPanels.values()) if (f.el.isConnected) putPanelScroll(f);
   applyKbdRow();
@@ -2668,8 +2759,9 @@ let leftMouse = false;  // a button is down in it: a switch drawn anew would los
 
 const leftOn = () => !quick && !leftHidden && (!immersive || leftVisit);
 
-function setLeftHidden(hidden, remember = true) {
+function setLeftHidden(hidden, remember = true, fitted = false) {
   leftHidden = hidden;
+  if (!fitted) fitBeside('left', hidden);
   if (remember) { try { localStorage.setItem('console-left-hidden', hidden ? '1' : '0'); } catch {} }
   leftEl.classList.toggle('collapsed', hidden);
   renderLeft();
@@ -2713,7 +2805,7 @@ function leftInputs() {
 
 function drawLeft() {
   if (quick) return;
-  if (leftMouse) return;
+  if (leftMouse || naming && naming.isConnected) return;
   const inputs = leftInputs();
   if (inputs === leftDrawn) return;
   leftDrawn = inputs;
@@ -2792,11 +2884,12 @@ function leftKeys(e) {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); leftRow += e.key === 'ArrowDown' ? 1 : -1; applyLeftRow(); }
   else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); leftRow = e.key === 'Home' ? 0 : rows.length - 1; applyLeftRow(); }
   else if (e.key === 'Enter') {
-    // A host's row: ↩ is its +, a new task; ⇧↩ opens its card.
+    // A host's row: ↩ is its +, a new task; ⇧↩ opens its card. A
+    // task's: ⇧↩ edits it.
     e.preventDefault();
     const r = rows[Math.min(leftRow, rows.length - 1)];
-    const add = r.querySelector('.rowbtn.add');
-    if (add && !e.shiftKey) add.click(); else r.click();
+    const add = r.querySelector('.rowbtn.add'), edit = r.querySelector('.rowbtn.edit');
+    if (e.shiftKey ? edit : add) (e.shiftKey ? edit : add).click(); else r.click();
   }
 }
 
@@ -2821,26 +2914,6 @@ async function homeFor(h) {
   const s = await invoke('files_state', { host: h });
   const shown = Object.values(s.panes).find(p => p.source.kind === source.kind && p.source.host === source.host && p.root && p.home);
   return shown ? shown.home : invoke('files_home', { source });
-}
-
-/// The folder button of the session dialog: on this machine, its own
-/// folder dialog; on a host, a tree of its folders (the Files model's
-/// listings, started here when the Files tab has not yet), at the
-/// directory typed so far or the home. The folder picked goes into
-/// `field`.
-async function pickDirectory(anchor, field, h) {
-  if (h === LOCAL) {
-    const folder = await window.__TAURI__.dialog.open({ directory: true, title: t('Choose a folder on {host}', { host: hostName(h) }) });
-    if (folder) field.value = folder;
-    return;
-  }
-  // The host's folders, whatever its panes show now: the listings go to
-  // the host itself.
-  const source = sourceOf(h);
-  let home;
-  try { home = await homeFor(h); } catch (e) { toast(String(e), true); return; }
-  folderPicker(anchor, { where: hostName(h), root: field.value.trim() || home, home, above: true,
-    list: path => invoke('files_subdirectories', { host: h, pane: TAB, path, source }), pick: path => { field.value = path; field.focus(); } });
 }
 
 // MARK: the terminal tabs
@@ -3098,6 +3171,7 @@ window.__shellder = {
   terms,
   run: (name, command) => openTab('probe', name, command, false, { restore: false }),
   close: x => closeTab(x, true),
+  task: () => task,
 };
 // A task is what the window is used for at one time: a container of tabs
 // with a layout of its own, on one host or several, listed in the left
@@ -3271,14 +3345,121 @@ function letGo(k) {
   for (const x of tabsOf(k)) closeTab(x, true, true);
 }
 
-async function renameTask(k) {
-  const r = await dialog({ title: t('Rename'), input: true, preset: taskName(k), action: t('Rename') });
-  if (!r.ok || !tasks.includes(k)) return;
-  // One not shown yet is taken first: its machine's copy may be newer.
-  if (!k.entered) { k.entered = true; k = await claim(k) || k; }
-  const name = String(r.value || '').trim();
-  k.name = name && name !== nameOf({ tag: k.tag }, t) ? name : null;
+/// A task's directory as it was typed, on `h`: whole, '' for home. Throws
+/// what is wrong with it; a machine that is not up is not asked, and for
+/// a new task (`login`) is logged in to.
+async function dirTyped(h, text, login = false) {
+  if (!text || text === '~' || text === '~/') return '';
+  const up = login || reachable(h);
+  const home = up ? await homeFor(h) : homeOf(h);
+  if (!home && !text.startsWith('/')) throw t('Not connected');
+  const path = typedPath(text, home, home);
+  if (up) await invoke('files_subdirectories', { host: h, pane: TAB, path, source: sourceOf(h) });
+  return path === home ? '' : path;
+}
+
+const nameGiven = (name, tag) => name && name !== nameOf({ tag }, t) ? name : null;
+/// Where the composer's folders come from.
+const folders = {
+  up: h => h === LOCAL || reachable(h),
+  home: h => homeFor(h),
+  list: (h, path) => invoke('files_subdirectories', { host: h, pane: TAB, path, source: sourceOf(h) }),
+};
+
+/// The machines a task can be on, `also` among them: this one, then the
+/// ones that are up, then the rest.
+function taskHosts(...also) {
+  const s = currentState(), own = ownHosts(s).map(o => o.alias);
+  const hosts = [LOCAL, ...own.filter(h => rowUp(s, h)), ...own.filter(h => !rowUp(s, h))];
+  for (const h of also) if (h && !hosts.includes(h)) hosts.push(h);
+  return hosts.map(hostFace);
+}
+function hostFace(h) {
+  const s = currentState();
+  return { value: h, title: h === LOCAL ? t('Local') : hostName(h), colour: h === LOCAL ? null : hostColor(s && s.statuses[h], !!s && s.locked.includes(h)) };
+}
+
+/// A new task asked about: the machine that keeps it, its directory, the
+/// one of the tab with the keyboard until another is given, and its name.
+async function askTask() {
+  const at = hostForNew(), host = rootOf(at);
+  const offered = at === host ? cwdForNew() : task.machine === host ? task.dir : '';
+  const typed = offered ? shortDir(host, offered) : '~';
+  let tag = newTag(tagsOn(host));
+  const r = await composer({ title: t('New task'), action: t('Create'), focus: 'dir',
+    mark: () => taskMark(tag), reroll: () => { tag = newTag([...tagsOn(host), tag]); }, name: { value: '', hint: () => nameOf({ tag }, t) },
+    hosts: taskHosts(host), host, dir: typed, folders,
+    // The one offered is a tab's, and is there.
+    check: async v => ({ ...v, dir: v.host === host && bareDir(v.dir) === bareDir(typed) ? offered : await dirTyped(v.host, v.dir, true) }) });
+  if (!r) { focusTab(); return; }
+  shellTask(r.host, r.dir, { name: nameGiven(r.name, tag), tag: tagsOn(r.host).includes(tag) ? null : tag });
+}
+const bareDir = p => p.replace(/(.)\/+$/, '$1');
+
+/// A task's machine, directory and name changed; `is` has the last two,
+/// `h` is the machine now. Null when nothing was; `focus` is the field to
+/// begin in.
+async function askChange(h, is, focus = 'name') {
+  const said = is.dir && h ? shortDir(h, is.dir) : '~';
+  const r = await composer({ title: t('Edit task'), action: t('Save'), focus,
+    mark: () => taskMark(is.tag), name: { value: nameOf(is, t), hint: () => nameOf({ tag: is.tag }, t) },
+    hosts: h ? taskHosts(h) : null, host: h, dir: h ? said : null, folders,
+    check: async v => ({ name: nameGiven(v.name, is.tag),
+      // (The one it has may be gone, or its machine not up.)
+      ...(h ? { machine: v.host, dir: v.host === h && bareDir(v.dir) === bareDir(said) ? is.dir || '' : await dirTyped(v.host, v.dir, v.host !== h) } : {}) }) });
+  if (!r) focusTab();
+  return r;
+}
+
+async function changeTask(k, to = null, focus) {
+  const is = to || await askChange(k.machine, k, focus);
+  if (!is) return;
+  // (Its machine's copy may have come in its place meanwhile.)
+  k = tasks.includes(k) ? k : tasks.find(o => o.key === k.key);
+  if (!k || k.taken) return;
+  const { machine = k.machine, ...rest } = is, moves = machine !== k.machine;
+  if (!moves) { Object.assign(k, rest); renderTerms(); }
+  // One not shown yet is taken first, and one just shown is being taken:
+  // what its machine has may be newer, and gets the change too.
+  const taking = k.entered ? k.claiming : claim(k);
+  k.entered = true;
+  const n = taking ? await taking : k;
+  if (!n || !tasks.includes(n)) return;
+  if (moves) moveTask(n, machine, rest);
+  else if (n !== k) { Object.assign(n, rest); renderTerms(); }
+}
+
+/// A task given to another machine: written there first, under a key of
+/// its own, and only then taken off the one that had it. Its tabs stay
+/// where they run.
+async function moveTask(k, machine, is) {
+  await k.syncing;
+  const was = { machine: k.machine, key: k.key, known: k.known };
+  const { name = k.name, dir = '' } = is;
+  const body = JSON.parse(JSON.stringify({ ...taskBody(k), id: taskKey(), name: name || undefined, dir: dir || undefined }));
+  try {
+    const said = await invoke('task_write', { host: machine, by: me, new: true, task: body });
+    if (said !== 'ok') throw said;
+  } catch (e) { toast(String(e), true); return; }
+  // (Closed or ended meanwhile: it stays where it was.)
+  if (!tasks.includes(k) || k.key !== was.key) { invoke('task_end', { host: machine, id: body.id }).catch(() => {}); return; }
+  Object.assign(k, { machine, key: body.id, name, dir, known: true, sum: digest(body), due: false, missing: 0 });
+  endFile(was);
+  readTasks(machine, true);
   renderTerms();
+  saveLayout();
+}
+
+/// The directory a task's shell went to, on whichever machine, when it is
+/// not the task's: one click makes it that. (A host behind another keeps
+/// no task.)
+function wentTo(k) {
+  const x = k.focused.active;
+  const dir = !k.taken && k.machine && x && x.kind === 'shell' && !isHop(x.host) && (x.cwd || x.was);
+  if (!dir) return null;
+  const machine = x.host, at = isHome(machine, dir) ? '' : dir;
+  if (machine === k.machine && at === (k.dir || '')) return null;
+  return { title: t('Set to {dir}', { dir: whereOf({ machine, dir: at }) }), icon: 'folder', run: () => changeTask(k, { machine, dir: at }) };
 }
 
 const lastPart = p => p.split('/').filter(Boolean).pop() || '/';
@@ -3288,7 +3469,7 @@ const taskName = k => nameOf(k, t);
 /// A task's directory as its rows say it, with the machine for one that
 /// is not this one.
 const dirWords = (h, dir) => dir ? shortDir(h, dir) : '~';
-const taskWhere = k => !k.machine ? null : k.machine === LOCAL ? dirWords(LOCAL, k.dir) : `${hostName(k.machine)}:${dirWords(k.machine, k.dir)}`;
+const whereOf = k => !k.machine ? null : k.machine === LOCAL ? dirWords(LOCAL, k.dir) : `${hostName(k.machine)}:${dirWords(k.machine, k.dir)}`;
 
 /// A group, with `theme` as its terminals' background and `previews` as
 /// its previews' (null: the system's).
@@ -5052,7 +5233,7 @@ const taskItems = now => tasks.map(k => {
   const all = tabsOf(k), items = all.map(x => tabItem(x, now)), x = all[0];
   // A shell at rest in the task's directory says no more than the task.
   const only = all.length === 1 && x.kind === 'shell' && x.host === k.machine && items[0].state === 'idle' && !x.running && !items[0].message && dirWords(x.host, x.cwd || x.was || x.name) === dirWords(k.machine, k.dir);
-  return { id: k.id, name: taskName(k), where: taskWhere(k), taken: k.taken, current: k === task, only, items };
+  return { id: k.id, name: taskName(k), where: whereOf(k), taken: k.taken, current: k === task, only, items };
 });
 
 function taskTab(i) {
@@ -5068,6 +5249,54 @@ function taskTab(i) {
   return x ? dragsTab(row, x) : row;
 }
 
+/// The tag of a task of another window, whose page says only its name.
+const tagNamed = name => { for (const m of machines.values()) for (const r of m.rows) if (nameOf(r.task, t) === name) return r.task.tag; return null; };
+
+/// Where a task is. What there is no room for goes from the middle: two
+/// directories mostly differ in their last name.
+function whereText(text) {
+  const at = text.lastIndexOf('/');
+  return el('span.where', { title: text }, at > 0 ? el('span.head', text.slice(0, at)) : null, el('span.tail', at > 0 ? text.slice(at) : text));
+}
+
+/// A task's name changed where it stands, the row's name a field for the
+/// while: Return or a click elsewhere keeps what was typed, Esc what it
+/// was, and nothing typed is the name it was drawn with. The side bar is
+/// not drawn again under it (`drawLeft`).
+let naming = null;
+function renameHere(row, is, save) {
+  const name = row && row.querySelector('.name');
+  if (!name || naming) return;
+  const was = nameOf(is, t);
+  const field = naming = el('input.text.naming', { value: was, placeholder: nameOf({ tag: is.tag }, t), 'aria-label': t('Name'), spellcheck: false, autocomplete: 'off',
+    onclick: e => e.stopPropagation(), ondblclick: e => e.stopPropagation(), oncontextmenu: e => e.stopPropagation() });
+  const done = (keep, back) => {
+    if (naming !== field) return;
+    naming = null;
+    const v = field.value.trim();
+    if (keep && v !== was) save(nameGiven(v, is.tag));
+    leftDrawn = null;
+    drawLeft();
+    if (back) { if (leftKbd) leftBody.focus({ preventScroll: true }); else focusTab(); }
+  };
+  field.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') { e.preventDefault(); done(true, true); } else if (e.key === 'Escape') { e.preventDefault(); done(false, true); }
+  });
+  // (Not when the whole window loses the keyboard: it comes back to it.)
+  field.addEventListener('blur', () => { if (document.hasFocus()) done(true, false); });
+  row.classList.add('renaming');
+  // (A row that can be dragged has no text to select.)
+  row.draggable = false;
+  name.replaceWith(field);
+  field.focus();
+  field.select();
+}
+/// A row's button under the pointer: the machine, the directory and the
+/// name in one dialog.
+const editButton = run => el('button.rowbtn.over.edit', { title: t('Edit…'), 'aria-label': t('Edit…'), onclick: e => { e.stopPropagation(); run(); } }, icon('pencil'));
+
 /// The Tasks panel, the left side bar's first: the window's tasks, the
 /// newest first, each its name, its directory and its tabs with what they
 /// are doing; the tasks of the other windows; the ones this machine keeps
@@ -5080,18 +5309,22 @@ function tasksPanel() {
     const real = tasks.find(o => o.id === k.id);
     const only = k.only ? k.items[0] : null;
     const waits = k.items.some(i => i.state === 'waiting');
+    const rename = row => renameHere(row, real, name => changeTask(real, { name }));
     const menuOf = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
-      { title: t('Rename…'), icon: 'pencil', run: () => renameTask(real) },
+      k.taken ? null : { title: t('Edit…'), icon: 'pencil', run: () => changeTask(real) },
+      wentTo(real),
       { sep: true },
       { title: t('Close'), icon: 'close', run: () => closeTask(real) },
       { title: t('End'), icon: 'trash', run: () => endTask(real) }]); };
     const card = el('div.ktask', { class: (k.current ? 'current' : '') + (k.taken ? ' taken' : ''), dataset: { task: String(k.id) },
       ondragover: e => { if (!dragged) return; e.preventDefault(); markTask(card); }, ondragleave: () => card.classList.remove('droptarget'),
       ondrop: e => { if (!dragged) return; e.preventDefault(); const x = takeDragged(); if (x) dropOnTask(x, card, e.target); } },
-      el('div.krow', { title: k.name, onclick: () => { leaveLeft(false); goTask(real); if (real.taken) takeBack(real); }, oncontextmenu: menuOf },
-        only ? icon(only.state === 'idle' ? only.icon : ACTIVITY_ICON[only.state]) : null,
-        el('span.name', k.name), waits ? el('span.dot') : null, k.taken ? el('span.where', t('Open elsewhere')) : k.where ? el('span.where', k.where) : null,
-        el('button.rowbtn.shut', { title: t('Close'), 'aria-label': t('Close'), onclick: e => { e.stopPropagation(); closeTask(real); } }, icon('close'))),
+      el('div.krow', { title: k.name, onclick: e => { if (e.detail > 1) return; leaveLeft(false); goTask(real); if (real.taken) takeBack(real); }, oncontextmenu: menuOf,
+        ondblclick: e => { if (k.taken || e.target.closest('button')) return; if (e.target.closest('.where')) changeTask(real, null, 'dir'); else rename(e.currentTarget); } },
+        taskMark(real.tag),
+        el('div.ktext', el('span.name', k.name), k.taken ? el('span.where', t('Open elsewhere')) : k.where ? whereText(k.where) : null),
+        waits ? el('span.dot') : null, k.taken ? null : editButton(() => changeTask(real)),
+        el('button.rowbtn.over', { title: t('Close'), 'aria-label': t('Close'), onclick: e => { e.stopPropagation(); closeTask(real); } }, icon('close'))),
       only ? null : k.items.map(taskTab));
     // A task of one line is its tab's row too.
     const one = only && terms.find(y => y.uid === only.tab);
@@ -5110,7 +5343,8 @@ function tasksPanel() {
   if (others.size) box.append(el('div.asect', t('Other windows')));
   for (const o of others.values()) {
     const where = [...o.hosts].map(hostName).join(', ');
-    box.append(el('div.ktask', el('div.krow', { title: o.name, onclick: () => activityGo(o.items[0]) }, el('span.name', o.name), o.items.some(i => i.state === 'waiting') ? el('span.dot') : null, where !== o.name ? el('span.where', where) : null), o.items.map(taskTab)));
+    box.append(el('div.ktask', el('div.krow', { title: o.name, onclick: () => activityGo(o.items[0]) }, taskMark(tagNamed(o.name)),
+      el('div.ktext', el('span.name', o.name), where !== o.name ? el('span.where', where) : null), o.items.some(i => i.state === 'waiting') ? el('span.dot') : null), o.items.map(taskTab)));
   }
   const open = new Set([...others.values()].map(o => o.name));
   const kept = keptRows(LOCAL).filter(r => !tasks.some(k => k.key === r.id) && !open.has(nameOf(r.task, t)));
@@ -5696,7 +5930,7 @@ async function connect(x) {
     takeHeldBack(x);
     if (x.keep) setTimeout(() => readKept(x.host, true), 3000);
     if (x.term.cols !== sent.cols || x.term.rows !== sent.rows) invoke('term_resize', { id, cols: x.term.cols, rows: x.term.rows }).catch(() => {});
-    if (x === activeTab()) x.term.focus();
+    if (x === activeTab() && !paletteOpen && !naming) x.term.focus();
   } catch (e) {
     if (x.gen !== gen) return;
     x.ended = true;
@@ -5797,8 +6031,9 @@ function select(x, focus = true) {
   note();
   renderTerms();
   // The keyboard a frame later, unless the command palette has opened
-  // meanwhile: its field keeps it, and gives it back when it closes.
-  if (focus) requestAnimationFrame(() => { if (x.term) { x.fit.fit(); if (!paletteOpen) x.term.focus(); } else if (!paletteOpen) x.preview.focus(); });
+  // meanwhile, or a task is being renamed: the field keeps it, and gives
+  // it back when it closes.
+  if (focus) requestAnimationFrame(() => { const free = !paletteOpen && !naming; if (x.term) { x.fit.fit(); if (free) x.term.focus(); } else if (free) x.preview.focus(); });
   else if (x.fit) requestAnimationFrame(() => x.fit.fit());
   renderSide();
   // The process tree follows the active tab.
@@ -6058,6 +6293,7 @@ function renderTerms(save = true) {
   const was = followedTab;
   if (cur) { followedTab = `${cur.uid}\n${cur.host}`; lastOn.set(cur.host, cur); }
   if (cur && followedTab !== was) follow(cur.host);
+  settle();
   for (const g of groups()) {
     clear(g.tabsEl);
     clear(g.ends);
@@ -6288,15 +6524,20 @@ function machineOf(h) {
 
 /// What a machine keeps, for its card: without the ones ended here that
 /// it has not heard of yet, and with the ones put away here before it
-/// ever had them.
+/// ever had them; one open here is called what it is here.
 function keptRows(h) {
   const ended = new Set(storedList(ENDED).filter(o => o.host === h).map(o => o.id));
   const unsent = storedList(UNSENT).filter(o => o.host === h).map(o => ({ id: o.id, by: me, task: o.task }));
-  const rows = machineOf(h).rows.filter(r => !ended.has(r.id) && !unsent.some(o => o.id === r.id));
+  const rows = machineOf(h).rows.filter(r => !ended.has(r.id) && !unsent.some(o => o.id === r.id)).map(r => {
+    const k = tasks.find(k => k.key === r.id && k.entered && !k.taken);
+    return k ? { ...r, task: { ...r.task, name: k.name || undefined, tag: k.tag, dir: k.dir || undefined } } : r;
+  });
   return [...rows, ...unsent].sort((a, b) => nameOf(a.task, t).localeCompare(nameOf(b.task, t)));
 }
-const rowsDrawn = h => keptRows(h).map(r => [r.id, nameOf(r.task, t), r.task.dir, tasks.some(k => k.key === r.id)]);
-const tagsOn = h => [...tasks.filter(k => k.machine === h).map(k => k.tag), ...machineOf(h).rows.map(r => r.task.tag)];
+const rowsDrawn = h => keptRows(h).map(r => [r.id, r.task.tag, nameOf(r.task, t), r.task.dir, tasks.some(k => k.key === r.id)]);
+/// The names a new task on `h` does not get: the machine's, and this
+/// window's, which it is shown among.
+const tagsOn = h => [...tasks.map(k => k.tag), ...machineOf(h).rows.map(r => r.task.tag)];
 
 /// A machine's tasks read, ten seconds apart unless something has just
 /// changed (`now`): for its card, and for the ones of them open here.
@@ -6406,15 +6647,20 @@ function openKept(h, r) {
   saveLayout();
 }
 
-async function renameKept(h, r) {
-  const d = await dialog({ title: t('Rename'), input: true, preset: nameOf(r.task, t), action: t('Rename') });
-  if (!d.ok) return;
-  const name = String(d.value || '').trim();
+async function changeKept(h, r) {
+  const is = await askChange(h, r.task);
+  if (!is) return;
+  const moves = is.machine !== h;
   try {
     const got = await invoke('task_take', { host: h, by: me, id: r.id });
-    if (got) await invoke('task_write', { host: h, by: me, new: false, task: { ...got.task, name: name && name !== nameOf({ tag: got.task.tag }, t) ? name : null } });
+    if (got) {
+      const said = await invoke('task_write', { host: is.machine, by: me, new: moves, task: { ...got.task, id: moves ? taskKey() : r.id, name: is.name || undefined, dir: is.dir || undefined } });
+      if (said !== 'ok') throw said;
+      if (moves) await invoke('task_end', { host: h, id: r.id });
+    }
   } catch (e) { toast(String(e), true); }
   readTasks(h, true);
+  if (moves) readTasks(is.machine, true);
 }
 
 /// *End* for a task that is not open here: its shells, then its file.
@@ -6433,14 +6679,16 @@ async function endKept(h, r) {
 function taskRow(h, r) {
   const k = tasks.find(o => o.key === r.id), name = nameOf(r.task, t), up = reachable(h);
   const open = () => openKept(h, r);
+  const edit = () => k ? changeTask(k) : changeKept(h, r);
   const menuOf = e => { e.preventDefault(); menuAt(e.clientX, e.clientY, [
     { title: t('Open'), icon: 'layers', run: open },
-    { title: t('Rename…'), icon: 'pencil', disabled: !up && !k, run: () => k ? renameTask(k) : renameKept(h, r) },
+    k && k.taken ? null : { title: t('Edit…'), icon: 'pencil', disabled: !up && !k, run: edit },
+    k ? wentTo(k) : null,
     { sep: true },
     k ? { title: t('Close'), icon: 'close', run: () => closeTask(k) } : null,
     { title: t('End'), icon: 'trash', run: () => k ? endTask(k) : endKept(h, r) }]); };
   return el('div.krow.kept', { class: (k ? 'here' : '') + (up ? '' : ' off'), title: `${name}\n${dirWords(h, r.task.dir)}`, onclick: e => { if (e.detail < 2) open(); }, oncontextmenu: menuOf },
-    icon('layers'), el('span.name', name), el('span.where', dirWords(h, r.task.dir)));
+    taskMark(r.task.tag), el('span.name', name), whereText(dirWords(h, r.task.dir)), (k ? !k.taken : up) ? editButton(edit) : null);
 }
 
 /// A group's saved tabs with its plain shells (a shell tab running no
@@ -6565,7 +6813,7 @@ async function plusMenu(e, g) {
   if (!quick && m !== LOCAL && reachable(m)) names = await Promise.race([invoke('hop_names', { via: m }).catch(() => []), new Promise(r => setTimeout(r, 2000, []))]) || [];
   const own = ownHosts(currentState()).map(h => h.alias);
   menuAt(x, y, [
-    { title: taskWhere(k) || '~', icon: 'folder', run: on(m, k.dir) },
+    { title: whereOf(k) || '~', icon: 'folder', run: on(m, k.dir) },
     { sep: true },
     ...names.map(n => ({ title: `${hostName(m)} › ${n}`, icon: 'server', run: on(`${m}~${n}`) })),
     { sep: true },
@@ -6580,7 +6828,7 @@ function runAction(a, e) {
   const tab = n => task.focused.tabs[n];
   switch (a) {
     case 'new-tab': newShell(); break;
-    case 'new-task': if (!quick) { const h = hostForNew(), dir = cwdForNew(); openTask(); openTab('shell', dir, null, false, { host: h }); } break;
+    case 'new-task': if (!quick) askTask(); break;
     case 'search': { const x = activeTab(); if (x && x.term) openSearch(x); else if (x && x.preview) x.preview.find(); break; }
     case 'close-tab': closeFocusedTab(); break;
     case 'close-group': closeFocusedGroup(); break;
@@ -6675,7 +6923,7 @@ async function init() {
     if (x) termData(x, data); else heldBack(id).data.push(data);
   });
   // A shell detached or come back to in another window.
-  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); });
+  window.addEventListener('storage', e => { if (e.key === DETACHED_KEY) drawActivity(); if (e.key === ORDER_KEY) { readOrder(); renderSide(); } });
   await listen('term-exit', ({ id, code }) => {
     const x = terms.find(y => y.id === id);
     if (x) termExit(x, code); else heldBack(id).exit = code;
@@ -6683,8 +6931,9 @@ async function init() {
   // No narrower than a panel's head (the interval and the buttons) on
   // one line, the Files panel's buttons, and the processes' columns with
   // their last one's head, beside the strip.
-  resizableWidth(sideEl, 'console-side-width', 300, 640, { collapse: setSideHidden, collapsed: () => sideHidden, edge: 'left' });
-  resizableWidth(leftCol, 'console-left-width', 180, 420, { collapse: setLeftHidden, collapsed: () => leftHidden });
+  resizableWidth(sideEl, 'console-side-width', SIDE_LEAST, 640, { collapse: setSideHidden, collapsed: () => sideHidden, edge: 'left' });
+  resizableWidth(leftCol, 'console-left-width', LEFT_LEAST, 420, { collapse: setLeftHidden, collapsed: () => leftHidden });
+  window.addEventListener('resize', () => fitWindow());
   leftBody.tabIndex = -1;
   leftEl.classList.toggle('collapsed', leftHidden);
   watchLeft();
@@ -6748,7 +6997,7 @@ async function init() {
     window.addEventListener('storage', e => { if (e.key === LAST_THEME) followLastTheme(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) followLastTheme(); });
   }
-  settle();
+  fitWindow(true);
   renderLayout();
   renderSide();
   renderLeft();
@@ -6763,6 +7012,7 @@ async function init() {
   restoring = false;
   await listen('open-dir', openDirs);
   if (!await openDirs() && !restored) openTab('shell', '', null);
+  settle();
 }
 
 init();

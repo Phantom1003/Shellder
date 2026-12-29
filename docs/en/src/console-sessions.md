@@ -39,12 +39,14 @@ Closing a session tab only detaches the client. More about tabs is in [Tasks, ta
 
 ### A new session
 
-The + on the tmux or screen section title opens the new-session dialog. It asks for three things, all optional:
+The + on the tmux or screen section title asks for three things, all optional:
+
+{{#include figures/console-new-session.html}}
 
 | Field | What it is |
 |---|---|
 | *Name* | The session's name. With none, the tool numbers the session. |
-| *Directory* | The directory the session starts in; the home directory when empty. The folder button picks one from the folder picker, a tree of the host's folders (for *Local*, this machine's own folder dialog). |
+| *Directory* | The directory the session starts in, the home directory at first. It is chosen as [a task's](console-tabs.md#its-name-and-its-directory) is, by clicking through the folders or typing. |
 | *Command* | A command to run in the session instead of the shell. The session ends when the command does; `cmd; exec $SHELL` keeps a shell after it. |
 
 *Open* makes the session and attaches it in a new tab.

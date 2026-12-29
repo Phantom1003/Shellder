@@ -72,7 +72,10 @@
     files_state: () => files,
     files_home: () => '/home/alice',
     files_exists: () => true,
-    files_subdirectories: () => [],
+    files_subdirectories: ({ path }) => ({
+      '/home/alice': ['datasets', 'notes', 'papers', 'project', 'scratch', 'tools'],
+      '/home/alice/project': ['checkpoints', 'data', 'docs', 'src'],
+    }[path] || []).map(title => ({ title, path: `${path}/${title}` })),
     files_entries: () => [],
     files_stamp: () => ({ inode: 1, size: D.preview.length, modified: 1 }),
     files_read: () => Array.from(new TextEncoder().encode(D.preview)),

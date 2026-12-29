@@ -85,7 +85,7 @@
 | **展开箭头** | disclosure arrow | 文件夹左边的箭头，在树里展开或收起它。 | the chevron |
 | **路径栏** | path bar | 文件工具栏下方的当前路径，每一段都是按钮；点击旁边的空白处就变成输入框，可以输入路径。 | the address bar, breadcrumbs |
 | **收藏夹** | favourites | 文件工具栏的星形按钮下保存的文件夹，每台主机一份，本机一份，各自可以另起名字；它的面板里还有“最近访问”（最近显示过的文件夹）和“常用位置”：终端所在目录、主目录和几个固定的文件夹。 | bookmarks, pinned folders, a folder menu |
-| **文件夹选择器** | folder picker | 新建会话的文件夹按钮和文件面板里的文件夹名称打开的小型文件夹树，上方可以输入路径。 | a tree of the host's folders |
+| **文件夹选择器** | folder picker | 目标面板里主机行的 + 和文件面板里的文件夹名称打开的小型文件夹树，上方可以输入路径。 | a tree of the host's folders |
 | **复制状态条** | copies strip | 文件窗口两个窗格下方的一行，有复制时也出现在文件面板底部：正在进行的复制及其进度、等待的个数、“清空”。 | Transfers; the strip (in the code) |
 | **复制列表** | copies list | 这台主机的所有复制，从复制状态条展开。 | the list underneath, history |
 | **重名提问** | name question | 复制落到已有同名项时问的对话框：“替换”“跳过”“应用于全部”。 | their questions |
@@ -112,10 +112,9 @@
 | **机器后面的主机** | host behind a machine | 只在另一台机器的 ssh 配置里有的主机，经由那台机器连接，用的是留在那里的密钥；写作 `gpu-box › node-3`。 | hop; `VIA~NAME` in the code |
 | **设置按钮** | settings button | 左侧栏面板切换条底部的齿轮，打开设置窗口。 | the gear in the top bar; `keysbtn` |
 | **右侧栏** | right side bar | 窗口右侧的区域，与左侧栏对称：窗口边缘的面板切换条和一个面板：状态、会话、端口、差异、文件，主机有的话还有作业和容器。面板就是一列主机，每台主机一个分栏；可以折叠（⌘⇧S），切换条留着。 | the column, the side bar |
-| **分栏** | part | 右侧栏面板里属于一台主机的那一块，在每个面板里都一样：一行标题写着主机，下面是面板对这台主机显示的内容。它要么跟随有键盘焦点的标签页，要么固定在一台主机上。 | section, sub-tab, sub-column |
-| **分栏标题** | part head | 分栏最上面的一行：主机名，点击可以换；图钉；面板里有多个分栏时，还有收起分栏的箭头和移除它的叉。 | `parthead` in the code |
-| **图钉** | pin | 分栏标题上的按钮，表示这个分栏固定在它的主机上（实心），还是跟随有键盘焦点的标签页。 |  |
-| **添加主机** | add host | 面板顶部的“+ 主机”：为另一台主机加一个分栏，固定在那台主机上。 |  |
+| **分栏** | part | 右侧栏面板里属于一台主机的那一块，在每个面板里都一样：一行标题写着主机，下面是面板对这台主机显示的内容。保存当前任务的主机总有一个。 | section, sub-tab, sub-column |
+| **分栏标题** | part head | 分栏最上面的一行：主机名，点击打开主机列表；面板里有多个分栏时，还有收起分栏的箭头和移除它的叉。 | `parthead` in the code |
+| **添加主机** | add host | 面板顶部的“+ 主机”：为另一台主机加一个分栏，放在最上面。 |  |
 | **面板切换条** | panel switcher | 侧栏贴着窗口边缘的一竖条图标。 | a strip of icons, the column's tabs; `tabstrip`, `sidetabs` |
 | **面板按钮** | panel button | 面板切换条上的一个图标：显示对应的面板；再点当前面板的按钮则折叠所在的侧栏。 | tab; `.tabstrip .tab` |
 | **状态面板** | Status panel | 主机的各项读数，分成卡片。 | the Status tab; 状态页, “状态”标签页 |

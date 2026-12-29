@@ -8,7 +8,7 @@ The tables below are the defaults on macOS. On Linux the defaults are the Ctrl+S
 
 | Key | Does |
 | --- | --- |
-| ⌘⇧N | a new [task](console-tabs.md#tasks), with a shell on the host and in the directory of the tab with the keyboard focus (Ctrl+Alt+Shift+N on Linux) |
+| ⌘⇧N | a new [task](console-tabs.md#tasks): its host, directory and name are asked for (Ctrl+Alt+Shift+N on Linux) |
 | ⌘T | a new shell in the task shown, in the group with the keyboard focus: on the host and in the directory of the tab that has it |
 | ⌘W | closes the tab with the keyboard focus; with no tab open, the window |
 | ⌘⇧T, ⌘Z | the terminal tab closed last comes back, its command run again |
@@ -46,7 +46,7 @@ Tabs, groups and splits are described in [Tasks, tabs and groups](console-tabs.m
 | ⌘R | the Status panel read again now |
 | ⌘B | the left side bar folded away, and back |
 | ⌘⇧S | the right side bar folded away, and back |
-| ⌘⇧L, ⌘⌥→ from the rightmost group | a side bar visit: the keyboard focus to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc); ⌘⌥← from the leftmost group goes to the left side bar. A side bar folded away is unfolded for the visit and folds again when the keyboard focus leaves, which it does by itself once a row opened a tab. Inside, Tab and ⇧Tab go from panel to panel, the file tree has its arrows and ↩, the lists of tasks, hosts, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does; on a host's row, ↩ is its + (a new task) and ⇧↩ opens its card |
+| ⌘⇧L, ⌘⌥→ from the rightmost group | a side bar visit: the keyboard focus to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc); ⌘⌥← from the leftmost group goes to the left side bar. A side bar folded away is unfolded for the visit and folds again when the keyboard focus leaves, which it does by itself once a row opened a tab. Inside, Tab and ⇧Tab go from panel to panel, the file tree has its arrows and ↩, the lists of tasks, hosts, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does; on a host's row, ↩ is its + (a new task) and ⇧↩ opens its card; on a task's row, ⇧↩ edits it |
 | ⌘. | the Tasks panel with the keyboard focus in it: this window's tasks and tabs, then the other windows'; ↑ ↓ choose a row, ↩ goes to it, ⌘. again or Esc goes back. In the quick terminal, the Activity list instead |
 | ⌘⇧. | to the next tab that waits for you, in any window, the one that has waited longest first |
 | ⌘⇧P | the [command palette](console.md#the-command-palette): the window's tabs and tasks, the panels, the hosts and every action, found by typing |

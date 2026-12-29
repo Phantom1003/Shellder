@@ -646,7 +646,7 @@
       const shell = (name, h = host) => ({ tabs: [{ host: h, kind: 'shell', name }], active: 0 });
       const one = (id, tag, dir, layout) => [id, { id, by: 'elsewhere', task: { id, tag, dir, layout, focused: 0 } }];
       kept.set(host, new Map(host === 'this machine' ? [] : [
-        one('tdemo1', 'Teal Otter', `/home/${USER}/project`, shell(`/home/${USER}/project`)),
+        one('tdemo1', 'Teal Squirrel', `/home/${USER}/project`, shell(`/home/${USER}/project`)),
         one('tdemo2', 'Golden Pear', '/var/log', { dir: 'row', sizes: [1, 1], children: [shell('/var/log'), shell('', host === 'gpu-box' ? 'web-1' : 'gpu-box')] }),
       ]));
     }

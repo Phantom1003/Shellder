@@ -648,9 +648,11 @@ export function hostColor(status, locked) {
 /// `secret` masks what is typed, with an eye button that shows it.
 /// `fields` asks for several lines at once, each with its label, in place
 /// of `input`: `{name, label, value, placeholder, type}` ('text',
-/// 'number' or 'password'), and `button` ({icon, title, run(anchor,
-/// input)}) for one beside its input; the answer has them as `values`,
-/// by name, trimmed. `select` is the part of `preset` that starts out
+/// 'number' or 'password'), or `options` ([{value, title}]) for a choice,
+/// `changed(value, inputs)` told of another one, and `button` ({icon,
+/// title, run(anchor, input, inputs)}) for one beside its input; the
+/// keyboard starts in the first, or in the one with `focus`; the answer
+/// has them as `values`, by name, trimmed. `select` is the part of `preset` that starts out
 /// selected, `[from, to]`, all of it without (a file's name up to its
 /// extension). `validate(values)` is asked on OK and Return (with
 /// `input`, `values` is `{value}`): a sentence it gives is shown in the
@@ -672,11 +674,11 @@ export function dialog({ title, message, preset, select, placeholder, action, de
     const n = ++dialogs;
     const inputs = {};
     const problem = el('p.red', { hidden: true });
-    const grid = fields ? el('div', { style: 'display: grid; grid-template-columns: max-content 1fr; gap: 8px 10px; align-items: center' }, fields.map(f => {
+    const grid = fields ? el('div.fields', fields.map(f => {
       const id = `dialog-${n}-${f.name}`;
-      const i = inputs[f.name] = el('input.text', { id, type: f.type || 'text', value: f.value ?? '', placeholder: f.placeholder || '', spellcheck: false, autocomplete: 'off', autocapitalize: 'off', oninput: () => { problem.hidden = true; } });
-      const b = f.button ? el('button', { title: f.button.title, onclick: e => f.button.run(e.currentTarget, i) }, icon(f.button.icon)) : null;
-      return [el('label', { htmlFor: id }, f.label), b ? el('div.row', i, b) : i];
+      const i = inputs[f.name] = f.options ? el('select', { id, onchange: e => { problem.hidden = true; if (f.changed) f.changed(e.target.value, inputs); } }, f.options.map(o => el('option', { value: o.value, selected: o.value === f.value }, o.title))) : el('input.text', { id, type: f.type || 'text', value: f.value ?? '', placeholder: f.placeholder || '', spellcheck: false, autocomplete: 'off', autocapitalize: 'off', oninput: () => { problem.hidden = true; } });
+      const b = f.button ? el('button', { title: f.button.title, onclick: e => f.button.run(e.currentTarget, i, inputs) }, icon(f.button.icon)) : null;
+      return el('div.field', el('label', { htmlFor: id }, f.label), i, b);
     })) : null;
     const extraBox = extra ? el('label.row', el('input', { type: 'checkbox' }), ' ', extra) : null;
     const checked = () => extraBox ? extraBox.firstChild.checked : false;
@@ -714,10 +716,10 @@ export function dialog({ title, message, preset, select, placeholder, action, de
       signal.addEventListener('abort', () => done({ ok: false, gone: true }), { once: true });
     }
     document.body.append(back);
-    const first = fields && fields.length ? inputs[fields[0].name] : field;
+    const first = fields && fields.length ? inputs[(fields.find(f => f.focus) || fields[0]).name] : field;
     (first || ok).focus();
     if (first && first === field && select) first.setSelectionRange(select[0], select[1]);
-    else if (first) first.select();
+    else if (first && first.select) first.select();
   });
 }
 
@@ -851,6 +853,7 @@ export function popup(anchor, m) {
   const close = () => { m.remove(); document.removeEventListener('mousedown', outside); if (openMenu && openMenu.anchor === anchor) openMenu = null; };
   const outside = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
   openMenu = { anchor, close };
+  if (anchor instanceof Element && anchor.closest('.backdrop')) m.classList.add('above');
   // Measured at the window's left edge first: a fixed box placed at the
   // button is no wider than the room right of it, so near the right edge
   // its lines would wrap and it would measure as fitting. Then put under

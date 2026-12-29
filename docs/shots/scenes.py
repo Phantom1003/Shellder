@@ -160,7 +160,7 @@ def task(id, machine, dir, layout, tag=None, name=None):
 # What a Console finds in its storage as it starts: the window's tasks as
 # it was closed with them, the first one shown.
 TASKS = [
-    task("t1", "gpu-box", "/home/alice/project", group(shell("gpu-box", "/home/alice/project")), tag="Teal Otter"),
+    task("t1", "gpu-box", "/home/alice/project", group(shell("gpu-box", "/home/alice/project")), tag="Teal Squirrel"),
     task("t2", "web-1", "/home/alice/api", group(shell("web-1", "/home/alice/api"), shell("bastion", "/home/alice")), tag="Red Fox", name="Release 2.4"),
     task("t3", "web-1", "/etc/nginx", group(shell("web-1", "/etc/nginx")), tag="Golden Pear"),
 ]
@@ -171,7 +171,7 @@ KEPT = {
         for t in [
             TASKS[0],
             task("t4", "gpu-box", "/srv/datasets", group(shell("gpu-box", "/srv/datasets")), tag="Purple Whale"),
-            task("t5", "gpu-box", "/var/log/slurm", group(shell("gpu-box", "/var/log/slurm")), tag="Green Papaya"),
+            task("t5", "gpu-box", "/var/log/slurm", group(shell("gpu-box", "/var/log/slurm")), tag="Green Pear"),
         ]
     ],
     "this machine": [
@@ -331,8 +331,8 @@ STATUS = {
     ],
 }
 
-# A panel of three hosts: the one that follows the tab, one pinned under
-# it and one folded to its line.
+# A panel of three hosts: the task's, one under it and one folded to its
+# line.
 HOSTS = {
     "name": "console-hosts",
     **CONSOLE_PAGE,
@@ -340,9 +340,9 @@ HOSTS = {
     "crop": SIDE,
     "alt": ("The Status panel with three hosts", "显示三台主机的状态面板"),
     "before": stored(**{"console-side-hosts": {"status": [
-        {"host": None, "pin": False, "shut": False, "size": 1},
-        {"host": "web-1", "pin": True, "shut": False, "size": 1},
-        {"host": "bastion", "pin": True, "shut": True, "size": 1},
+        {"host": "gpu-box", "shut": False, "size": 1},
+        {"host": "web-1", "shut": False, "size": 1},
+        {"host": "bastion", "shut": True, "size": 1},
     ]}}),
     "setup": "await sleep(1500);",
     "parts": [
@@ -352,7 +352,6 @@ HOSTS = {
         ("add host", "$('#side-head .addhost')", "bc"),
         ("part", "$$('#side-body .part')[0]", "ml"),
         ("part head", "$$('#side-body .parthead')[1]", "tl"),
-        ("pin", "$$('#side-body .parthead .pin')[1]", "bc"),
         ("folded", "$$('#side-body .parthead')[2]", "tc", own("folded part", "Folded to its head, which in the Status panel goes on saying the CPU and the memory.", "收起的分栏", "只留标题；在状态面板里，标题继续显示 CPU 和内存。")),
     ],
 }
@@ -376,7 +375,7 @@ ACTIVITY = {
         [task("t1", "gpu-box", "/home/alice/project", {"dir": "row", "sizes": [1, 1], "children": [
             group(shell("gpu-box", "/home/alice/project"), file("/home/alice/project/README.md")),
             group(shell("web-1", "/home/alice", bell=True)),
-        ]}, tag="Teal Otter")] + TASKS[1:],
+        ]}, tag="Teal Squirrel")] + TASKS[1:],
         left="activity",
         **{"kept-detached": [{"host": "bastion", "name": "k-1a2b3c4d", "title": "rsync -a /srv/backup", "at": int((NOW - 5400) * 1000)}]},
     ),
@@ -417,6 +416,37 @@ SESSIONS = {
         ("session row", "$('#side-body .session')", "tl"),
         ("window chip", "$('#side-body .windows .win')", "bl"),
         ("row buttons", "$$('#side-body .session')[0].querySelectorAll('button.act')", "bl", own("row buttons", "Show the session's directory in the Files panel, open a shell there, rename the session, end it.", "行按钮", "在文件面板里显示会话的目录、在那里开一个 shell、重命名会话、结束会话。")),
+    ],
+}
+
+# The sheet a task is made with, and a session's.
+NEW_TASK = {
+    "name": "console-new-task",
+    **CONSOLE_PAGE,
+    "size": (900, 560),
+    "crop": "$('.dialog.composer')",
+    "alt": ("The New task sheet", "新建任务的窗口"),
+    "setup": "await sleep(700); $$('#ltabs .tab')[0].click(); await sleep(300); $('#left-body .lhead .rowbtn').click(); await sleep(700);",
+    "parts": [
+        ("mark", "$('.composer .tile')", "tl", own("Mark", "The picture and the name the task gets. A click draws another.", "剪影", "任务的图案和默认名称，点一下换一个。")),
+        ("name", "$('.composer .naming')", "mr", own("Name", "A name of your own; empty, the one shown.", "名称", "自己起的名称；不填就用显示的这个。")),
+        ("host", "$('.composer .host')", "ml", own("Host", "The host that keeps the task; a click lists the others.", "主机", "保存这个任务的主机，点一下换一台。")),
+        ("directory", "$('.composer .path')", "mr", own("Directory", "The task's directory. Typing filters the folders under it.", "目录", "任务的目录。输入时，下面的文件夹随之筛选。")),
+        ("folders", "$$('.composer .folder')[2]", "ml", own("Folders", "The folders of that directory; a click goes into one.", "文件夹", "这个目录里的文件夹，点一下就进入。")),
+    ],
+}
+
+NEW_SESSION = {
+    "name": "console-new-session",
+    **CONSOLE_PAGE,
+    "size": (900, 560),
+    "crop": "$('.dialog.composer')",
+    "alt": ("The new session sheet", "新建会话的窗口"),
+    "setup": "await sleep(500); press(" + PANEL.format("sessions") + "); await sleep(700); $('#side-body .sect button').click(); await sleep(700);",
+    "parts": [
+        ("name", "$('.composer .naming')", "mr", own("Name", "The session's name; empty, the tool numbers it.", "名称", "会话的名称；不填就由工具编号。")),
+        ("directory", "$('.composer .path')", "mr", own("Directory", "Where the session starts.", "目录", "会话在哪个目录里开始。")),
+        ("command", "$('.composer .cmdrow')", "mr", own("Command", "Run instead of the shell; the session ends with it.", "命令", "代替 shell 运行的命令，命令结束会话就结束。")),
     ],
 }
 
@@ -624,4 +654,4 @@ FRONT_CONSOLE = {
     "parts": [],
 }
 
-SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, TARGETS, STATUS, HOSTS, ACTIVITY, SESSIONS, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]
+SCENES = [FRONT_MAIN, FRONT_CONSOLE, MAIN, SETTINGS, PROMPT_WINDOW, FILES_WINDOW, CONSOLE, TARGETS, STATUS, HOSTS, ACTIVITY, NEW_TASK, SESSIONS, NEW_SESSION, PORTS, FILES_PANEL, PREVIEW, TABS, TERMINALS, WHEEL, CONSOLE_SETTINGS]

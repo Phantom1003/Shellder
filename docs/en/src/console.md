@@ -69,12 +69,12 @@ It is read every ten seconds while the panel is on screen, through the host's ma
 
 #### The host's tasks
 
-Under *Tasks* the card lists the [tasks the host keeps](console-tabs.md#where-a-task-is-kept), whichever Shellder began them, each with its name and its directory. The ones this window has open are brighter. A click opens a task as it was left, or shows it when it is open here already. While the host keeps none the card says *None*; while the host is not up its tasks are dimmed, and are the ones read last. The row's context menu:
+Under *Tasks* the card lists the [tasks the host keeps](console-tabs.md#where-a-task-is-kept), whichever Shellder began them, each with its silhouette, its name and its directory. The ones this window has open are brighter. A click opens a task as it was left, or shows it when it is open here already. While the host keeps none the card says *None*; while the host is not up its tasks are dimmed, and are the ones read last. The row's context menu:
 
 | Item | What it does |
 |---|---|
 | *Open* | Opens the task, as a click does. |
-| *Rename…* | Gives it another name. |
+| *Edit…* | Changes its [host, its directory and its name](console-tabs.md#its-name-and-its-directory). |
 | *Close* | For a task open here: takes it out of this window. It stays on the host. |
 | *End* | Deletes the task from the host and ends its shells. |
 
@@ -114,20 +114,19 @@ Each part has a **part head**, the same on all of them:
 
 | Part head | What it does |
 |---|---|
-| The host's name | Chooses another host for this part, or *Active tab*. |
-| The pin | Filled, the part stays on its host. Empty, it follows the tab with the keyboard focus from host to host. A click changes it. |
+| The host's name | Opens the list of hosts, as *+ Host* does: a click adds one to the panel, the ones in it are ticked. |
 | The chevron at the left | Folds the part to its head, and back; so does a double click on the head. A folded part of the Status panel goes on saying the CPU and the memory. |
 | The cross | Takes the part out of the panel. |
 
-The chevron and the cross are there when the panel has several parts. A part is as high as what is in it, and the next one, folded or not, is right under it. Parts that do not fit in full share the rest of the height and scroll, each by itself: the line between two parts drags, and a double click on it makes them equal.
+The chevron and the cross are there when the panel has several parts. A part is as high as what is in it, and the next one, folded or not, is right under it. Parts that do not fit in full share the rest of the height and scroll, each by itself. The line between two parts drags, down to a part's head, where letting go folds it; a double click on the line makes the two equal.
 
 Three rules hold in every panel:
 
-- One part at most follows the tab. A panel starts with that one; the parts added with *+ Host* are pinned.
-- A host is in a panel once. When the tab's host has a part of its own already, the part that follows stays as it was, so going from tab to tab moves nothing. The name of the tab's host is the one in bold.
+- The host that keeps the [task](console-tabs.md) shown has a part. When that host changes, because another task is shown or the task was given to another host, the new host's part comes on top and the others stay. A host added by hand comes on top too. Only the cross takes a part out.
+- A host is in a panel once, and one that has a part keeps its place. Going from tab to tab changes no part; the name of the tab's host is the one in bold.
 - What depends on a tab, the git tree of the Diff panel and the process tree, is read in each part from the tab last used on its host.
 
-Each panel keeps its own parts, on this machine: Status may watch three hosts while Files shows two. A host is read while the panel that shows it is on screen. A pinned host that is not connected when a window opens is not logged in to by itself: its part has a *Connect* button.
+Each panel keeps its own parts, on this machine: Status may watch three hosts while Files shows two. A host is read while the panel that shows it is on screen. A host that is not connected when a window opens is not logged in to by itself: its part has a *Connect* button.
 
 ### The Diff panel
 
@@ -151,6 +150,12 @@ Each side bar folds away to its panel switcher, as an editor's side bar does, an
 - dragging the side bar's edge well under its minimum width.
 
 A click on a panel button brings it back, as does the key again or dragging the edge back out. Whether each side bar is folded is kept on this machine.
+
+A window too narrow for both side bars beside the tab area, half of a small screen for instance, folds the right side bar by itself, and narrower still the left one. A click on a panel button brings one out there, and the other is folded until it is shut. Both come back once the window has room.
+
+### The order of the panels
+
+Drag a panel button of the right side bar up or down to move it among the others. The order is kept on this machine, for every window.
 
 ### The side bar visit
 

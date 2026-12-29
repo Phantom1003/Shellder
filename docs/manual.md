@@ -131,11 +131,21 @@ it: tabs of any kind (terminals, a file's preview, a diff) on any hosts,
 in groups side by side. A window holds several and shows one, the
 programs in the others going on. (A *session* is only what runs on a
 host under tmux or screen; a tab can be attached to one.) A task
-belongs to a directory, the one it was begun in, and gets a name of a
-colour and an animal, a fruit or a vegetable (*Teal Otter*), or one
-given with *Rename…*. ⌘⇧N, or the + at the head of the Tasks panel,
-begins one with a shell on the host and in the directory of the tab with
-the keyboard; *Move to a new task* in a tab's menu makes
+belongs to a directory of a machine and gets a name of a colour and an
+animal, a fruit or a vegetable (*Teal Squirrel*). ⌘⇧N, or the + at the head
+of the Tasks panel, asks for a name (the one drawn until another is
+typed; a click on its silhouette draws another), the host and the
+directory (the one of the tab with the keyboard at first; its folders
+are listed to click through, and what is typed filters them), and
+begins the task with a shell there. A double click on the task's name in
+the panel makes it a field where it stands (Return keeps it, Esc does
+not). The pencil on the row, *Edit…* in its menu or a double click on
+its directory asks for the host, the directory and the name again; a
+task given to another host is kept there from then on, its tabs staying
+where they run. Its mark is the silhouette of what its first name says,
+in that colour, whatever the task is called later. *Set to* and a directory is
+there while the task's shell is in another one than the task, and makes
+it the task's. A `cd` alone changes nothing about the task. *Move to a new task* in a tab's menu makes
 one of that tab, and a tab dragged onto a task's row in the panel moves
 there, as does a tab's row of the panel itself; dropped on a tab's row
 of the other task, it goes into that tab's group, right after it.
@@ -187,9 +197,9 @@ each for the CPU, the memory, the GPUs where there are any and the disk,
 their details in the tooltips; it is read every ten seconds while the
 panel is on screen, through the host's master, a host that is not up not
 at all. Under that, *Tasks* is the tasks the host keeps, whichever
-Shellder began them, each its name and its directory, the ones open here
-brighter; a click opens one, or shows it, and its menu has *Open*,
-*Rename…*, *Close* and *End*. Those of a host that is not up are the
+Shellder began them, each its mark, its name and its directory, the
+ones open here brighter; a click opens one, or shows it, the pencil on
+its row edits it, and its menu has *Open*, *Edit…*, *Close* and *End*. Those of a host that is not up are the
 ones read last. The row's + begins a task: a tree of the host's folders
 and files, from home, with a field for a path (`~` is home), where a
 click on a folder's name begins a task there with a shell in it, on a
@@ -213,21 +223,22 @@ beside it one panel, *Status*, *Sessions*, *Ports*, *Diff*, *Files*, and
 hosts, a part each, and all of them work the same way. The panel's top
 line is for all of it: its name, a button that reads it again (⌘R), for
 Status how often the hosts are read, and *+ Host*, which adds one. A
-part's head is its host: a click on the name chooses another, and the pin
-says whether the part stays on that host (filled) or follows the tab with
-the keyboard from host to host. When there are several parts, a chevron
-folds one to its head (a folded part of Status goes on saying the CPU and
-the memory), a cross takes one out, and the line between two drags. A part
-is as high as what is in it, the next one right under it; the ones there
-is no room for in full share the rest of the column and scroll. One
-part at most follows the tab: the one every panel starts with; the ones
-added are pinned. A host is in a panel once: when the tab's host has a
-part already, the one that follows stays as it was, so that going from
-tab to tab moves nothing, and the name of the tab's host is the one in
+part's head is its host, whose name opens the same list of hosts. When
+there are several parts, a chevron folds one to its head (a folded part of
+Status goes on saying the CPU and the memory), a cross takes one out, and
+the line between two drags, as far as a part's head, where letting go
+folds it. A part is as high as what is in it, the next one right under
+it; the ones there is no room for in full share the rest of the column and
+scroll. Every panel has a part for the host that keeps the task shown.
+When that changes, with another task or because the task was given to
+another host, the new host's part comes on top and the others stay; so
+does a host added with *+ Host*, and only the cross takes one out. A host
+is in a panel once, and one that has a part keeps its place. Going from
+tab to tab changes no part; the name of the tab's host is the one in
 bold. What depends on a tab, Diff's git tree and the process tree, is
 read in each part from the tab last used on its host. The parts are kept
 on this machine, panel by panel: Status may watch three hosts while Files
-shows two. A pinned host that is not connected when the window opens is
+shows two. A host that is not connected when the window opens is
 not logged in to by itself; its part has a *Connect* button. A tab on
 another host than the one the window opened on names its host. This
 machine, *Local*, is a host like the others: the Status tab
@@ -241,7 +252,12 @@ click on the open tab of either side bar folds it away, as an editor's
 side bar does, its icons staying, and the terminals take the room (so
 does ⌘B for the left one and ⌘⇧S for the right one, or dragging the edge
 well under its minimum width); a click on an icon brings it back, and
-the choice is kept on this machine. The right side bar:
+the choice is kept on this machine. The icons of the right side bar are
+dragged into another order, kept too. A window too narrow for both side
+bars beside the terminals (half a small screen) folds the right one, and
+narrower still the left one; an icon brings one out there, the other
+folding meanwhile, and both come back once there is room. The right side
+bar:
 
 * *Status*: uptime and load, CPU, memory and swap, the GPUs (`nvidia-smi`,
   where there is one), the disks, the network, the busiest processes and
@@ -534,9 +550,8 @@ at the head of the *Jobs* tab, where the host has a scheduler; × closes a tab, 
 keyboard (with no tab open, ⌘W closes the window, as ⌘⇧W does at any
 time); ⌘⇧T or ⌘Z brings the terminal tab closed last back, its command
 run again. A new session asks for a name (or none, and the tool numbers it),
-the directory it starts in (its home when empty; the folder button
-picks one from a tree of the host's folders, or with this machine's own
-dialog for Local) and a command to run in it instead of the shell,
+the directory it starts in (its home at first, chosen as a task's is)
+and a command to run in it instead of the shell,
 which the session ends with (`cmd; exec $SHELL` keeps a shell after
 it). The tabs of a task are in groups, as an editor's are: the split button at the right of a tab row, a tab's
 right-click menu, ⌘D (right) and ⌘⇧D (down) put a second group beside
@@ -706,12 +721,13 @@ notifications are a switch in Settings. macOS shows none
 for a binary outside an app bundle (a `cargo tauri dev` run): the log
 says `notification not shown`, once, and why.
 The Tasks panel, the left side bar's and no host's, has this window's
-tasks, the newest first and the one shown highlighted: each with an
-orange dot while a tab of it waits, its directory in grey, with the
-machine for one that is not this one, a × under the pointer (*Close*)
-and *Rename…*, *Close* and *End* in its menu, and under it a row for
-each tab; a task that is one idle shell in its directory is a single
-line. Then come the *Other windows*, their tasks and tabs, under *This
+tasks, each a card, the newest first and the one shown brighter: its
+mark, its name, an orange dot while a tab of it waits,
+under the name its directory in grey, with the machine for one that is
+not this one, a pencil (*Edit…*) and a × (*Close*) under the pointer
+and *Edit…*, *Close* and *End* in its menu, and under these a
+row for each tab; a task that is one idle shell in its directory has no
+row under it. Then come the *Other windows*, their tasks and tabs, under *This
 machine* the tasks it keeps that no window has open, and under *Detached* the
 temporary sessions detached here (below), a click bringing one back in a task of
 its own. A click on a row brings its tab up, its task and its window
@@ -985,7 +1001,7 @@ every Console window. What follows are the defaults on macOS.
 
 | key | does |
 | --- | --- |
-| ⌘⇧N | a new task, with a shell on the host and in the directory of the tab with the keyboard (Ctrl+Alt+Shift+N on Linux) |
+| ⌘⇧N | a new task, its host, directory and name asked for (Ctrl+Alt+Shift+N on Linux) |
 | ⌘T | a new shell in the task shown, on the host and in the directory of the tab with the keyboard |
 | ⌘W | closes the tab with the keyboard; with no tab open, the window |
 | ⌘⌥W | closes the group, every tab of it |
@@ -1020,7 +1036,7 @@ every Console window. What follows are the defaults on macOS.
 | ⌘R | the Status tab read again now |
 | ⌘B | the left side bar folded away, and back |
 | ⌘⇧S | the right side bar folded away, and back |
-| ⌘⇧L, ⌘⌥→ from the rightmost group | the keyboard to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc; ⌘⌥← from the leftmost group goes to the left side bar): a side bar folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the file tree has its arrows and ↩, the lists of tasks, hosts, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does (on a host's row, ↩ is its + and ⇧↩ opens its card) |
+| ⌘⇧L, ⌘⌥→ from the rightmost group | the keyboard to the right side bar, and back (⌘⇧L again, ⌘⌥←, Esc; ⌘⌥← from the leftmost group goes to the left side bar): a side bar folded away is unfolded for the visit and folds again when the keyboard leaves, which it does by itself once a row opened a tab; inside, Tab and ⇧Tab go from tab to tab, the file tree has its arrows and ↩, the lists of tasks, hosts, sessions, jobs, containers, ports and changes are walked with ↑ ↓, ↩ does what a click does and ⇧↩ what a double click does (on a host's row, ↩ is its + and ⇧↩ opens its card; on a task's row, ⇧↩ edits it) |
 | ⌘. | the Tasks panel with the keyboard in it: this window's tasks and tabs, then the other windows'; ↑ ↓ choose a row, ↩ goes to it, ⌘. again or Esc goes back (the Activity list in the quick terminal) |
 | ⌘⇧. | to the next tab that waits for you, in any window, the one that has waited longest first |
 | ⌘, | Settings (the gear) |

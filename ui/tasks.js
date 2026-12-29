@@ -5,29 +5,41 @@
 // (Tests/tasks.sh runs it in node).
 
 /// A new task is named after a colour and an animal, a fruit or a
-/// vegetable, kept as the two English words (its `tag`) and shown in the
+/// vegetable (each with a silhouette, scripts/things.py), kept as the two English words (its `tag`) and shown in the
 /// language of the one who looks.
 export const COLOURS = ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Purple', 'Pink', 'Brown', 'Grey', 'Golden', 'Silver', 'White', 'Black'];
-export const THINGS = ['Otter', 'Fox', 'Owl', 'Panda', 'Whale', 'Dolphin', 'Penguin', 'Rabbit', 'Squirrel', 'Hedgehog', 'Koala', 'Tiger', 'Deer', 'Swan', 'Falcon', 'Turtle', 'Seal', 'Beaver', 'Camel', 'Lynx', 'Gecko', 'Octopus', 'Crab',
-  'Mango', 'Peach', 'Cherry', 'Lemon', 'Grape', 'Melon', 'Papaya', 'Kiwi', 'Banana', 'Fig', 'Plum', 'Pear', 'Coconut', 'Strawberry', 'Lychee',
-  'Pumpkin', 'Carrot', 'Radish', 'Tomato', 'Potato', 'Pepper', 'Eggplant', 'Spinach', 'Broccoli', 'Cucumber', 'Onion', 'Celery', 'Mushroom', 'Lettuce'];
+export const THINGS = ['Elephant', 'Fox', 'Owl', 'Panda', 'Whale', 'Dolphin', 'Penguin', 'Rabbit', 'Squirrel', 'Hedgehog', 'Koala', 'Tiger', 'Deer', 'Swan', 'Eagle', 'Turtle', 'Seal', 'Beaver', 'Camel', 'Lynx', 'Gecko', 'Octopus', 'Crab',
+  'Pineapple', 'Peach', 'Cherry', 'Lemon', 'Grape', 'Watermelon', 'Avocado', 'Kiwi', 'Banana', 'Acorn', 'Plum', 'Pear', 'Coconut', 'Strawberry', 'Apple',
+  'Pumpkin', 'Carrot', 'Beet', 'Tomato', 'Potato', 'Pepper', 'Eggplant', 'Asparagus', 'Broccoli', 'Corn', 'Garlic', 'Leek', 'Mushroom', 'Cabbage'];
 
-/// A name none of `used` has; with all of them taken, one of theirs.
+/// The colour a tag begins with, which its task is marked with; null for
+/// a tag of other words, or none.
+export const colourOf = tag => { const [colour] = String(tag || '').split(' '); return COLOURS.includes(colour) ? colour : null; };
+
+/// A name none of `used` has, of a colour none of them has while there is
+/// one; with all of them taken, one of theirs.
 export function newTag(used = [], random = Math.random) {
-  const taken = new Set(used), n = COLOURS.length * THINGS.length;
+  const taken = new Set(used), seen = new Set(used.map(colourOf)), n = COLOURS.length * THINGS.length;
   const at = Math.floor(random() * n);
-  for (let i = 0; i < n; i++) {
-    const k = (at + i) % n, tag = `${COLOURS[k % COLOURS.length]} ${THINGS[Math.floor(k / COLOURS.length)]}`;
-    if (!taken.has(tag)) return tag;
+  for (const other of [true, false]) {
+    for (let i = 0; i < n; i++) {
+      const k = (at + i) % n, colour = COLOURS[k % COLOURS.length], tag = `${colour} ${THINGS[Math.floor(k / COLOURS.length)]}`;
+      if (!taken.has(tag) && !(other && seen.has(colour))) return tag;
+    }
   }
   return `${COLOURS[at % COLOURS.length]} ${THINGS[Math.floor(at / COLOURS.length)]}`;
 }
 
-/// A tag in words, `t` the page's translation; one of a version that
-/// knows other words as it is.
+/// What a tag names, whose silhouette its task is marked with
+/// (ui/taskmark.js).
+export const thingOf = tag => String(tag || '').split(' ')[1] || null;
+
+/// A tag in words, `t` the page's translation. A thing no task is named
+/// after any more still has its translation; one that never was is as it
+/// is.
 export function tagName(tag, t) {
   const [colour, thing] = String(tag || '').split(' ');
-  return COLOURS.includes(colour) && THINGS.includes(thing) ? t('{colour} {thing}', { colour: t(colour), thing: t(thing) }) : String(tag || '');
+  return COLOURS.includes(colour) && thing ? t('{colour} {thing}', { colour: t(colour), thing: t(thing) }) : String(tag || '');
 }
 
 /// The name a task goes by: the one it was given, else its tag's.

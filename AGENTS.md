@@ -455,6 +455,15 @@ at the next start every one is under *Detached*.
   *Rename…* is the model's `rename`: never over a name that is taken,
   the panes going on under the new path, and `files-renamed` sent to
   every window, which a Console's preview tabs follow);
+  `composer.js` is the sheet a task is made and changed with, and a
+  tmux or screen session made (`composer`), one line under the other with
+  no boxes, every line's picture in one column and its words in the
+  next: the mark and the name, the host (a button with a list,
+  `pickHost`) and the directory in one line, the folders under it to
+  walk through, and what `check` throws, said in the sheet, still open;
+  the maintainer found the grid of labels and fields before it stiff,
+  and two rows of hosts as chips over a card heavy; the rest still ask with shellder.js's
+  `dialog`, and a phone with its `formSheet`;
   `activity.js` is what a tab is doing as the Activity list says it,
   with no DOM and nothing of the app in it (`Tests/activity.sh` runs
   it in node): `statusOf` works waiting, working, failed or done out of
@@ -585,6 +594,7 @@ at the next start every one is under *Detached*.
   loading task's `destroy()`: this version's document has none, and
   calling it once kept a closed tab's button on screen).
 * `scripts/`: `icon-source.png` (the app icon's source), `icons.py`,
+  `things.py` (the tasks' silhouettes, `ui/things.js`),
   `ios-rust.sh` (the iOS Xcode project's Rust build, see *iOS*),
   `menubar-template` (a small Rust crate that makes the menu bar picture),
   `latest-json.sh` (the updater's manifest, used by the release job).
@@ -949,7 +959,7 @@ colour and a thing, and its +, which has to begin a task with a preview
 for a file and with a shell for a folder, that task put away by *Close*,
 still in the card, opened again under its name and gone from the
 machine's files after *End*, the Files panel's button in the right side bar, whose one part is this machine's and which
-takes a host added as a pinned part with the same buttons and lets it go
+takes a host added as a part above it with the same buttons and lets it go
 again, and has a folded part right under a short one; *Open here* in the Files window has
 to begin one task in the Console, whose Tasks panel has to list a command
 run there by all of its words, and, that Console closed, to open
@@ -1476,14 +1486,16 @@ Gotchas:
   bar by a button of the right one) and the maintainer called it ad hoc.
   What is of the whole panel is in its head (`drawSideHead`: the name,
   the interval, a reading now, *+ Host*), what is of a host in its part's
-  (`partHead`: the host, the pin, and with several parts the fold and the
+  (`partHead`: the host, and with several parts the fold and the
   cross), and the host is named there and nowhere else. A panel is a list
-  of parts, `slots[key]`, each `{host, pin, shut, size}` (localStorage's
-  `console-side-hosts`, without the host of the part that is not pinned):
-  one part at most is not pinned and follows the host selected
-  (`settle`), a host is in a panel once, and when the host selected has a
-  part already the one that follows keeps its host, so that no change of
-  tab changes the number of parts. One part alone fills the column;
+  of parts, `slots[key]`, each `{host, shut, size, least}` (localStorage's
+  `console-side-hosts`). The host the task shown is bound to
+  (`boundHost`) has one in every panel: when that changes, `settle` puts
+  the new one's on top and leaves the others, as `addPart` does for a host
+  added by hand, and only the cross takes one out (the maintainer's rule;
+  the parts were pinned or followed the tab before, and the
+  maintainer found the pinned ones in the way). A host is in a panel once and keeps its place,
+  and no change of tab changes a part. One part alone fills the column;
   several are none of them higher than what is in them (`fitParts`: the
   content measured and given to the part as its `max-height`, which
   flex-grow, a part's `size`, then goes by), so that a folded one is right
@@ -1499,7 +1511,14 @@ Gotchas:
   on a host that is not up reads nothing until its *Connect* is pressed
   (`asked`, `mayRead`), or a start would log in there. The buttons of
   Jobs and Containers, which not every host has, come last, so that the
-  others keep their places. What is read and drawn of a host is a closure
+  others keep their places, until a drag of a button makes an order of the
+  user's own (`dragPanel`, `console-side-order`). The line between two
+  parts goes down to a part's head and folds it there (`least`). A window
+  too narrow for both side bars (half a small screen; the least is 400
+  points, windows.rs) squeezes them and then folds one, not kept
+  (`fitWindow`, `cramped`): the right one first, unless it was the one
+  opened. (A resize handle has the class `left` too: a rule for the left
+  side bar's own box is written `.console-split > .left`.) What is read and drawn of a host is a closure
   a host (`watchFor(host)`, kept in `watches`, `watchOf`; `cur()` the one
   of the host selected): its reading and the timer that takes it, the
   Status panel's cards, the rows of its sessions, jobs and containers,
@@ -1537,13 +1556,20 @@ Gotchas:
   `everyGroup()` all of them; `openTask` puts a new one in front (an
   empty one is used up first), `goTask` shows one, a tab selected shows
   its own. Its name is the one given, else its `tag`, a colour and an animal,
-  a fruit or a vegetable no other task of its machine has (`newTag`,
+  a fruit or a vegetable no other task of its machine has (`newTag`, of a
+  colour none of them has while there is one, since the row's mark,
+  `taskMark` of `ui/taskmark.js`, is that thing's silhouette in that
+  colour, whatever the task is called later: `ui/things.js`, written by
+  `scripts/things.py` from game-icons.net, and a thing without a picture
+  there is not in `THINGS`, the maintainer having preferred that to ones
+  drawn here;
   kept in English and shown in the page's language). It ends
   with its last tab, except the window's last, which stays empty. A tab
   is moved to another by dragging it, or its row in the Tasks panel
   (`dragsTab`), onto that task's row (onto a tab's row there: into
   that tab's group, after it, `dropOnTask`), to a new one by its
-  menu. ⌘⇧N begins one, ⌘T opens a shell in the one shown, on the host
+  menu. ⌘⇧N asks for the host, the directory and
+  the name of a new one (`askTask`, composer.js), ⌘T opens a shell in the one shown, on the host
   and in the directory of the tab with the keyboard (`hostForNew`,
   `cwdForNew`), whatever card is open. The saved layout is
   `{tasks: [{id, name, tag, machine, dir, known, sum, layout, focused}], current}`; every task comes back
@@ -1558,7 +1584,15 @@ Gotchas:
   config but that machine's (`core::hops`). A task's `machine`, `dir`
   and `tag` come with its first tab (`bindTask`), the machine of one
   begun on a host behind another being the outer one (`rootOf`).
-  `syncSoon` writes it when its `digest` changed; `claim` takes it when
+  A task's machine and directory are changed by the user alone (`changeTask`: *Edit…*,
+  and `wentTo`'s *Set to*, offered while its shell is elsewhere), never
+  by a `cd`. Another machine gets the file first, under a key of its own,
+  and the one that had it is told to drop it after (`moveTask`), the tabs
+  staying where they run. The name alone is changed where it stands
+  (`renameHere`: a double click on it): the side bar is not drawn
+  while the field is there (`naming`), and `select`, which gives a tab
+  the keyboard a frame later, leaves it to the field, or the first click
+  of the two had the name typed into the shell. `syncSoon` writes it when its `digest` changed; `claim` takes it when
   it is first shown and `rebuild` puts another client's version in its
   place; `heard` finds it taken (`markTaken`, *Open elsewhere*) or gone;
   a kept shell that another client took (`TAKEN`) has its task looked at

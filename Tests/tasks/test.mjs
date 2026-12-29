@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COLOURS, THINGS, newTag, tagName, nameOf, taskKey, TASK_KEY, digest, tabsIn, changed } from '../../ui/tasks.js';
+import { COLOURS, THINGS, newTag, colourOf, tagName, nameOf, taskKey, TASK_KEY, digest, tabsIn, changed } from '../../ui/tasks.js';
 
 const zh = JSON.parse(readFileSync(new URL('../../ui/lang/zh-Hans.json', import.meta.url)));
 const inWords = dict => (s, v = {}) => (dict[s] || s).replace(/\{(\w+)\}/g, (_, k) => v[k]);
@@ -14,9 +14,19 @@ test('a name is two words, none that is taken, and one is found to the last', ()
   assert.ok(used.includes(newTag(used)));
 });
 
+test('a name has a colour none of the others has, while there is one', () => {
+  const used = [];
+  for (let i = 0; i < COLOURS.length; i++) used.push(newTag(used));
+  assert.equal(new Set(used.map(colourOf)).size, COLOURS.length);
+  assert.ok(colourOf(newTag(used)));
+  assert.equal(colourOf('Teal Squirrel'), 'Teal');
+  assert.equal(colourOf('Plaid Yak'), null);
+  assert.equal(colourOf(null), null);
+});
+
 test('a name is said in the language of the page, every word of it', () => {
-  assert.equal(tagName('Teal Otter', inWords({})), 'Teal Otter');
-  assert.equal(tagName('Teal Otter', inWords(zh)), '青色水獭');
+  assert.equal(tagName('Teal Squirrel', inWords({})), 'Teal Squirrel');
+  assert.equal(tagName('Teal Squirrel', inWords(zh)), '青色松鼠');
   for (const w of [...COLOURS, ...THINGS]) assert.ok(zh[w], w);
   assert.equal(new Set(THINGS.map(w => zh[w])).size, THINGS.length);
   assert.equal(tagName('Plaid Yak', inWords(zh)), 'Plaid Yak');

@@ -142,6 +142,7 @@
     await runs(a, 'echo same-"$mark"', 'same-box');
     await runs(b, 'echo same-"$mark"', 'same-in');
     if (!text(a).includes('on-phone-box')) throw new Error('what the phone typed is not there');
+    if (S.task().dir !== '/tmp') throw new Error(`the task is in ${S.task().dir}, not where the phone put it`);
     await say('taken back: three tabs, the same shells');
     await reached('back');
     await wait('lost');
@@ -178,7 +179,30 @@
     P.go({ kind: 'host', host: 'box', seg: 'tasks' });
     const row = await until('the task on the phone', 25000, () => $$('.row').find(r => r.textContent.includes('~/work')));
     await say(`the phone lists ${row.textContent.trim()}`);
-    row.click();
+    // Its directory changed there, one that is not there asked again; and
+    // a task of the phone's own in a directory typed.
+    const form = async (title, values) => {
+      const d = await until(`the sheet “${title}”`, 15000, () => $$('.drawer').find(e => e.querySelector('h3') && e.querySelector('h3').textContent === title));
+      [...d.querySelectorAll('input')].forEach((i, n) => { if (values[n] !== null) i.value = values[n]; });
+      d.querySelector('button.primary').click();
+      await until('the sheet to go', 5000, () => !d.isConnected);
+    };
+    row.querySelector('button').click();
+    (await until('Edit… in its menu', 5000, () => $$('.drawer .row').find(r => r.textContent === 'Edit…'))).click();
+    await form('Edit task', ['~/nowhere', null]);
+    await form('Edit task', ['/tmp/', null]);
+    const there = await until('the task in /tmp', 15000, () => $$('.row').find(r => r.textContent.endsWith('/tmp')));
+    $$('.row').find(r => r.textContent === 'New task').click();
+    await form('New task', ['~/work', 'Reef']);
+    const own = await until('its shell', 20000, () => P.tabs.find(x => x.id !== null && x.cwd === '/home/t/work'));
+    let mine = null;
+    for (let i = 0; i < 40 && !mine; i++) { await sleep(250); mine = (await invoke('tasks_list', { host: 'box' })).find(r => r.task.name === 'Reef'); }
+    if (!mine || mine.task.dir !== '/home/t/work') throw new Error(`the box keeps ${JSON.stringify(mine)}`);
+    P.closeTab(own, false);
+    await until('it closed', 5000, () => !P.tabs.length);
+    await say('the phone changed the task\'s directory and began one of its own');
+    P.go({ kind: 'host', host: 'box', seg: 'tasks' });
+    (await until('the task again', 15000, () => $$('.row').find(r => r.textContent.endsWith('/tmp')))).click();
     await until('its two tabs', 30000, () => P.tabs.length === 2 && P.tabs.every(x => x.id !== null));
     const [x, y] = P.tabs;
     if (x.group !== y.group || y.host !== 'box~inner') throw new Error('its tabs are not one group, or not on their hosts');

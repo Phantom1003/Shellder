@@ -18,6 +18,8 @@ import {
 } from './shellder.js';
 import { createPreview } from './preview.js';
 import { createDiffView } from './diffview.js';
+import { typedPath } from './filesview.js';
+import { taskMark } from './taskmark.js';
 import { newTag, nameOf, taskKey, digest, tabsIn, changed } from './tasks.js';
 
 const app = document.getElementById('app');
@@ -116,11 +118,12 @@ function confirmSheet(title, action, run, message = null) {
 /// `check(values)` names what is wrong, or null.
 function formSheet({ title, message = null, fields, action, check = () => null, run }) {
   sheet(close => {
-    const inputs = fields.map(f => asTyped(el('input', { type: 'text', value: f.value || '', placeholder: f.placeholder || '', inputMode: f.numeric ? 'decimal' : null })));
+    const inputs = fields.map(f => f.options ? el('select', { onchange: e => { if (f.changed) f.changed(e.target.value, Object.fromEntries(fields.map((g, i) => [g.name, inputs[i]]))); } }, f.options.map(o => el('option', { value: o.value, selected: o.value === f.value }, o.title))) : asTyped(el('input', { type: 'text', value: f.value || '', placeholder: f.placeholder || '', inputMode: f.numeric ? 'decimal' : null })));
     const err = el('div.error');
     const values = () => Object.fromEntries(fields.map((f, i) => [f.name, inputs[i].value.trim()]));
     const ok = () => { const v = values(); const bad = check(v); if (bad) { err.textContent = bad; return; } close(); run(v); };
-    setTimeout(() => inputs[0] && inputs[0].focus(), 80);
+    const first = inputs.find(i => i.localName === 'input');
+    setTimeout(() => first && first.focus(), 80);
     return [el('h3', title), message ? el('div.note', message) : null,
       el('div.fields', fields.map((f, i) => el('label.lf', el('span', f.label), inputs[i]))), err,
       el('div.two', el('button', { onclick: close }, t('Cancel')), el('button.primary', { onclick: ok }, action))];
@@ -651,9 +654,69 @@ async function openTask(h, id) {
   showTab(group.tabs[0]);
 }
 
+/// A task's directory and name asked for, `is` what they are now, and with
+/// `hosts` the machine that keeps it, `h` until now; `run` gets them, the
+/// directory whole and '' for home. One that is not there is asked about
+/// again.
+function askTask(h, title, action, is, run, hosts = null) {
+  const placeholder = nameOf({ tag: is.tag }, t);
+  const ask = (dir, name, host = h) => formSheet({
+    title, action,
+    fields: [...(hosts ? [{ name: 'host', label: t('Host'), value: host, options: hosts.map(o => ({ value: o, title: hostName(o) })), changed: (o, inputs) => { inputs.dir.value = o === h ? is.dir || '' : ''; } }] : []),
+      { name: 'dir', label: t('Directory'), value: dir, placeholder: t('Home') }, { name: 'name', label: t('Name'), value: name, placeholder }],
+    run: async v => {
+      try {
+        const at = v.host || h;
+        let path = at === h && is.dir || '';
+        if (v.dir !== path) {
+          const source = { kind: 'host', host: at }, home = await invoke('files_home', { source });
+          path = typedPath(v.dir || '~', home, home);
+          if (path === home) path = ''; else await invoke('files_list', { source, path });
+        }
+        await run({ host: at, dir: path, name: v.name && v.name !== placeholder ? v.name : null });
+      } catch (e) { say(String(e), true); ask(v.dir, v.name, v.host); }
+    },
+  });
+  ask(is.dir || '', is.name || '');
+}
+
 function newTask(h) {
-  const x = openTab(h);
-  x.group.task = { id: taskKey(), host: h, name: null, tag: newTag([...(kept.get(h) || []).map(r => r.task.tag), ...groups.filter(g => g.task).map(g => g.task.tag)]), dir: '', base: null, shown: new Set(), sum: null, known: false, taken: false };
+  const tag = newTag([...(kept.get(h) || []).map(r => r.task.tag), ...groups.filter(g => g.task).map(g => g.task.tag)]);
+  askTask(h, t('New task'), t('Create'), { tag, dir: folders.get(h) || '' }, is => beginTask(h, { tag, ...is }));
+}
+
+const taskHosts = h => [...new Set([h, ...ownHosts(currentState()).map(o => o.alias)])];
+
+/// *Edit…*: a task open here is written with its next change, one that is
+/// not is taken for it. Given to another machine, it is written there
+/// under a key of its own before it goes from this one.
+function editTask(h, r, then) {
+  askTask(h, t('Edit task'), t('Save'), r.task, async ({ host, ...is }) => {
+    const g = groups.find(g => g.task && g.task.id === r.id && !g.task.taken);
+    if (host !== h) {
+      // (What the group says of itself goes with it.)
+      if (g) await writeTask(g);
+      const got = await invoke('task_take', { host: h, by: me, id: r.id });
+      if (!got) throw t('Ended');
+      const task = JSON.parse(JSON.stringify({ ...got.task, id: taskKey(), name: is.name || undefined, dir: is.dir || undefined }));
+      const said = await invoke('task_write', { host, by: me, new: true, task });
+      if (said !== 'ok') throw said;
+      if (g) { Object.assign(g.task, is, { id: task.id, host, known: true, sum: null }); tasksSoon(); }
+      await invoke('task_end', { host: h, id: r.id });
+      readTasks(host).catch(() => {});
+    } else if (g) { Object.assign(g.task, is); await writeTask(g); }
+    else {
+      const got = await invoke('task_take', { host: h, by: me, id: r.id });
+      if (got) await invoke('task_write', { host: h, by: me, new: false, task: { ...got.task, name: is.name, dir: is.dir || undefined } });
+    }
+    await readTasks(h);
+    then();
+  }, taskHosts(h));
+}
+
+function beginTask(h, is) {
+  const x = openTab(h, { dir: is.dir || null });
+  x.group.task = { id: taskKey(), host: h, name: is.name, tag: is.tag, dir: is.dir, base: null, shown: new Set(), sum: null, known: false, taken: false };
   tasksSoon();
   showTab(x);
 }
@@ -679,8 +742,10 @@ function tasksPart(v, body) {
     const out = [];
     if (!rows) out.push(el('div.empty', bad || t('Reading…')));
     else out.push(el('div.list', [...rows].sort((a, b) => nameOf(a.task, t).localeCompare(nameOf(b.task, t))).map(r => row({ onclick: () => openTask(h, r.id) },
-      dot(groups.some(g => g.task && g.task.id === r.id && !g.task.taken) ? 'green' : ''), main(nameOf(r.task, t), dirWords(r.task.dir)),
+      taskMark(r.task.tag), main(nameOf(r.task, t), dirWords(r.task.dir)),
+      groups.some(g => g.task && g.task.id === r.id && !g.task.taken) ? dot('green') : null,
       rowButton('list', t('More'), () => menuSheet([
+        { title: t('Edit…'), run: () => editTask(h, r, drawIt) },
         { title: t('End'), danger: true, run: () => confirmSheet(t('End {name}?', { name: nameOf(r.task, t) }), t('End'), () => endTask(h, r).then(drawIt).catch(e => say(String(e), true)), t('Its shells end too.')) },
       ], nameOf(r.task, t))))),
       row({ class: 'action', onclick: () => newTask(h) }, icon('plus'), main(t('New task')))));
@@ -2183,6 +2248,6 @@ async function init() {
   draw();
   pageReady();
   // A probe of a test (SHELLDER_PROBE) reaches the page's own state.
-  window.__phone = { readTasks, openTask, tabs, groups, stack, go, draw, openTab, openPage, showTab };
+  window.__phone = { readTasks, openTask, tabs, groups, stack, go, draw, openTab, openPage, showTab, closeTab };
 }
 init();
