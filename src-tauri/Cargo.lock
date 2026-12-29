@@ -4947,7 +4947,7 @@ dependencies = [
 
 [[package]]
 name = "shellder"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
