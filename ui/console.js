@@ -227,6 +227,7 @@ function watchFor(host) {
       snap = s;
       error = null;
       if (all) listsAt = Date.now();
+      nameFresh();
       if (status && procTree && shows('processes')) {
         const got = await readTree();
         if (gone()) return away();
@@ -734,8 +735,31 @@ function watchFor(host) {
     // Brought back, the session is attached, or made again when it is gone;
     // one that named itself cannot be found again.
     const again = !name ? null : make(kind === 'tmux' ? `-A -s ${shellWord(name)}` : `-R ${shellWord(name)}`, kind);
-    openTab(kind, name || t('new session'), command, false, { restore: !!name, again, host: h });
+    const x = openTab(kind, name || t('new session'), command, false, { restore: !!name, again, host: h });
+    // One the tool names itself is told from the sessions there were.
+    if (!name && x) x.fresh = { had: new Set(listed(kind)), make: n => make(kind === 'tmux' ? `-A -s ${shellWord(n)}` : `-R ${shellWord(n)}`, kind) };
     setTimeout(poll, 1500);
+  }
+
+  const listed = kind => !snap ? [] : kind === 'tmux' ? snap.tmux.map(s => s.name) : snap.screen.map(s => s.id);
+
+  /// A session made without a name gets the one its tool gave it, once a
+  /// reading has it: the one session new since, with somebody on it and
+  /// no tab of its own. The tab is then as one opened from its row.
+  function nameFresh() {
+    let any = false;
+    for (const x of terms) {
+      if (!x.fresh || x.host !== host || x.ended) continue;
+      const on = x.kind === 'tmux' ? snap.tmux.filter(s => s.attached).map(s => s.name) : snap.screen.filter(s => s.attached).map(s => s.id);
+      const got = on.filter(n => !x.fresh.had.has(n) && !tabOf(x.kind, n, host));
+      if (got.length !== 1) continue;
+      x.name = got[0];
+      x.again = x.fresh.make(got[0]);
+      x.restore = true;
+      x.fresh = null;
+      any = true;
+    }
+    if (any) renderTerms();
   }
 
   /// The Sessions tab: the kept shells no tab shows, when there are any,

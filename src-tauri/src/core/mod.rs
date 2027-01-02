@@ -12,6 +12,7 @@ pub mod keychain;
 pub mod keygen;
 pub mod log;
 pub mod monitor;
+pub mod natural;
 pub mod paste;
 pub mod platform;
 pub mod prefs;

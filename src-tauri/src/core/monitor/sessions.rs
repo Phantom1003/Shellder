@@ -8,14 +8,16 @@ use super::types::{
     Container, Containers, PbsJob, ScreenSession, SlurmJob, TmuxSession, TmuxWindow, VncSession,
 };
 use super::{fields, num};
+use crate::core::natural::natural_compare;
 
 /// `tmux list-windows -a` after a line saying tmux is there: a line per
 /// window, tabs between its session's name, attached clients and last
 /// activity, then the window's index, name, whether it is the active one,
 /// what runs in its active pane, its panes, and the active pane's
 /// directory (the rest of the line, a tab in it included). Every session
-/// has a window, so the sessions come from the same lines, in their
-/// order.
+/// has a window, so the sessions come from the same lines. tmux lists
+/// them by their names as text, 10 before 2; here they are in the order
+/// of the numbers in them.
 pub(super) fn tmux(lines: &[&str]) -> Option<Vec<TmuxSession>> {
     let mut it = lines.iter();
     if it.next().map(|l| l.trim()) != Some("present") {
@@ -54,6 +56,7 @@ pub(super) fn tmux(lines: &[&str]) -> Option<Vec<TmuxSession>> {
             panes: num(f[7]).unwrap_or(1),
         });
     }
+    out.sort_by(|a, b| natural_compare(&a.name, &b.name).then_with(|| a.name.cmp(&b.name)));
     Some(out)
 }
 
@@ -264,6 +267,19 @@ pub(super) fn vnc(lines: &[&str]) -> Vec<VncSession> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tmux_sessions_in_the_order_of_their_numbers() {
+        let line = |name: &str| format!("{name}\t0\t1\t0\tzsh\t1\tzsh\t1\t/home/me");
+        let lines: Vec<String> = ["0", "1", "10", "11", "2", "work", "3"]
+            .iter()
+            .map(|n| line(n))
+            .collect();
+        let mut all = vec!["present"];
+        all.extend(lines.iter().map(String::as_str));
+        let names: Vec<String> = tmux(&all).unwrap().into_iter().map(|s| s.name).collect();
+        assert_eq!(names, ["0", "1", "2", "3", "10", "11", "work"]);
+    }
 
     #[test]
     fn tools_without_anything_running() {
